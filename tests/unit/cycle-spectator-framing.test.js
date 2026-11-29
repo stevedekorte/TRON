@@ -39,3 +39,21 @@ test('driving retains normal framing even with a nearby enemy',()=>{
  const {run,rig}=setup(5,0);run.cycleSpectating=false;frame(rig,run);
  assert.equal(rig.spectatorOrbit,null);assert.equal(rig.camera.position.x,point(run,0).x);
 });
+test('observer glance orbits away from the opponent framing and eases back when released',()=>{
+ const {run,rig}=setup(10,0);
+ const yawOf=()=>Math.atan2(rig.camera.position.x-point(run,0).x,rig.camera.position.z-point(run,0).z);
+ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+ for(let i=0;i<240;i++)frame(rig,run);
+ const framed=yawOf();
+ rig.cycleGlanceInput=1;for(let i=0;i<30;i++)frame(rig,run);
+ const held=wrap(yawOf()-framed);
+ assert(Math.abs(held)>1.5,`full stick orbits well away (${held.toFixed(2)} rad)`);
+ // The opponent leaves the view's center; the followed bike stays in frame.
+ const p=point(run,0).project(rig.camera);assert(Math.abs(p.x)<.9&&Math.abs(p.y)<.9&&p.z<1);
+ rig.cycleGlanceInput=0;frame(rig,run);frame(rig,run);
+ const early=Math.abs(wrap(yawOf()-framed));
+ assert(early>Math.abs(held)*.8,'released: no snap back');
+ for(let i=0;i<300;i++)frame(rig,run);
+ assert(Math.abs(wrap(yawOf()-framed))<.02,'back on the opponent framing');
+ for(const id of [0,1]){const q=point(run,id).project(rig.camera);assert(Math.abs(q.x)<.9&&Math.abs(q.y)<.9&&q.z<1);}
+});

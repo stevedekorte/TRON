@@ -1,12 +1,16 @@
 import {Vector3,MathUtils} from 'three';
 import {cyclePlayerPose} from '../../shared/simulation/light-cycles.js';
 
-export const SPECTATOR_FRAMING=Object.freeze({responsePerSecond:4,maxOrbitRadiansPerSecond:1.8,sideAngleFovFraction:.45,lookHeightMeters:1});
+// glanceReturnPerSecond: after the right stick (or J/L/U/O) is released, the observer's
+// glance eases back to the opponent framing at this exponential rate (1/s).
+export const SPECTATOR_FRAMING=Object.freeze({responsePerSecond:4,maxOrbitRadiansPerSecond:1.8,sideAngleFovFraction:.45,lookHeightMeters:1,glanceReturnPerSecond:2});
 const angleDelta=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
 
 // Orbit the existing boom, rather than zooming out. Aim between the two viewing
 // directions (not their world midpoint, which loses the near bike at long range).
-export function frameSpectatorOpponent(rig,race,bike,pose,dt){
+// glance (radians) orbits the view away from that framing, as the follow camera's
+// glance does, and turns the aim toward the followed bike.
+export function frameSpectatorOpponent(rig,race,bike,pose,dt,glance=0){
  let opponent=null,distance=Infinity;
  for(const candidate of race.cycles){
   if(!candidate.alive||candidate.id===bike.id||candidate.team===bike.team||candidate.escaped)continue;
@@ -28,8 +32,10 @@ export function frameSpectatorOpponent(rig,race,bike,pose,dt){
  const limit=dt*SPECTATOR_FRAMING.maxOrbitRadiansPerSecond;
  const yaw=rig.freshCamera?wanted:current+MathUtils.clamp(change,-limit,limit);
  rig.spectatorOrbit={id:bike.id,yaw};
- rig.desired.x=target.x+Math.sin(yaw)*radius;rig.desired.z=target.z+Math.cos(yaw)*radius;
- const aim=target.clone().sub(rig.desired).normalize().add(other.clone().sub(rig.desired).normalize()).normalize();
+ const viewYaw=yaw+glance;
+ rig.desired.x=target.x+Math.sin(viewYaw)*radius;rig.desired.z=target.z+Math.cos(viewYaw)*radius;
+ const toBike=target.clone().sub(rig.desired).normalize(),both=toBike.clone().add(other.clone().sub(rig.desired).normalize()).normalize();
+ const aim=both.lerp(toBike,Math.min(1,Math.abs(glance)/(Math.PI/3))).normalize();
  rig.lookDesired.copy(rig.desired).addScaledVector(aim,Math.max(1,radius));
  return true;
 }

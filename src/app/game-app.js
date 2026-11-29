@@ -447,7 +447,7 @@ export async function createGameApp() {
       ['HUMAN PLAYERS','BLACK + WHITE DIAGONAL SLASH / HUMAN PLAYER','MARKED ON BOTH THE CYCLE AND ITS ROSTER CIRCLE'],
     );
     if(cycle&&mobileTerminal)groups.unshift(['TOUCH CONTROLS','TAP LEFT / RIGHT EDGE / TURN OR FOLLOW','HOLD TOP EDGE / TURBO','HOLD BOTTOM EDGE / BRAKE','MENU / EXIT CONFIRMATION','NEW MATCH / RESTART WHEN AVAILABLE']);
-    groups.push(['CONTROLLER (STANDARD MAPPING)','LEFT STICK / D-PAD / DRIVE OR TURN',...(cycle?['RT / TURBO','LT / BRAKE','HOLD LB/RB / SIDESTEP']:['RIGHT STICK / TURRET + GUNNER AIM','A / CROSS OR RT / FIRE','LB / HOLD TURBO','X / SQUARE / CENTER TURRET','RB / GUNNER ZOOM']),'Y / TRIANGLE / FIRST PERSON','LEFT STICK CLICK / AERIAL','START / ENTER OR RESTART','B / CIRCLE / HOME','BACK / SHARE / HELP']);
+    groups.push(['CONTROLLER (STANDARD MAPPING)','LEFT STICK / D-PAD / DRIVE OR TURN',...(cycle?['RT / TURBO','LT / BRAKE','HOLD LB/RB / SIDESTEP','RIGHT STICK / GLANCE + CAMERA HEIGHT']:['RIGHT STICK / TURRET + GUNNER AIM','A / CROSS OR RT / FIRE','LB / HOLD TURBO','X / SQUARE / CENTER TURRET','RB / GUNNER ZOOM']),'Y / TRIANGLE / FIRST PERSON','LEFT STICK CLICK / AERIAL','START / ENTER OR RESTART','B / CIRCLE / HOME','BACK / SHARE / HELP']);
     groups.push(['GAME',mobileTerminal?'MENU / HOME':'ESC / HOME']);
     $('controls-help-text').textContent=groups.map(group=>group.join('\n')).join('\n\n');
     pause();inputController.clear();releaseMouse();
@@ -1219,7 +1219,8 @@ export async function createGameApp() {
     }
 
     if((mode==='running'||mode==='entering'&&openingTransition)&&!run.gunner&&view.cameraRig.cycleOpening===null&&!view.cameraRig.freeCamera.active&&(run.playerVehicle==='cycle'||view.cameraRig.aerial)){
-      const direction=Number(keys.has('KeyK'))-Number(keys.has('KeyI'));
+      // Right stick up/down raises/lowers the cycle camera like K/I (proportional to deflection).
+      const direction=(Number(keys.has('KeyK'))-Number(keys.has('KeyI')))||(run.playerVehicle==='cycle'?inputController.gamepadAxes.aimPitch||0:0);
       const rig=view.cameraRig,field=rig.aerial?'aerialZoom':'followZoom',limits=rig.aerial?AERIAL_ZOOM:FOLLOW_ZOOM;
       rig[field]=Math.max(limits.minScale,Math.min(limits.maxScale,rig[field]*Math.exp(direction*dt*limits.keyboardExponentPerSecond)));
     }

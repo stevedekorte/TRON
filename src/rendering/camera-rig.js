@@ -6,7 +6,7 @@ import {CycleResultCamera} from './cycle-result-camera.js';
 import {CluDeathCamera} from './clu-death-camera.js';
 import {ARENA_WALL} from '../../shared/simulation/config/arena-breaches.js';
 import {updateCycleOverview} from './cycle-overview.js';
-import {frameSpectatorOpponent} from './cycle-spectator-framing.js';
+import {frameSpectatorOpponent,SPECTATOR_FRAMING} from './cycle-spectator-framing.js';
 import {cyclePlayerPose} from '../../shared/simulation/light-cycles.js';
 import { FreeCamera } from './free-camera.js';
 import * as THREE from 'three';
@@ -104,6 +104,7 @@ export class CameraRig {
     this.cycleOverview = null;
     this.cycleAnchor = null;
     this.spectatorOrbit = null;
+    this.spectatorGlance = 0; // observer glance (radians): follows the stick, eases back when released
     this.cycleSpeedDistanceScale=1;this.cycleSpeedFov=0;
     this.cycleFirstPerson=false;this.cycleFirstPersonMix=0;this.cycleVisibility=1;this.cycleFirstPersonAge=0;this.wasCycleFirstPerson=false;
     this.firstPersonYaw=undefined;this.firstPersonSweep=null;this.firstPersonRoll=0;
@@ -323,8 +324,14 @@ export class CameraRig {
         this.desired.copy(cockpitEye);
         this.desired.y=Math.max(this.camera.position.y,roofClearance);
       }
-      const spectatorFramed=run.cycleSpectating&&bike?.alive&&!escaped&&this.cycleOpening===null
-        ?frameSpectatorOpponent(this,cycleRace,bike,pose,mode==='paused'?0:dt):false;
+      // Observer: the right stick (or J/L, U/O) glances away from the opponent framing;
+      // centred, the view eases back to it more slowly than the driving glance returns.
+      const observing=run.cycleSpectating&&bike?.alive&&!escaped&&this.cycleOpening===null;
+      if(observing&&mode!=='paused'){
+        const input=this.cycleGlanceInput||0;
+        this.spectatorGlance+=(-input*CYCLE_CAMERA.glanceRadians-this.spectatorGlance)*(1-Math.exp(-dt*(input?CYCLE_CAMERA.glanceResponsePerSecond:SPECTATOR_FRAMING.glanceReturnPerSecond)));
+      }else if(!observing)this.spectatorGlance=0;
+      const spectatorFramed=observing?frameSpectatorOpponent(this,cycleRace,bike,pose,mode==='paused'?0:dt,this.spectatorGlance):false;
       if(!spectatorFramed)this.spectatorOrbit=null;
       const openingRoll=this.cycleOpening===null?0:applyCycleOpening(this.cycleOpening,cycleRace.site,this.desired,this.lookDesired);
       const cycleAnchor=cycleCameraAnchor(pose,cycleRace,CYCLE_CAMERA.wallAnchorHeightMeters,CAMERA_CLEARANCE.radiusMeters);
