@@ -25,3 +25,12 @@ test('disconnect and focus loss release channels and require neutral before rear
 test('clearing manual input releases controller without releasing physical keyboard on normal pedal release',()=>{
  const i=new InputController();i.keys.add('KeyW');i.gamepadKeys.add('KeyS');assert.equal(i.command({}).throttle,-1);i.gamepadKeys.clear();assert.equal(i.command({}).throttle,1);i.gamepadAxes={turret:1};i.clear();assert.equal(i.command({}).turret,0);
 });
+test('Clu: RT gives a fresh fire press like A, and LT holds turbo like LB',()=>{
+ const p=pad(),g=new GamepadController();g.poll([p]);
+ p.buttons[7].value=1;let r=g.poll([p],{playing:true});assert(r.pressed.includes('Space'),'RT press');assert(r.held.has('Space'));
+ r=g.poll([p],{playing:true});assert(!r.pressed.includes('Space'),'one edge per press');assert(r.held.has('Space'));
+ p.buttons[7].value=0;g.poll([p],{playing:true});p.buttons[7].value=1;assert(g.poll([p],{playing:true}).pressed.includes('Space'),'second RT press');
+ p.buttons[7].value=0;p.buttons[6].value=1;r=g.poll([p],{playing:true});assert(r.held.has('ShiftLeft'),'LT turbo');assert(!r.held.has('Space'));
+ // In cycles LT is still the brake, and RT does not fire.
+ r=g.poll([p],{playing:true,cycle:true});assert(r.held.has('KeyS'));assert(!r.held.has('ShiftLeft'));
+});
