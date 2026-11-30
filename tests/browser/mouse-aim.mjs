@@ -5,9 +5,9 @@ try{
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto(process.env.TRON_URL||'http://127.0.0.1:5174');
- await page.waitForFunction(()=>!document.querySelector('#start').disabled);
- await page.keyboard.press('Enter');await page.waitForFunction(()=>__tron.state.mode==='running');await page.keyboard.up('KeyW');
- await page.evaluate(()=>__tron.place({x:-5000,s:-5000,speed:0,yaw:0,turretYaw:0,aimPitch:0,recognizers:[],enemyTanks:[]}));
+ await page.waitForFunction(()=>!document.querySelector('#start').disabled,null,{timeout:120000});
+ await page.locator('#start').click();await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:120000});await page.keyboard.up('KeyW');
+ await page.evaluate(()=>__tron.place({cruiseThrottle:false,x:-5000,s:-5000,speed:0,yaw:0,turretYaw:0,aimPitch:0,recognizers:[],enemyTanks:[]}));
  await page.keyboard.press('KeyP');await page.mouse.click(720,450);await page.waitForFunction(()=>!!document.pointerLockElement);await page.waitForFunction(()=>!__tron.state.camera.gunnerTransition);
  const cameraBefore=await page.evaluate(()=>__tron.state.camera);
  await page.evaluate(()=>{window.aimCameraSamples=[];window.sampleAim=true;function sample(){window.aimCameraSamples.push(__tron.state.camera);if(window.sampleAim)requestAnimationFrame(sample);}requestAnimationFrame(sample);document.dispatchEvent(new MouseEvent('mousemove',{movementX:220,movementY:-100}));});

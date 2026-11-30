@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { BeamCamera } from './beam-camera.js';
 import { config, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
 import { TANK } from '../game/tank.js';
+import { cannonPose } from '../simulation/run.js';
 import {CAMERA_CLEARANCE,clipCameraSegment,constrainCamera} from './camera-collision.js';
 import {ARENA_CAMERA_WALL_HEIGHT,cycleCameraWorld,cycleCameraAnchor,cycleWallFollowPosition} from './arena-camera-collision.js';
 const CYCLE_CAMERA=Object.freeze({distanceMeters:10,heightMeters:4,wallAnchorHeightMeters:7,lookAheadMeters:8,lookHeightMeters:1,closeLookNearMeters:2.5,closeLookFarMeters:7,responsePerSecond:8,glanceRadians:Math.PI*2/3,glanceResponsePerSecond:28,roadGlanceResponsePerSecond:4,turnLookRadians:Math.PI/5,turnLookResponsePerSecond:4,turnLookFullSpeedMetersPerSecond:5});
@@ -680,7 +681,13 @@ export class CameraRig {
         Math.sin(pitch),
         -Math.cos(heading) * Math.cos(pitch),
       );
-      this.gunScreen = d.multiplyScalar(1000).add(this.camera.position).project(this.camera);
+      // Mark where the offset barrel's line of fire reaches the aim dot's range, so the
+      // two markers meet exactly when the turret is on target, near or far.
+      const muzzle = cannonPose({ ...run, x, s, yaw, turretYaw });
+      this.gunScreen = d
+        .multiplyScalar(this.mouseLook.range ?? 1000)
+        .add(new THREE.Vector3(muzzle.x, muzzle.y, -muzzle.s))
+        .project(this.camera);
     }
     return { tankVisible };
   }
