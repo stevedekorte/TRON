@@ -3223,6 +3223,25 @@ Recognizers can thrust sideways and backward independently of yaw, in local/JEV 
   - `tests/browser/mouse-aim-steady.mjs`, aiming at walls from the start position: target movement during a 50° traverse is 0.0000° (the old code gave 0.19–0.55°), and the gun marker ends within 0.001 px of the aim dot.
   - `tests/browser/mouse-aim.mjs` passes again after updates for the current start screen (`#start`, cruise throttle off). Headless Chrome only; not yet played with a real mouse.
 
+## Cleaner arrival clip, Lockdown Mode notice, and the move off dekorte.com — November 30
+
+- **"A warrior is on the mesa"** is rebuilt from a noise-reduced copy of the film clip. Stationary spectral gating at full strength used a profile from the clip's pauses, removing a low rumble at 150–300 Hz and around 500 Hz, plus hiss. Pause noise fell 16 dB (−34 to −50 dB) at the same loudness (−21.7 LUFS); the user chose the full-strength version by ear. Details are in `public/assets/audio/cycle-warrior-on-mesa-source.json`.
+- **Error-log review (Nov 21–28, 22 reports).** 13 were "needs WebGL 2" at startup, several from current iPhones and a Galaxy S24.
+  - Apple's Lockdown Mode turns WebGL off entirely, so when an Apple browser has no WebGL at all (`src/app/webgl-unavailable.js`), the error screen now explains how to exclude this one site from Lockdown Mode. The page menu → Website Settings on iPhone/iPad; Safari → Settings for this site on the Mac. These still reach the error log, under their own message, so they are tracked apart from real failures.
+  - Before giving up, startup now retries WebGL 2 without antialiasing or the high-performance GPU request (keeping the stencil the floor shadows need).
+  - Android has no Lockdown Mode, so the Galaxy reports remain unexplained.
+  - Firefox has no `AudioParam.cancelAndHoldAtTime`, so CLU music fades threw (4 reports, 3 users). `holdAt` (`src/audio/audio-param.js`) falls back to cancelling and holding the current value. `tests/browser/recognition-music.mjs`, run in Playwright Firefox, reproduced the error before the fix and passes after it (`tests/unit/audio-hold.test.js`).
+  - Still open: about half the reports carry build "unknown".
+- **dekorte.com/fun/TRON/ now forwards to encomterminal.com** (dekorte.com repo).
+  - The Pages workflow no longer builds the game. It publishes a redirect page that keeps the path, query and hash. It also publishes a replacement `sw.js` that deletes the old offline cache, unregisters, and sends open pages to the new address.
+  - A site 404 page forwards deeper old links such as `/fun/TRON/docs/...`.
+  - Rehearsed locally with a fully installed old copy (217 cached files): the next visit landed on encomterminal.com and the old worker and cache were gone within 3 s.
+  - The game's canonical and social-preview URLs now name encomterminal.com.
+  - Deploys no longer need a dekorte.com submodule commit.
+- Checks:
+  - `tests/unit/webgl-unavailable.test.js`;
+  - `tests/browser/webgl-unavailable.mjs`, which covers the Lockdown screen on a simulated iPhone and the simpler-settings fallback starting the game.
+
 
 ---
 

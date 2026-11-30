@@ -1,3 +1,4 @@
+import { holdAt } from './audio-param.js';
 import {
   musicCategory,
   selectMusic,
@@ -16,6 +17,7 @@ import spottedUrl from '../../assets/runtime/audio/music/Tron/13 Tower Music - L
 import explorationUrl from '../../assets/runtime/audio/music/Tron/13 Tower Music - Let Us Pray/1 maze exploration.mp3?url';
 import endMusicUrl from '../../assets/runtime/audio/music/Tron/02 Only Solutions.mp3?url';
 import musicUrl from "../../assets/runtime/audio/music/Tron/03 We've Got Company Clips/1 recognized 1.mp3?url";
+
 const musicClips = Object.entries(
   import.meta.glob("../../assets/runtime/audio/music/Tron/03 We've Got Company Clips/*.mp3", {
     eager: true,
@@ -86,7 +88,7 @@ export class MusicDirector {
       else if (wasPursued && !this.pursued) this.fadeToQuiet();
       else if (this.pursued && this.musicTransition?.category === 'silence') {
         this.musicTransition = null;
-        this.musicGain.gain.cancelAndHoldAtTime(now);
+        holdAt(this.musicGain.gain, now);
         this.musicGain.gain.linearRampToValueAtTime(0.55, now + MUSIC_CUES.fadeIn);
       } else if (this.pursued && !wasPursued && !this.musicStarted) this.requestMusic('pursued');
       if (
@@ -180,7 +182,7 @@ export class MusicDirector {
     const duration = Number.isFinite(remaining)
       ? Math.min(MUSIC_CUES.quietFade, Math.max(0, remaining))
       : MUSIC_CUES.quietFade;
-    gain.cancelAndHoldAtTime(now);
+    holdAt(gain, now);
     gain.linearRampToValueAtTime(0, now + duration);
     this.musicTransition = { url: null, category: 'silence', at: now + duration };
   }
@@ -212,7 +214,7 @@ export class MusicDirector {
     if (!url) return;
     const now = this.context.currentTime,
       gain = this.musicGain.gain;
-    gain.cancelAndHoldAtTime(now);
+    holdAt(gain, now);
     const duration =
       this.music.ended || this.music.paused
         ? 0

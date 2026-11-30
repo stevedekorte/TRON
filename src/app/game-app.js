@@ -31,6 +31,7 @@ import { HudPresenter } from '../ui/hud-presenter.js';
 import { GameLoop, simulationStepSeconds } from './game-loop.js';
 import { InputController } from './input-controller.js';
 import {CycleSidestep,headingAfter} from './cycle-sidestep.js';
+import {webglUnavailableMessage} from './webgl-unavailable.js';
 import { GameSession } from '../simulation/game-session.js';
 import { DebrisPhysics } from '../simulation/debris-physics.js';
 import { browserScenario, browserRunSeed } from '../game/browser-scenario.js';
@@ -1322,18 +1323,17 @@ export async function createGameApp() {
       const programResources=loadingTimings.async('CLU/cycle audio and BIT resources',()=>Promise.all([sound.preload().catch(error=>console.warn('Audio preload unavailable:',error)),preloadBitResources().catch(error=>console.warn('BIT preload unavailable:',error))]));
       await loadingTimings.async('Wait for physics initialization',()=>debrisPhysicsReady);
       await yieldToBrowser();
+      // Some browsers refuse the preferred settings but accept a simpler WebGL 2 context
+      // (stencil stays: the floor shadows need it).
       const context = loadingTimings.sync('Create WebGL2 context',()=>$('game').getContext('webgl2', {
         stencil: true,
         antialias: true,
         powerPreference: 'high-performance',
-      }));
+      })||$('game').getContext('webgl2',{stencil:true}));
       const graphicsRetry=context?null:retryGraphicsAfterReload();
       if(graphicsRetry==='retrying')return;
       if(graphicsRetry==='exhausted')throw new Error(GRAPHICS_RESTORE.blockedMessage);
-      if (!context)
-        throw new Error(
-          'This game needs WebGL 2. Try a current desktop browser with hardware acceleration enabled.',
-        );
+      if (!context)throw new Error(webglUnavailableMessage());
       performance.mark('tron:assets-start');
       const [[tank, recognizer, boss], carrier] = await Promise.all([
         loadingTimings.async('Tank + Recognizer models (fetch, decode, adapt)',()=>loadVehicles()),

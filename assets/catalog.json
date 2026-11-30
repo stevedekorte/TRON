@@ -6374,8 +6374,8 @@
       ],
       "transformations": "No conversion performed during reorganization. Earlier modifications remain documented in credits/sidecars.",
       "conversionCommands": [],
-      "bytes": 68611,
-      "sha256": "30bf509783bfc0886b7a00c2d42c17c86f6f1aa657e6197bc8d33d58ee69f759",
+      "bytes": 68588,
+      "sha256": "af58face7df660b4523e45306d82013ffac29749ea295c8b434f07f3d2c21297",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": false
     },
