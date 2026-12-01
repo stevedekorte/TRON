@@ -30,6 +30,14 @@ export class CycleRendererControl {
   if(visible&&view?.arena&&!this.autoAttempted){this.autoAttempted=true;if(softwareRenderer(rendererName(view.renderer.getContext())))this.softwareRenderer=true;else void this.select('pov');}
   if(!this.busy){const label=`SHIFT-R / RENDERER: ${view?.cycleRendererMode==='pov'?'POV-RAY':view?.cycleRendererReason==='performance'?'NORMAL (PERFORMANCE)':view?.cycleRendererReason==='self-test'?'NORMAL (POV SELF-TEST FAILED)':this.lastError?'NORMAL (POV FAILED — SEE CONSOLE)':this.priorFailure?'NORMAL (POV GRAPHICS FAILURE)':this.softwareRenderer?'NORMAL (SOFTWARE GRAPHICS)':'NORMAL'}`;if(this.button.textContent!==label)this.button.textContent=label;}
  }
+ /** Makes spawn-in's automatic POV-Ray choice ahead of play (the idle menu), so the
+  * shader is compiled before the race. Resolves true when POV-Ray cycles were prepared. */
+ async prewarm(){
+  const view=this.getView();if(!view?.arena||this.autoAttempted||this.busy||this.disposed)return false;
+  this.autoAttempted=true;
+  if(softwareRenderer(rendererName(view.renderer.getContext()))){this.softwareRenderer=true;return false;}
+  await this.select('pov');return view.cycleRendererMode==='pov';
+ }
  async toggle(){this.autoAttempted=true;return this.select(this.getView()?.cycleRendererMode==='pov'?'normal':'pov');}
 
  async select(mode){

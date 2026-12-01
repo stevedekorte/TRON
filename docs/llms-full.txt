@@ -3268,6 +3268,31 @@ Recognizers can thrust sideways and backward independently of yaw, in local/JEV 
   - `tests/browser/performance-report.mjs`, in Chrome and in Firefox (`TRON_BROWSER=firefox`): a 0.7 s freeze while racing is recorded; nothing is asked while racing; the question appears on pause; Enter answers the pause menu without sending; SEND sends exactly the previewed report; "No thanks" holds on the next visit.
   - Not tested: Windows, Direct3D, and real slow hardware.
 
+## Light-cycle shaders compile while the menu is idle — November 30
+
+- **Why.** Spawn-in compiled about nine shader programs (arena, bikes, trails, POV-Ray cycles) while the race was starting. On Windows, browsers translate WebGL to Direct3D, where large shaders compile slowly; the Reddit report above described spawn-in grinding and Shift-R locking up on an RTX 5080.
+- **What changed** (`src/app/menu-warmup.js`, `src/rendering/shader-warmup.js`):
+  - While the program menu is idle and a cycle game is selected, the arena's materials compile one object per frame, including bikes still hidden. Then the POV-Ray cycle shader is prepared, with the same choice spawn-in would make (`CycleRendererControl.prewarm`: desktops only, not software rendering, not after a POV-Ray graphics failure).
+  - Idle means 1.5 s with no key, pointer, wheel, touch or gamepad input, counted from the menu appearing; any input stops the warm-up until the menu is idle again.
+  - Compiling targets an offscreen half-float target like the scene pass, so the programs match the ones the race uses (no tone mapping, linear output).
+  - `?warmup=off` disables it for comparison. Performance reports include its progress (`menuWarmup`).
+- **Measured** on an M5 Max, 10 s idle on the menu, then cycles:
+
+  | | Chrome off | Chrome on | Firefox off | Firefox on |
+  |---|---|---|---|---|
+  | Programs compiled at spawn-in | 9 | 2 | 9 | 2 |
+  | Frames over 50 ms at spawn-in | 133 ms | 117 ms | 83, 100, 133 ms | 67 ms |
+  | Frames over 50 ms on the idle menu | none | none | none | 100, 117 ms |
+  | Warm-up compile time | — | about 1 s | — | 3.4 s |
+
+- **Not addressed.** Two cycle-model programs (`TxTC01_*`) still compile at spawn-in; the race's material state differs from the menu's, and this has not been investigated.
+- **Not tested** on Windows or Direct3D. On a machine without parallel shader compilation, a player who touches the menu mid-compile waits for that one shader. The POV-Ray shader is the longest of these.
+- **Alternative considered.** Compiling during the boot screen would add the compile time to every first load, including on phones; the idle menu hides it.
+- Checks:
+  - `tests/unit/shader-warmup.test.js`;
+  - `tests/browser/menu-warmup.mjs`, in Chrome and Firefox: nothing compiles while the mouse is moving; the warm-up then completes; spawn-in compiles at most the two cycle-model programs.
+  - A tank game started after the warm-up drives normally with no errors.
+
 
 ---
 
