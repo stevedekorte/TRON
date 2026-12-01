@@ -12,6 +12,7 @@ import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
 import {CycleRendererControl} from '../ui/cycle-renderer-control.js';
+import {PerformanceWatch} from './performance-watch.js';
 import {createMcpPanel} from '../ui/mcp-panel.js';
 import {createHomeTransition} from '../ui/home-transition.js';
 import {preloadBitResources} from './program-preload.js';
@@ -164,6 +165,7 @@ export async function createGameApp() {
     onClose:()=>{inputController.clear();if(tuningWasPlaying&&!disposed)resume();},
   }):null;
   const cycleRendererControl=new CycleRendererControl({getView:()=>view,getRun:()=>run,getMode:()=>mode});
+  const performanceWatch=new PerformanceWatch({getView:()=>view,getRun:()=>run,getMode:()=>mode,getGame:()=>selectedGame,getRendererControl:()=>cycleRendererControl});
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
@@ -512,7 +514,7 @@ export async function createGameApp() {
       return;
     }
     if(event.code==='KeyR'&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&run.playerVehicle==='cycle'&&['running','entering','paused'].includes(mode)){
-      event.preventDefault();if(!event.repeat)void cycleRendererControl.toggle();return;
+      event.preventDefault();if(!event.repeat){performanceWatch.note('shift-r');void cycleRendererControl.toggle();}return;
     }
     if(mode==='running'&&(run.arenaWaiting||view.cameraRig.cycleOpening!==null)&&event.code!=='Escape'){event.preventDefault();return;}
     if(mode==='running'&&offerKey(event))return;
@@ -1200,6 +1202,7 @@ export async function createGameApp() {
     }
     gamepadTankTurboHeld=controllerPlaying&&run.playerVehicle!=='cycle'&&controller.held.has('ShiftLeft');
     cycleRendererControl.update();
+    performanceWatch.update();
     // Optional scenery: all game modes can load it after active play begins.
     // Use local play time, not MP server age, so joining cannot stall the opening.
     if(mode==='running'&&!solarLoad){
@@ -1566,6 +1569,7 @@ export async function createGameApp() {
     tribute.preview.dispose();
     cycleTuning?.dispose();
     cycleRendererControl.dispose();
+    performanceWatch.dispose();
     exitConfirm.dispose();
     jev.dispose();
     loop.dispose();

@@ -3251,6 +3251,23 @@ Recognizers can thrust sideways and backward independently of yaw, in local/JEV 
   - `tests/unit/audio-hold.test.js`;
   - `tests/browser/no-web-audio.mjs`, which removes Web Audio, starts a cycles race and toggles mute with no page errors or error reports; with the previous `sound.js` the race never started.
 
+## Opt-in performance reports — November 30
+
+- **Why.** A Reddit player with an i7-14700K, RTX 5080 and a 4K screen reported light cycles grinding to a halt at spawn-in, and Shift-R locking up, in both Firefox and Edge; the tank game ran fine. That hardware should run the game easily. Suspects: the browser running on the CPU's integrated Intel graphics, or slow Direct3D compilation of the POV-Ray cycle shader (Windows browsers translate WebGL to Direct3D; we develop on Metal). Desktops select POV-Ray cycles automatically at spawn-in, so both symptoms may be the same compile.
+- **What is watched** (`src/analytics/performance-monitor.js`, `PERFORMANCE_WATCH`). The bar is "worse than this device should manage", not "unplayable":
+  - a single frame over 0.25 s during play, or over 1 s within 2 s of a phase change or Shift-R;
+  - after 10 s of play, two consecutive 10 s windows with a median under 50 fps or a 95th-percentile frame over 25 ms;
+  - adaptive quality held for 15 s below the device class's expectation. Discrete GPUs and Apple silicon should keep POV-Ray cycles (when selected) at 1× or more with 4× MSAA; every device should keep at least one render pixel per CSS pixel.
+  - The device class comes from the WebGL renderer string and browser: discrete, Apple silicon, integrated, mobile, software or unknown. These bars are first guesses, to be tuned from reports.
+- **Asking** (`src/app/performance-watch.js`). Once per visit, only at a quiet moment: paused, observing after a crash, or back at the terminal. "What's included" shows the exact JSON; SEND sends that same object; "No thanks" is remembered. Nothing starts focused, so Enter on the pause menu cannot send a report. Opened over the modal pause menu, it becomes non-modal when play resumes. Production only; `?analytics=off` disables it.
+- **The report** is an error report of kind `performance` with a `metrics` JSON column (migration `0002_performance_metrics.sql`): the longest stalls with play phase, the action in progress (`shift-r`, `pov-prepare`) and the number of shader programs compiled in that frame; recent frame-time windows; quality level and reason; POV-Ray preparation times; screen, viewport and drawing-buffer size; `KHR_parallel_shader_compile` support; CPU cores and device memory. `npm run errors:performance` lists them.
+- **First observation.** In Playwright Firefox on an M5 Max, a cold first load froze for 1.25 s during cycle spawn-in in a frame that compiled a shader program; a second run, with Firefox's shader cache warm, did not. Chrome on the same machine showed no stall over 40 s of racing, and POV-Ray preparation took 100 ms (Firefox: 272 ms). Not yet investigated further.
+- Checks:
+  - `tests/unit/performance-monitor.test.js` (GPU classes, expectations, freezes, allowances, paused gaps, low frame rate, p95 hitches, quality shortfall);
+  - `tests/unit/error-reports.test.js` (performance reports stored with metrics);
+  - `tests/browser/performance-report.mjs`, in Chrome and in Firefox (`TRON_BROWSER=firefox`): a 0.7 s freeze while racing is recorded; nothing is asked while racing; the question appears on pause; Enter answers the pause menu without sending; SEND sends exactly the previewed report; "No thanks" holds on the next visit.
+  - Not tested: Windows, Direct3D, and real slow hardware.
+
 
 ---
 

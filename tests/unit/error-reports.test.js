@@ -8,7 +8,7 @@ import {buildErrorReport,setErrorContext,ERROR_REPORTING} from '../../src/analyt
 
 // Minimal D1 stand-in over node:sqlite with the schema migration applied.
 function d1(){
- const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../../workers/jev/migrations/0001_error_reports.sql',import.meta.url),'utf8'));
+ const db=new DatabaseSync(':memory:');for(const m of ['0001_error_reports.sql','0002_performance_metrics.sql'])db.exec(readFileSync(new URL('../../workers/jev/migrations/'+m,import.meta.url),'utf8'));
  return {db,prepare(sql){return {bind(...args){const st=db.prepare(sql);return {first:async()=>st.get(...args)??null,run:async()=>st.run(...args)};}};}};
 }
 const ORIGIN='https://encomterminal.com';
@@ -56,4 +56,14 @@ test('client reports carry bounded context and never throw on bad input',()=>{
  const odd=buildErrorReport('weird',circular);
  assert.equal(odd.kind,'error');assert.equal(odd.game,'');assert(odd.message.length<=ERROR_REPORTING.maxMessageChars);
  setErrorContext(null);
+});
+
+test('performance reports keep their metrics JSON',async()=>{
+ const db=d1(),worker=createWorker();
+ const r=buildErrorReport('performance','freeze; longest frame 1800 ms during cycle-spawn (pov-prepare)',{metrics:{reasons:['freeze'],stalls:[{ms:1800,phase:'cycle-spawn',action:'pov-prepare',programsCompiled:3}]}});
+ assert.equal(r.kind,'performance');
+ assert.equal((await worker.fetch(post(r),env(db),ctx)).status,202);
+ const row=db.db.prepare('SELECT * FROM error_reports').get();
+ assert.equal(row.kind,'performance');assert.equal(JSON.parse(row.metrics).stalls[0].ms,1800);
+ assert.equal(cleanErrorReport(report({metrics:'m'.repeat(9000)})).metrics.length,4000);
 });

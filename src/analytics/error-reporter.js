@@ -7,14 +7,15 @@ export const ERROR_REPORTING=Object.freeze({
   maxReportsPerPage:5,      // count
   maxMessageChars:500,      // characters
   maxStackChars:4000,       // characters
+  maxMetricsChars:4000,     // characters of performance metrics JSON
   path:'/api/errors',
 });
-const KINDS=new Set(['error','rejection','failure','context-lost']);
+const KINDS=new Set(['error','rejection','failure','context-lost','performance']);
 const sent=new Set();
 let count=0,contextProvider=null,installed=false,gpu;
 
 const clip=(value,limit)=>String(value??'').slice(0,limit);
-function optedOut(){
+export function optedOut(){
   try{return new URLSearchParams(location.search).get('analytics')==='off'||!!localStorage.getItem('colvmn:no-analytics');}
   catch{return false;}
 }
@@ -53,6 +54,7 @@ export function buildErrorReport(kind,error,extra={}){
     mode:clip(context.mode??'',40),
     detail:clip(context.detail??'',300),
     uptimeSeconds:Math.round((globalThis.performance?.now()??0)/1000),
+    metrics:clip(extra.metrics?JSON.stringify(extra.metrics):'',ERROR_REPORTING.maxMetricsChars),
   };
 }
 
@@ -67,6 +69,17 @@ export function reportError(kind,error,extra){
     sent.add(signature);count++;
     fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report),keepalive:true,mode:'cors',credentials:'omit'}).catch(()=>{});
   }catch{/* Reporting must never interrupt play. */}
+}
+
+/** Sends a performance report the player agreed to. Development builds keep it
+ * on globalThis.__tronPerformanceReport instead. Returns whether it was sent. */
+export async function sendPerformanceReport(report){
+  try{
+    if(!import.meta.env?.PROD){globalThis.__tronPerformanceReport=report;return true;}
+    const url=endpoint();if(!url||optedOut())return false;
+    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report),keepalive:true,mode:'cors',credentials:'omit'});
+    return response.ok;
+  }catch{return false;}
 }
 
 export function installErrorReporter(){

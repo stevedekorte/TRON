@@ -203,3 +203,13 @@ body.playing-multiplayer #controls-prompt{top:82px}
 #cycle-speed-notice{position:fixed;top:82px;left:0;right:0;text-align:center;color:#91bcd0;font-size:var(--game-font-size);pointer-events:none;z-index:5}
 body.playing-multiplayer #cycle-speed-notice{top:106px}
 body.terminal #cycle-speed-notice{display:none}
+/* Performance report question (src/app/performance-watch.js). */
+#performance-prompt{position:fixed;inset:auto auto 24px 50%;margin:0;transform:translateX(-50%);z-index:30;width:min(520px,calc(100vw - 32px));box-sizing:border-box;padding:14px 16px;background:#020c1bee;border:1px solid #159ddd77;color:#9fd6f2;font:400 var(--game-font-size,13px)/1.45 FilmTerminal,monospace;pointer-events:auto}
+#performance-prompt strong{display:block;color:#e8b56e;font-weight:normal;letter-spacing:1px}
+#performance-prompt p{margin:8px 0 12px}
+#performance-prompt .performance-actions{display:flex;flex-wrap:wrap;gap:8px}
+#performance-prompt button{background:#020c1b;color:#159ddd;border:1px solid #159ddd77;padding:6px 10px;font:inherit;cursor:pointer}
+#performance-prompt button:hover,#performance-prompt button:focus-visible{border-color:#159ddd;color:#cfefff}
+#performance-prompt button:disabled{opacity:.5;cursor:default}
+#performance-prompt pre{max-height:28vh;overflow:auto;margin:12px 0 0;font:11px/1.35 monospace!important;text-transform:none!important;white-space:pre-wrap;color:#aab8c9}
+#performance-prompt::backdrop{background:transparent}
