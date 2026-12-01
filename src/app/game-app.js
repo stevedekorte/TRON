@@ -8,6 +8,8 @@ import {PlayTracker} from '../analytics/play-tracker.js';
 import {CycleTouchControls} from '../ui/cycle-touch-controls.js';
 import {ArenaPresence,arenaPlayersLabel} from '../multiplayer/arena-presence.js';
 import {ARENA_ARRIVAL_VOICE} from '../audio/arena-arrival-voice.js';
+import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
+import {feedbackBodyParameter} from './feedback-email.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
@@ -265,7 +267,11 @@ export async function createGameApp() {
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){
-      window.location.assign('mailto:steve@dekorte.com?subject=ENCOM%20TERMINAL%3A%20USER%20FEEDBACK');
+      const quality=view?.adaptiveAA?.quality;
+      window.location.assign('mailto:steve@dekorte.com?subject=ENCOM%20TERMINAL%3A%20USER%20FEEDBACK'+feedbackBodyParameter({build:import.meta.env.VITE_BUILD_ID,userAgent:navigator.userAgent,gpu:describeGpu(view?.renderer),
+        screen:{width:screen.width,height:screen.height},viewport:{width:innerWidth,height:innerHeight},devicePixelRatio,
+        cpuCores:navigator.hardwareConcurrency,deviceMemoryGB:navigator.deviceMemory,touchPoints:navigator.maxTouchPoints,
+        quality,cycleRenderer:view?.cycleRendererMode,warmup:menuWarmup.summary()}));
       return;
     }
     const homeSelection=mode==='ready'&&!endingStage;
@@ -406,7 +412,7 @@ export async function createGameApp() {
     onHeld:(turbo,brake)=>{for(const [key,held] of [['KeyW',turbo],['KeyS',brake]])held?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);},
     onMenu:()=>{pause();$('paused').hidden=true;exitConfirm.show();},
     onHelp:()=>showControlsHelp(),
-    onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}},
+    onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(mode==='running'&&requestMultiplayerOffer()){}else if(session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}},
   }):null;
   const gameChoices=[...document.querySelectorAll('#game-menu .game-choice')];
   function selectGame(game,{focus=false}={}){
@@ -530,6 +536,7 @@ export async function createGameApp() {
     if(multiplayer&&['Enter','NumpadEnter'].includes(event.code)&&mode==='running'){
       event.preventDefault();if(!event.repeat&&multiplayer.restart())inputController.clear();return;
     }
+    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&mode==='running'&&requestMultiplayerOffer()){event.preventDefault();return;}
     if(!multiplayer&&event.code==='Enter'&&!event.repeat&&run.playerVehicle==='cycle'&&session.restartCycleMatch()){
       event.preventDefault();inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;
       if(mode==='paused')resume();return;
@@ -987,21 +994,44 @@ export async function createGameApp() {
 
   // Multiplayer arena presence. The menu shows how many humans are in the arena;
   // a solo game hears "a warrior is on the mesa" when it goes from empty to
-  // occupied, and at the end of the match is offered the multiplayer game.
+  // occupied, and is offered the multiplayer game at the end of the match, or
+  // when the player asks to restart after being derezzed while the match goes on.
   // A multiplayer game hears the line for every arrival in the arena or its queue.
-  let arrivalCaptionUntil=0,multiplayerArrivals=0,lastMultiplayerArrival=-Infinity,preparedMultiplayer=null,offerConnecting=false,offerMessageUntil=0;
+  // With the arena empty, the same offer pairs solo players by mutual consent
+  // (shared/multiplayer/solo-lobby.js): RACE THEM accepts and play goes on; only
+  // when a second solo player accepts do both move to the arena together.
+  let soloSnoozeUntil=0,soloWaitUntil=0,pairing=false,pairingTimer=0,soloNotice='',soloNoticeUntil=0;
+  let offerRequested=false,arrivalCaptionUntil=0,multiplayerArrivals=0,lastMultiplayerArrival=-Infinity,preparedMultiplayer=null,offerConnecting=false,offerMessageUntil=0;
   const soloCycles=()=>!multiplayer&&selectedGame==='cycles'&&['running','paused'].includes(mode)&&run.playerVehicle==='cycle';
   const announceArenaArrival=()=>{sound.announceArenaArrival();arrivalCaptionUntil=performance.now()+ARENA_ARRIVAL_VOICE.captionSeconds*1000;};
   const arenaPresence=new ArenaPresence({onChange:(players,previous)=>{
     $('multiplayer-players').textContent=arenaPlayersLabel(players);
     if(previous===0&&players>0&&soloCycles())announceArenaArrival();
-  }});
+  },
+  // Another solo player is waiting to race: the arrival line, as for the arena.
+  onSolo:({waiting},previous)=>{if(waiting>previous.waiting&&soloCycles()&&!arenaPresence.accepted&&arenaPresence.players===0&&performance.now()>=soloSnoozeUntil)announceArenaArrival();},
+  onGo:()=>{void joinMultiplayerFromSolo({paired:true});}});
+  const soloPlayerDerezzed=()=>soloCycles()&&!!run.cycleRace&&!run.cycleRace.cycles[run.cycleRace.playerId]?.alive;
+  /** 'multiplayer' (humans in the arena), 'solo' (other solo players to pair with), or null. */
+  function offerKind(){
+    if(arenaPresence.players>0)return 'multiplayer';
+    if(arenaPresence.soloOthers>0&&!arenaPresence.accepted&&performance.now()>=soloSnoozeUntil)return 'solo';
+    return null;
+  }
   function multiplayerOfferVisible(){
-    return soloCycles()&&mode==='running'&&run.cycleRace?.phase==='result'&&arenaPresence.players>0&&!homeTransition.active;
+    return soloCycles()&&mode==='running'&&(run.cycleRace?.phase==='result'||offerRequested&&soloPlayerDerezzed())&&!!offerKind()&&!homeTransition.active;
+  }
+  // Return after being derezzed: offer the multiplayer game before restarting,
+  // without waiting for the remaining cycles to finish the match.
+  function requestMultiplayerOffer(){
+    if(offerRequested||!soloPlayerDerezzed()||run.cycleRace.phase==='result'||!offerKind()||homeTransition.active)return false;
+    offerRequested=true;return true;
   }
   // Connect first, so the solo match stays on screen until the arena answers.
-  async function joinMultiplayerFromSolo(){
-    if(!multiplayerOfferVisible()||offerConnecting)return;
+  // `paired`: two solo players accepted each other; they move whatever they are doing.
+  async function joinMultiplayerFromSolo({paired=false}={}){
+    if(!(paired?soloCycles():multiplayerOfferVisible())||offerConnecting)return;
+    clearTimeout(pairingTimer);pairing=false;arenaPresence.withdraw();
     offerConnecting=true;$('multiplayer-offer-text').textContent='CONNECTING TO MULTIPLAYER';
     let client=null;
     try{
@@ -1013,23 +1043,53 @@ export async function createGameApp() {
     }catch(error){client?.close();preparedMultiplayer=null;$('multiplayer-offer-text').textContent=error.message;offerMessageUntil=performance.now()+4000;}
     finally{offerConnecting=false;}
   }
+  // RACE THEM: accept. If another solo player is already waiting, the arena pairs
+  // us at once; otherwise play continues and the acceptance waits, then lapses.
+  function raceSoloPlayers(){
+    if(!arenaPresence.accept()){soloNotice='MULTIPLAYER IS UNAVAILABLE';soloNoticeUntil=performance.now()+4000;continueSolo();return;}
+    soloWaitUntil=performance.now()+SOLO_INVITE.acceptSeconds*1000;
+    if(arenaPresence.soloWaiting>0){
+      pairing=true;$('multiplayer-offer-text').textContent='CONNECTING TO MULTIPLAYER';
+      // The other rider withdrew at the same moment: keep waiting, as if nobody had been.
+      clearTimeout(pairingTimer);pairingTimer=setTimeout(()=>{pairing=false;continueSolo();},5000);
+    }else continueSolo();
+  }
+  function chooseJoin(){
+    if(offerKind()==='solo')raceSoloPlayers();else void joinMultiplayerFromSolo();
+  }
+  function chooseContinue(){
+    if(offerKind()==='solo')soloSnoozeUntil=performance.now()+SOLO_INVITE.snoozeSeconds*1000;
+    continueSolo();
+  }
   function updateArenaPresence(){
+    if(offerRequested&&!soloPlayerDerezzed()&&!offerConnecting)offerRequested=false;
     const watching=!multiplayer&&!disposed&&(mode==='ready'&&!endingStage||soloCycles());
     if(watching)arenaPresence.start();else arenaPresence.stop();
+    arenaPresence.setSolo(watching&&soloCycles());
+    if(arenaPresence.accepted&&performance.now()>=soloWaitUntil&&!pairing){
+      arenaPresence.withdraw();soloNotice='NO OTHER RIDER ANSWERED';soloNoticeUntil=performance.now()+4000;
+    }
     const arrivals=run.multiplayer?.arrivals??0;
     if(multiplayer&&arrivals>multiplayerArrivals&&performance.now()-lastMultiplayerArrival>=ARENA_ARRIVAL_VOICE.multiplayerIntervalSeconds*1000){lastMultiplayerArrival=performance.now();announceArenaArrival();}
     multiplayerArrivals=multiplayer?arrivals:0;
     const caption=$('arena-arrival-notice'),showCaption=performance.now()<arrivalCaptionUntil&&mode==='running'&&run.playerVehicle==='cycle';
-    caption.hidden=!showCaption;caption.textContent=showCaption?ARENA_ARRIVAL_VOICE.caption:'';
-    const offer=$('multiplayer-offer'),visible=multiplayerOfferVisible();
+    const soloLine=!soloCycles()||mode!=='running'?'':performance.now()<soloNoticeUntil?soloNotice:arenaPresence.accepted&&!pairing?'WAITING FOR ANOTHER RIDER':'';
+    const captionText=showCaption?ARENA_ARRIVAL_VOICE.caption:soloLine;
+    caption.hidden=!captionText;if(caption.textContent!==captionText)caption.textContent=captionText;
+    const offer=$('multiplayer-offer'),visible=multiplayerOfferVisible()&&!pairing,kind=offerKind();
     if(visible&&!offerConnecting&&performance.now()>=offerMessageUntil){
-      const n=arenaPresence.players,text=`${n} ${n===1?'USER':'USERS'} IN MULTIPLAYER`;
+      const n=arenaPresence.players,others=arenaPresence.soloOthers,waiting=arenaPresence.soloWaiting;
+      const text=kind==='multiplayer'?`${n} ${n===1?'USER':'USERS'} IN MULTIPLAYER`:
+        waiting>0?(waiting===1?'A RIDER PLAYING SOLO WANTS TO RACE':`${waiting} RIDERS PLAYING SOLO WANT TO RACE`):
+        `${others} OTHER ${others===1?'USER':'USERS'} PLAYING SOLO`;
       if($('multiplayer-offer-text').textContent!==text)$('multiplayer-offer-text').textContent=text;
+      const label=$('offer-join-multiplayer').lastElementChild,join=kind==='solo'?'RACE THEM':'JOIN MULTIPLAYER';
+      if(label.textContent!==join)label.textContent=join;
     }
     // Each time it appears, CONTINUE SOLO is selected, as CONTINUE PLAYING is in the Escape dialog.
-    if(offer.hidden&&(visible||offerConnecting))selectOfferChoice('solo');
-    offer.hidden=!visible&&!offerConnecting;
-    $('offer-join-multiplayer').disabled=$('offer-continue-solo').disabled=offerConnecting;
+    if(offer.hidden&&(visible||offerConnecting||pairing))selectOfferChoice('solo');
+    offer.hidden=!visible&&!offerConnecting&&!pairing;
+    $('offer-join-multiplayer').disabled=$('offer-continue-solo').disabled=offerConnecting||pairing;
   }
   // The offer works like the Escape dialog: a blinking cursor marks the choice;
   // Up/Down (or W/S) move it, Return chooses, the pointer selects on hover. M joins directly.
@@ -1039,14 +1099,15 @@ export async function createGameApp() {
   for(const [name,button] of Object.entries(offerChoices))listen(button,'pointerenter',()=>{if(!button.disabled)selectOfferChoice(name);});
   function continueSolo(){if(soloCycles()&&session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}}
   function offerKey(event){
-    if(!multiplayerOfferVisible()&&!offerConnecting)return false;
-    if(['ArrowUp','ArrowDown','KeyW','KeyS'].includes(event.code)){event.preventDefault();if(!event.repeat&&!offerConnecting)selectOfferChoice(offerChoice==='solo'?'multiplayer':'solo');return true;}
-    if(['Enter','NumpadEnter','Space'].includes(event.code)){event.preventDefault();if(!event.repeat&&!offerConnecting){if(offerChoice==='multiplayer')void joinMultiplayerFromSolo();else continueSolo();}return true;}
-    if(event.code==='KeyM'){event.preventDefault();if(!event.repeat&&!offerConnecting){selectOfferChoice('multiplayer');void joinMultiplayerFromSolo();}return true;}
+    const busy=offerConnecting||pairing;
+    if(!multiplayerOfferVisible()&&!busy)return false;
+    if(['ArrowUp','ArrowDown','KeyW','KeyS'].includes(event.code)){event.preventDefault();if(!event.repeat&&!busy)selectOfferChoice(offerChoice==='solo'?'multiplayer':'solo');return true;}
+    if(['Enter','NumpadEnter','Space'].includes(event.code)){event.preventDefault();if(!event.repeat&&!busy){if(offerChoice==='multiplayer')chooseJoin();else chooseContinue();}return true;}
+    if(event.code==='KeyM'){event.preventDefault();if(!event.repeat&&!busy){selectOfferChoice('multiplayer');chooseJoin();}return true;}
     return false;
   }
-  listen($('offer-join-multiplayer'),'click',event=>{event.stopPropagation();void joinMultiplayerFromSolo();});
-  listen($('offer-continue-solo'),'click',event=>{event.stopPropagation();if(soloCycles()&&session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}});
+  listen($('offer-join-multiplayer'),'click',event=>{event.stopPropagation();if(multiplayerOfferVisible()&&!offerConnecting&&!pairing)chooseJoin();});
+  listen($('offer-continue-solo'),'click',event=>{event.stopPropagation();if(multiplayerOfferVisible()&&!offerConnecting&&!pairing)chooseContinue();});
   for(const id of ['offer-join-multiplayer','offer-continue-solo'])listen($(id),'pointerdown',event=>event.stopPropagation());
 
   function showVictoryScreen(){
@@ -1381,6 +1442,12 @@ export async function createGameApp() {
       await yieldToBrowser();
       loadingTimings.sync('First render submission / shader setup',()=>view.render(run, session.previous, 1, 0, 'ready'));
       performance.mark('tron:first-frame');
+      // Windows (Direct3D): compile the light-cycle shaders now, behind the loading
+      // terminal, rather than freezing the menu or spawn-in (src/app/menu-warmup.js).
+      if(menuWarmup.wantsBoot(view)){
+        await loadingTimings.async('Light cycle shaders (Windows)',()=>menuWarmup.runAtBoot());
+        if(disposed||mode==='error')return;
+      }
       $('start').disabled = mobileTerminal;
       $('start-cycles').disabled = false;
       $('start-multiplayer').disabled = false;

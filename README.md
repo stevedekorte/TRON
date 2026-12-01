@@ -293,7 +293,7 @@ Adaptive game antialiasing targets 60 FPS by default. It adjusts supported MSAA 
 
 ### Public multiplayer arena
 
-LIGHT CYCLES MULTIPLAYER uses one authoritative WebSocket arena. `npm run dev` hosts `/api/multiplayer` locally. Open another window to join the same arena. Teams have at most three cycles, with two to four teams; AI fills vacancies. Surviving humans keep seats, eliminated humans queue behind existing spectators, and twelve humans is the active limit. The match continues while a browser is unfocused.
+LIGHT CYCLES MULTIPLAYER uses one authoritative WebSocket arena. `npm run dev` hosts `/api/multiplayer` locally. Open another window to join the same arena. Teams have at most three cycles, with two to four teams; AI fills vacancies. Surviving humans keep seats, eliminated humans queue behind existing spectators, and twelve humans is the active limit. The match continues while a browser is unfocused. Solo light-cycle players can pair by mutual consent: RACE THEM accepts, and both move to the arena only once a second solo player accepts (`shared/multiplayer/solo-lobby.js`).
 
 Production uses the existing Worker, its `MULTIPLAYER_ARENA` Durable Object binding and v2 migration in `wrangler.jsonc`. Deploy the Worker before the static client. `VITE_MULTIPLAYER_URL` can override the public server URL; otherwise production uses `VITE_JEV_API_BASE`. Set `MULTIPLAYER_ENABLED=false` to disable new connections. Empty rooms stop their simulation; active rooms consume server resources and need cost monitoring. There is no paid subscription provisioned by this change.
 

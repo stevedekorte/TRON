@@ -19,6 +19,7 @@ async function open(name){
 const label=page=>page.waitForFunction(()=>document.querySelector('#multiplayer-players').textContent!=='',null,{timeout:10000}).then(()=>page.locator('#multiplayer-players').textContent());
 const caption=page=>page.locator('#arena-arrival-notice').isVisible();
 const joinMultiplayer=async page=>{await page.locator('#start-multiplayer').click();await page.waitForFunction(()=>__tron.state.multiplayer?.connected,null,{timeout:60000});};
+const derezPlayer=page=>page.evaluate(()=>{const r=__tron.state.cycleRace;r.cycles[r.playerId].alive=false;__tron.place({cycleRace:r});});
 const endSoloMatch=page=>page.evaluate(()=>{const r=__tron.state.cycleRace;r.phase='result';r.winner=0;r.remaining=6;__tron.place({cycleRace:r});});
 try{
  const solo=await open('solo');
@@ -42,8 +43,21 @@ try{
  await first.screenshot({path:`${out}/multiplayer-caption.png`});
  await solo.bringToFront();await solo.waitForTimeout(1500);assert.equal(await caption(solo),false,'solo hears only empty -> occupied');
 
- // No offer mid-match; at the end of the match, an offer. Return continues solo.
+ // No offer mid-match while riding.
  assert.equal(await solo.locator('#multiplayer-offer').isVisible(),false);
+ // Derezzed while the other cycles race on: Return offers the multiplayer game
+ // at once instead of restarting; CONTINUE SOLO (Return again) restarts.
+ const derezRound=await solo.evaluate(()=>__tron.state.cycleRace.round);
+ await derezPlayer(solo);await solo.waitForFunction(()=>__tron.state.cycleSpectating,null,{timeout:3000});
+ assert.equal(await solo.locator('#multiplayer-offer').isVisible(),false,'derezzing alone does not cover the spectator view');
+ await solo.keyboard.press('Enter');await solo.waitForFunction(()=>!document.querySelector('#multiplayer-offer').hidden,null,{timeout:2000});
+ assert.equal(await solo.evaluate(()=>__tron.state.cycleRace.phase),'racing','the offer comes before the match ends');
+ assert.equal(await solo.evaluate(()=>__tron.state.cycleRace.round),derezRound,'Return did not restart');
+ await solo.screenshot({path:`${out}/solo-offer-derezzed.png`});
+ await solo.keyboard.press('Enter');await solo.waitForFunction(r=>__tron.state.cycleRace.round>r,derezRound,{timeout:5000});
+ await solo.waitForFunction(()=>document.querySelector('#multiplayer-offer').hidden,null,{timeout:2000});
+ await solo.waitForFunction(()=>__tron.state.cycleRace?.phase==='racing'&&!__tron.state.cycleSpectating,null,{timeout:30000});
+ // At the end of the match, an offer. Return continues solo.
  await endSoloMatch(solo);await solo.waitForFunction(()=>!document.querySelector('#multiplayer-offer').hidden,null,{timeout:3000});
  assert.equal(await solo.locator('#multiplayer-offer-text').textContent(),'2 USERS IN MULTIPLAYER');
  await solo.screenshot({path:`${out}/solo-offer.png`});

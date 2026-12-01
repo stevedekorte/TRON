@@ -5,17 +5,36 @@
 // for MENU_WARMUP.idleSeconds without input, compiles one object's shaders per frame,
 // and stops at the next input. The POV-Ray cycle shader, the largest, goes last.
 // ?warmup=off disables it, for comparison.
+//
+// On Windows every browser translates WebGL to Direct3D, whose shader compiler
+// takes seconds on the POV-Ray cycle shader (see the December 1 performance
+// reports). There the whole warm-up runs during boot instead, behind the loading
+// terminal, for up to MENU_WARMUP.bootMaxSeconds; anything left continues on the
+// idle menu. ?warmup=boot forces this elsewhere, for testing.
 import {compileForScene,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
+import {softwareRenderer} from '../ui/cycle-renderer-control.js';
 
-export const MENU_WARMUP=Object.freeze({idleSeconds:1.5});
+export const MENU_WARMUP=Object.freeze({
+  idleSeconds:1.5,     // s without menu input before compiling
+  bootMaxSeconds:45,   // s the loading terminal waits for the boot warm-up
+});
+
+function rendererName(gl){try{const info=gl.getExtension('WEBGL_debug_renderer_info');return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch{return '';}}
+/** Whether WebGL runs on Direct3D (every Windows browser's default), from the renderer string and platform. */
+export function direct3DRenderer(name='',userAgent=''){
+  if(softwareRenderer(name))return false;
+  if(/Direct3D|D3D1[01]|D3D9/i.test(name))return true;
+  return /Windows/i.test(userAgent)&&!/OpenGL|Vulkan/i.test(name);
+}
 const INPUT_EVENTS=['keydown','pointerdown','pointermove','wheel','touchstart'];
 
 export class MenuWarmup{
   constructor({getView,getMode,getCycleGame,getRendererControl}){
     Object.assign(this,{getView,getMode,getCycleGame,getRendererControl});
-    this.enabled=(()=>{try{return new URLSearchParams(location.search).get('warmup')!=='off';}catch{return true;}})();
+    this.setting=(()=>{try{return new URLSearchParams(location.search).get('warmup');}catch{return null;}})();
+    this.enabled=this.setting!=='off';
     this.lastInput=performance.now();this.busy=false;this.done=!this.enabled;
-    this.stats={compiled:0,compileMs:0,longestMs:0,povMs:null,complete:false};
+    this.stats={compiled:0,compileMs:0,longestMs:0,povMs:null,complete:false,boot:false,bootMs:null};
     this.onInput=()=>{this.lastInput=performance.now();};
     for(const type of INPUT_EVENTS)addEventListener(type,this.onInput,{capture:true,passive:true});
     if(import.meta.env?.DEV)globalThis.__tronMenuWarmup=this;
@@ -32,6 +51,28 @@ export class MenuWarmup{
     if((now-Math.max(this.lastInput,this.readyAt))/1000<MENU_WARMUP.idleSeconds)return;
     this.busy=true;
     void this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
+  }
+  /** Whether to compile during boot: Direct3D (Windows), or ?warmup=boot. */
+  wantsBoot(view){
+    if(this.done||!view?.arena)return false;
+    if(this.setting==='boot')return true;
+    return direct3DRenderer(rendererName(view.renderer.getContext()),navigator.userAgent);
+  }
+  /** Runs the warm-up back to back during boot. Stops waiting after bootMaxSeconds;
+   *  a step still in flight finishes on its own, and the idle menu continues the rest. */
+  async runAtBoot(){
+    const view=this.getView(),started=performance.now(),deadline=started+MENU_WARMUP.bootMaxSeconds*1000;
+    this.stats.boot=true;
+    while(!this.done&&performance.now()<deadline){
+      this.busy=true;
+      const step=this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
+      let timer;const late=new Promise(resolve=>{timer=setTimeout(()=>resolve('late'),Math.max(0,deadline-performance.now()));});
+      const result=await Promise.race([step,late]);clearTimeout(timer);
+      if(result==='late')break;
+      await new Promise(resolve=>setTimeout(resolve,0)); // let the loading terminal draw
+    }
+    this.stats.bootMs=Math.round(performance.now()-started);
+    return this.done;
   }
   async step(view){
     this.tasks??=warmupTasks(view.arena);

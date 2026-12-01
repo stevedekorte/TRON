@@ -3277,3 +3277,40 @@ Recognizers can thrust sideways and backward independently of yaw, in local/JEV 
   - `tests/unit/shader-warmup.test.js`;
   - `tests/browser/menu-warmup.mjs`, in Chrome and Firefox: nothing compiles while the mouse is moving; the warm-up then completes; spawn-in compiles at most the two cycle-model programs.
   - A tank game started after the warm-up drives normally with no errors.
+
+## Multiplayer offer after being derezzed — November 30
+
+In a solo light-cycle game the multiplayer offer appeared only when the match ended, so a player derezzed early had to watch the remaining cycles finish, and Return restarted solo without asking. Now, when the arena has players, the first Return (or the touch NEW MATCH button) after being derezzed opens the offer while the match continues. CONTINUE SOLO restarts as Return used to. Being derezzed does not show the offer by itself, so spectating stays uncovered. A second Return after the arena empties restarts directly.
+
+Check: `tests/browser/multiplayer-presence.mjs` (Chrome, local dev server) derezzes the solo player mid-race, presses Return, confirms the offer with the match still racing and the round unchanged, then continues solo. 787 unit tests pass.
+
+## Solo players pair by mutual consent — November 30
+
+Solo light-cycle players could not see each other: arena presence counted only riders already in multiplayer, and moving one solo player there could leave them alone if the other declined. Now every solo game tells the arena, over its existing presence socket, that it is playing solo. When the multiplayer arena is empty and another solo player is present, the offer that appears at the end of a match, or on Return after being derezzed, reads "1 OTHER USER PLAYING SOLO" with CONTINUE SOLO and RACE THEM.
+
+- RACE THEM is an acceptance, not a move. Play continues with a new solo match and "WAITING FOR ANOTHER RIDER" under the HUD.
+- The other solo players hear "a warrior is on the mesa". Their next offer reads "A RIDER PLAYING SOLO WANTS TO RACE".
+- Only when a second player accepts does the arena send both a `go`, and both join the multiplayer arena together.
+- An acceptance lapses after 90 s ("NO OTHER RIDER ANSWERED"), and on leaving solo play or losing the connection. CONTINUE SOLO on a solo invitation stops them for 5 minutes. Humans already in the arena take precedence: the offer then is the usual JOIN MULTIPLAYER.
+
+The pairing rules are pure functions in `shared/multiplayer/solo-lobby.js` (`SOLO_INVITE` holds the timings). The Worker keeps each watcher's pairing state in its socket attachment, so it survives hibernation, and the dev server keeps it on the socket. A failed connection after `go` can still leave one player in the arena with AI riders, which is no worse than a solo game.
+
+Checks: `tests/unit/solo-lobby.test.js` covers pairing, lapses, withdrawals, malformed messages, the client and the Worker. `tests/browser/solo-pairing.mjs` (Chrome, fresh local dev server) has one solo player accept and keep playing while nobody moves, then has the second hear the line, accept, and both join. `multiplayer-presence.mjs` still passes, 793 unit tests pass, and `npm run worker:check` builds.
+
+## Windows compiles the light-cycle shaders during boot — December 1
+
+The first performance reports (#27–#36) confirmed spawn-in freezes, worst on Windows. In #36 (GTX 1650 Super, Chromium, Direct3D 11), POV-Ray preparation froze play for 4.7 s and held about 3 fps for the rest of the report. One idle-menu warm-up step there took 6.8 s. Every Windows browser translates WebGL to Direct3D, whose shader compiler unrolls the POV-Ray shader's loops and takes seconds where Metal, OpenGL and Vulkan take milliseconds. The reports show compile time, not Direct3D drawing speed: no Windows report yet covers play after POV-Ray preparation finished.
+
+On Direct3D, detected by the renderer string or, when Firefox hides it, by Windows itself, the whole warm-up, POV-Ray cycles included, now runs during boot. The loading terminal shows "COMPILING LIGHT CYCLE SHADERS FOR WINDOWS". The terminal waits at most `MENU_WARMUP.bootMaxSeconds` (45 s). A step still running then finishes in the background, and the idle menu continues the rest. Other systems keep the idle-menu warm-up. `?warmup=boot` forces the boot path for testing. Performance reports now include `menuWarmup.boot` and `bootMs`.
+
+Checks on an M5 Max, forcing the boot path:
+
+- `tests/browser/boot-warmup.mjs` sees the status line, a complete warm-up before the menu, and 2 programs compiled at spawn-in, in Chrome (boot warm-up 1.7 s) and Firefox (5.4 s).
+- `menu-warmup.mjs` still passes for the idle path, and 794 unit tests pass.
+- Not yet measured on Windows.
+
+Still open: the two `TxTC01_*` cycle programs compile at spawn-in everywhere, phone reports show 4, and phone warm-ups (286 steps) rarely finish before play starts.
+
+## Machine details in feedback emails — December 1
+
+FEEDBACK opens an email whose body leaves room for the message and then lists machine details: build, browser, graphics card, screen and window size, CPU cores, memory, touch, render quality, cycle renderer and shader warm-up state. Nothing is sent until the player sends the email, and the details are plain text they can read or delete. The body is capped at 1,500 characters for mail clients that truncate long links. `src/app/feedback-email.js` builds it, and `tests/unit/feedback-email.test.js` covers it. A Chrome check confirmed the link opens with the details filled in and no page errors.
