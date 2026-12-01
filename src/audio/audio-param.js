@@ -5,3 +5,8 @@ export function holdAt(param, time) {
   param.cancelScheduledValues(time);
   param.setValueAtTime(value, time);
 }
+
+/** The browser's AudioContext constructor (older WebKit prefixes it), or null without Web Audio. */
+export function audioContextClass(scope = globalThis) {
+  return scope.AudioContext || scope.webkitAudioContext || null;
+}

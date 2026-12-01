@@ -8,3 +8,10 @@ test('holdAt uses cancelAndHoldAtTime when present, else holds the current value
  holdAt(firefox,3);
  assert.deepEqual(calls,[['hold',2],['cancel',3],['set',.4,3]]);
 });
+import {audioContextClass} from '../../src/audio/audio-param.js';
+test('audioContextClass finds standard or prefixed Web Audio, or null without it',()=>{
+ class A{} class W{}
+ assert.equal(audioContextClass({AudioContext:A,webkitAudioContext:W}),A);
+ assert.equal(audioContextClass({webkitAudioContext:W}),W);
+ assert.equal(audioContextClass({}),null);
+});

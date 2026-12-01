@@ -3226,3 +3226,12 @@ Recognizers can thrust sideways and backward independently of yaw, in local/JEV 
 - Checks:
   - `tests/unit/webgl-unavailable.test.js`;
   - `tests/browser/webgl-unavailable.mjs`, which covers the Lockdown screen on a simulated iPhone and the simpler-settings fallback starting the game.
+
+## Silent play without Web Audio, and named builds in error reports — November 30
+
+- **No Web Audio.** One browser reporting itself as Safari on Windows had no `AudioContext`. Audio unlock constructed one synchronously, so the throw escaped the callers' `.catch()`, reached the error log (2 reports), and in a reproduction stopped the start click from starting the race. `audioContextClass` (`src/audio/audio-param.js`) now also accepts the prefixed `webkitAudioContext`. Without either, unlock rejects and the game continues silently.
+- **Build "unknown".** Deploys build from a `git archive` export with no `.git`, so `git rev-parse` failed. `build-id.txt` is marked `export-subst` in `.gitattributes`, so an archive writes the exported commit into it, and `vite.config.js` reads it when git is unavailable. Deploy exports must therefore be archived from the commit being deployed.
+- Remaining error-log items need no code change: one context loss on a paused Android tab, one network "Failed to fetch" at load, and non-Apple "needs WebGL 2" reports that arrive in pairs seconds apart from Linux Chrome and a Galaxy S24, which look like an automated preview service without a GPU.
+- Checks:
+  - `tests/unit/audio-hold.test.js`;
+  - `tests/browser/no-web-audio.mjs`, which removes Web Audio, starts a cycles race and toggles mute with no page errors or error reports; with the previous `sound.js` the race never started.

@@ -16,6 +16,7 @@ import { TELEPORT_SOUND, teleportSamples } from './teleport.js';
 import endOfLineUrl from '../../assets/runtime/audio/END OF LINE.mp3?url';
 import cluCannonUrl from '../../assets/runtime/audio/clue fire.mp3?url';
 import { createTurretServo } from './turret-servo.js';
+import { audioContextClass } from './audio-param.js';
 import { TANK_EXPLOSION, tankExplosionSamples } from './tank-explosion.js';
 import { RECOGNIZER_STARTS, recognizerStarts } from '../game/recognizer-roster.js';
 import { CARRIER, carrierFor } from '../game/carrier.js';
@@ -61,7 +62,12 @@ export class Sound {
     // Only a trusted gesture may create or resume audio. Calls outside one
     // (e.g. entering the ready state on load) are retried by the next gesture.
     if (globalThis.navigator?.userActivation && !navigator.userActivation.isActive) return Promise.resolve();
-    if (!this.context) this.init();
+    if (!this.context) {
+      // Some browsers ship without Web Audio. Reject so callers carry on silently;
+      // a synchronous throw here escaped their .catch() and reached the error log.
+      if (!audioContextClass()) return Promise.reject(new Error('Web Audio is not available'));
+      this.init();
+    }
     const c = this.context;
     // Both resume and a source start happen inside the trusted input event.
     // This also handles Safari's interrupted state after focus/device changes.
@@ -112,7 +118,8 @@ export class Sound {
     return s;
   }
   init() {
-    const c = (this.context = new AudioContext({latencyHint:'interactive'}));
+    const Context = audioContextClass();
+    const c = (this.context = new Context({latencyHint:'interactive'}));
     this.master = c.createGain();
     this.master.gain.value = 0;
     const limiter = c.createDynamicsCompressor();

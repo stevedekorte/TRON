@@ -2,3 +2,6 @@
 # Server credentials: encrypted in Git, transparent after git-crypt unlock.
 credentials/** filter=git-crypt diff=git-crypt -text
 
+
+# git archive writes the exported commit here, so builds from an export name their build.
+build-id.txt export-subst
