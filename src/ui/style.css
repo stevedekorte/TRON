@@ -176,12 +176,17 @@ body.playing-multiplayer #controls-prompt{top:82px}
 .cycle-roster-kill.trap-assist{box-sizing:border-box;border:1px solid;background:transparent}
 
 /* Error states use the same terminal layout and typography as program selection. */
-#error .error-content{width:min(60vw,44em);max-height:calc(100dvh - var(--terminal-top) - 12vh);overflow:auto;padding:0 8px 8px 0;font-size:max(16px,var(--terminal-font-size));line-height:1.5}
+#error .error-content{width:min(60vw,44em);max-height:calc(100dvh - var(--terminal-top) - 12vh);overflow:auto;padding:0 8px 8px 0;font:400 var(--terminal-font-size)/1.12 FilmTerminal,monospace;letter-spacing:.025em}
 #error h2,#error p{font:inherit;letter-spacing:.025em;color:inherit;text-transform:uppercase;max-width:none;white-space:normal;overflow-wrap:anywhere}
-#error h2{margin:0 0 1.5em}
-#error p{margin:0 0 2em}
-#error .error-actions{display:flex;flex-direction:column;align-items:flex-start;gap:.5em}
-#error .terminal-start{font:inherit;letter-spacing:.025em;padding:0}
+#error h2{margin:0 0 1.12em}
+#error p{margin:0 0 1.12em}
+#error .error-actions{display:flex;flex-direction:column;align-items:flex-start}
+/* Choices look like the program menu's: a blinking cursor marks the selected one (src/ui/error-choices.js). */
+#error .error-choice{display:flex;align-items:center;gap:1ch;margin:0;padding:0;border:0;border-radius:0;background:none;font:inherit;letter-spacing:inherit;color:inherit;text-shadow:inherit;text-align:left;cursor:pointer;touch-action:manipulation;outline:none;box-shadow:none}
+#error .error-choice .menu-marker{display:inline-block;flex:none;width:.48em;height:.78em;visibility:hidden;background:repeating-linear-gradient(to top,color-mix(in srgb,currentColor 68%,transparent) 0,color-mix(in srgb,currentColor 68%,transparent) .015em,currentColor .015em,currentColor .08em);box-shadow:0 0 5px #0a91db;animation:terminal-blink .85s steps(1) infinite}
+#error .error-choice[aria-pressed="true"] .menu-marker{visibility:visible}
+@media(pointer:coarse){#error .error-choice{min-height:44px}}
+@media(prefers-reduced-motion:reduce){#error .error-choice .menu-marker{animation:none}}
 @media(max-width:700px){#error .error-content{width:86vw}}
 
 /* Transparent edge zones leave the center of the arena visible and untouched. */

@@ -14,6 +14,13 @@ try{
  await page.waitForFunction(()=>/Lockdown|WebGL/.test(document.querySelector('#error-message')?.textContent||''),null,{timeout:120000});
  const text=await page.locator('#error-message').textContent();console.log('Lockdown screen:',text);
  assert.match(text,/Lockdown Mode/);assert.match(text,/Website Settings/);
+ // Choices work like the program menu: cursor marker, no focus box, Up/Down move it.
+ const pressed=()=>page.evaluate(()=>[...document.querySelectorAll('#error .error-choice')].map(b=>b.getAttribute('aria-pressed')));
+ assert.deepEqual(await pressed(),['true','false']);
+ assert.equal(await page.locator('#error-home').evaluate(b=>getComputedStyle(b).outlineStyle),'none');
+ await page.keyboard.press('ArrowDown');assert.deepEqual(await pressed(),['false','true']);
+ await page.keyboard.press('ArrowDown');assert.deepEqual(await pressed(),['true','false'],'wraps around');
+ if(process.env.TRON_SHOTS)await page.screenshot({path:process.env.TRON_SHOTS+'/webgl-unavailable.png'});
  await locked.close();
  const picky=await browser.newContext({viewport:{width:1280,height:720}});
  await picky.addInitScript(()=>{const get=HTMLCanvasElement.prototype.getContext;window.contextRequests=[];HTMLCanvasElement.prototype.getContext=function(type,options,...a){if(this.id==='game'&&type==='webgl2')window.contextRequests.push(options||{});if(type==='webgl2'&&options?.powerPreference&&!this.made)return null;const c=get.call(this,type,options,...a);if(c)this.made=true;return c;};});

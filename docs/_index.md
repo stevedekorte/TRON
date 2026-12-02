@@ -3314,3 +3314,7 @@ Still open: the two `TxTC01_*` cycle programs compile at spawn-in everywhere, ph
 ## Machine details in feedback emails — December 1
 
 FEEDBACK opens an email whose body leaves room for the message and then lists machine details: build, browser, graphics card, screen and window size, CPU cores, memory, touch, render quality, cycle renderer and shader warm-up state. Nothing is sent until the player sends the email, and the details are plain text they can read or delete. The body is capped at 1,500 characters for mail clients that truncate long links. `src/app/feedback-email.js` builds it, and `tests/unit/feedback-email.test.js` covers it. A Chrome check confirmed the link opens with the details filled in and no page errors.
+
+## Error page matches the program menu — December 2
+
+The error page (for example "WebGL is turned off… Lockdown Mode") used 1.5 line spacing, a larger minimum font, and buttons that showed the browser's rectangular focus outline. It now uses the menu's terminal font size and 1.12 line spacing, with one blank line between title, message and choices. RETURN TO PROGRAMS and RELOAD TERMINAL look like menu items: a blinking cursor marks the selected one, Up/Down (or W/S) move it, Return chooses, and hovering selects (`src/ui/error-choices.js`). `tests/browser/webgl-unavailable.mjs` checks the cursor selection, the absent outline and Up/Down. `multiplayer-errors.mjs` now leaves the arena presence connection out of its count of game connection attempts.

@@ -8,7 +8,8 @@ try{
   const Original=window.WebSocket;window.mpAttempts=0;
   window.WebSocket=class extends Original{
    constructor(url,...args){
-    if(!String(url).includes('/api/multiplayer')){super(url,...args);return;}
+    // Arena presence (/watch) is not a game connection attempt.
+    if(!String(url).includes('/api/multiplayer')||String(url).includes('/api/multiplayer/watch')){super(url,...args);return;}
     window.mpAttempts++;
     const socket={readyState:0,close(){this.readyState=3;},send(){}};
     setTimeout(()=>socket.onerror?.(new Event('error')),20);return socket;

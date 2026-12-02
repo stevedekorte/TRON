@@ -10,6 +10,7 @@ import {ArenaPresence,arenaPlayersLabel} from '../multiplayer/arena-presence.js'
 import {ARENA_ARRIVAL_VOICE} from '../audio/arena-arrival-voice.js';
 import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
 import {feedbackBodyParameter} from './feedback-email.js';
+import {setupErrorChoices} from '../ui/error-choices.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
@@ -400,6 +401,7 @@ export async function createGameApp() {
     $('error-home').focus({preventScroll:true});
   }
 
+  const disposeErrorChoices=setupErrorChoices($('error'));
   listen($('error-home'),'click',()=>view?.cameraRig&&!view.renderer.getContext().isContextLost()?returnToProgramSelection():location.assign('./'));
 
   const exitConfirm=window.createExitConfirm({
@@ -1640,7 +1642,7 @@ export async function createGameApp() {
     cycleTuning?.dispose();
     cycleRendererControl.dispose();
     performanceWatch.dispose();
-    menuWarmup.dispose();
+    menuWarmup.dispose();disposeErrorChoices();
     exitConfirm.dispose();
     jev.dispose();
     loop.dispose();
