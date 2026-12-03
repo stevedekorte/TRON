@@ -11,8 +11,9 @@
 // reports). There the whole warm-up runs during boot instead, behind the loading
 // terminal, for up to MENU_WARMUP.bootMaxSeconds; anything left continues on the
 // idle menu. ?warmup=boot forces this elsewhere, for testing.
-import {compileForScene,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
+import {compileForScene,compileFading,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
 import {softwareRenderer} from '../ui/cycle-renderer-control.js';
+import {lowPowerDevice} from '../rendering/low-power.js';
 
 export const MENU_WARMUP=Object.freeze({
   idleSeconds:1.5,     // s without menu input before compiling
@@ -52,10 +53,11 @@ export class MenuWarmup{
     this.busy=true;
     void this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
   }
-  /** Whether to compile during boot: Direct3D (Windows), or ?warmup=boot. */
+  /** Whether to compile during boot: Direct3D (Windows), low-power devices (the Board), or ?warmup=boot. */
   wantsBoot(view){
     if(this.done||!view?.arena)return false;
     if(this.setting==='boot')return true;
+    if(lowPowerDevice())return true; // the Board: compiling on the idle menu stalls every frame
     return direct3DRenderer(rendererName(view.renderer.getContext()),navigator.userAgent);
   }
   /** Runs the warm-up back to back during boot. Stops waiting after bootMaxSeconds;
@@ -84,6 +86,18 @@ export class MenuWarmup{
       const ms=performance.now()-started;
       this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
       return;
+    }
+    // Low power (the Board): the cycles fade in at each spawn with a transparent
+    // variant of their materials (compiled at spawn otherwise: a ~1.3 s freeze).
+    if(lowPowerDevice()){
+      this.fading??=[...(view.arena?.userData.cycleRace?.materializations??[])];
+      const rez=this.fading.shift();
+      if(rez){
+        this.target??=warmupTarget();const started=performance.now();
+        await compileFading(view.renderer,rez,view.camera,view.scene,this.target);
+        const ms=performance.now()-started;this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
+        return;
+      }
     }
     // Same choice spawn-in would make (desktops only, not software rendering).
     const started=performance.now(),control=this.getRendererControl();

@@ -6,6 +6,8 @@
   "workers_dev": true,
   "vars": {
     "ALLOWED_ORIGINS": "https://dekorte.com,https://www.dekorte.com,https://encomterminal.com,https://www.encomterminal.com",
+    // The Board console (board.fun) serves the packed game from this origin; reports only.
+    "ERROR_ONLY_ORIGINS": "https://appassets.androidplatform.net",
     "TYPESAFE_MODEL": "jev-latest",
     "JEV_ENABLED": "true",
     "MCP_ENABLED": "true",

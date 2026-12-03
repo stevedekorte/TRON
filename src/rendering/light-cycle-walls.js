@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {lowPowerDevice} from './low-power.js';
 import { LIGHT_CYCLES as C, cycleTrailState } from '../../shared/simulation/config/light-cycles.js';
 import {cycleTrailHeadTrim} from '../../shared/simulation/config/cycle-trails.js';
 export const CYCLE_WALL_STYLE=Object.freeze({
@@ -22,14 +23,30 @@ export class LightCycleWalls {
       geometry.setAttribute('deathFlash',new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY),1).setUsage(THREE.DynamicDrawUsage));
       geometry.setAttribute('trailDistance',new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY*2),2).setUsage(THREE.DynamicDrawUsage));
       const material=new THREE.ShaderMaterial({
+        // Low power (the Board's Mali GPU, usually without MSAA): stripe phase kept small,
+        // and stripes at least a pixel wide (see the shaders).
+        defines:lowPowerDevice()?{STRIPE_MIN_PIXEL:1}:{},
         uniforms:{stripeSpacing:{value:CYCLE_WALL_STYLE.stripeSpacingMeters},stripeWidth:{value:CYCLE_WALL_STYLE.stripeHalfWidthMeters},edgeWidth:{value:CYCLE_WALL_STYLE.edgeWidthMeters/C.trailHeightMeters},wallColor:{value:new THREE.Color(color)},flareColor:{value:new THREE.Color(CYCLE_WALL_STYLE.flareColor)},flareLength:{value:CYCLE_WALL_STYLE.flareLengthMeters},connectionLength:{value:CYCLE_WALL_STYLE.connectionLengthMeters},wheelCenter:{value:CYCLE_WALL_STYLE.wheelCenterHeightMeters-CYCLE_WALL_STYLE.floorHeightMeters},wheelRadius:{value:CYCLE_WALL_STYLE.wheelRadiusMeters},wheelClearance:{value:CYCLE_WALL_STYLE.wheelClearanceMeters},trailHeight:{value:C.trailHeightMeters}},
-        vertexShader:`attribute vec3 trailPattern;varying vec3 pattern;
+        vertexShader:`attribute vec3 trailPattern;uniform float stripeSpacing;
+          #ifdef STRIPE_MIN_PIXEL
+          varying highp vec3 pattern;
+          #else
+          varying vec3 pattern;
+          #endif
+          
           attribute vec2 trailDistance;attribute float deathFlash;varying float flash;
           uniform float connectionLength,wheelCenter,wheelRadius,wheelClearance,trailHeight;
           varying float distanceBehind,wallHeight;
           void main(){
             float along=(position.x+.5)*trailDistance.x;
+            #ifdef STRIPE_MIN_PIXEL
+            // Mali GPUs interpolate at reduced precision: the path distance reaches
+            // thousands of metres, which scattered the stripes into dots. Only the phase
+            // within one stripe period matters, so pass that (same stripes, small values).
+            pattern=vec3(mod(trailPattern.x,stripeSpacing)+along,trailPattern.y+along,trailPattern.z);
+            #else
             pattern=vec3(trailPattern.x+along,trailPattern.y+along,trailPattern.z);
+            #endif
             flash=deathFlash;
             distanceBehind=trailDistance.y+(.5-position.x)*trailDistance.x;
             wallHeight=position.y+.5;
@@ -49,7 +66,12 @@ export class LightCycleWalls {
             #include <begin_vertex>
             gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(tapered,1.);
           }`,
-        fragmentShader:`varying vec3 pattern;uniform float stripeSpacing,stripeWidth,edgeWidth;varying float flash;uniform vec3 wallColor,flareColor;uniform float flareLength;
+        fragmentShader:`#ifdef STRIPE_MIN_PIXEL
+          varying highp vec3 pattern;
+          #else
+          varying vec3 pattern;
+          #endif
+          uniform float stripeSpacing,stripeWidth,edgeWidth;varying float flash;uniform vec3 wallColor,flareColor;uniform float flareLength;
           varying float distanceBehind,wallHeight;
           void main(){
             float flare=exp(-max(0.,distanceBehind)/flareLength);
@@ -58,7 +80,14 @@ export class LightCycleWalls {
             float stripeDistance=abs(mod(pattern.x+stripeSpacing*.5,stripeSpacing)-stripeSpacing*.5);
             float cornerDistance=min(pattern.y,pattern.z-pattern.y);
             float aa=max(fwidth(pattern.x),.001);
+            #ifdef STRIPE_MIN_PIXEL
+            // A stripe thinner than a pixel breaks into dots without MSAA: draw it a
+            // pixel wide and dim it by how much of that pixel it really covers.
+            float width=max(stripeWidth,aa);
+            float vertical=(1.-smoothstep(width,width+aa,min(stripeDistance,cornerDistance)))*stripeWidth/width;
+            #else
             float vertical=1.-smoothstep(stripeWidth,stripeWidth+aa,min(stripeDistance,cornerDistance));
+            #endif
             float edge=1.-smoothstep(edgeWidth,edgeWidth+fwidth(wallHeight),min(wallHeight,1.-wallHeight));
             color=mix(color,flareColor,max(vertical*.24,edge*.3));
             gl_FragColor=vec4(mix(color,flareColor,flash*.85),1.);

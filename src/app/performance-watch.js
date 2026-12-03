@@ -6,7 +6,8 @@
 import {PerformanceMonitor,classifyGpu} from '../analytics/performance-monitor.js';
 import {buildErrorReport,describeGpu,optedOut,sendPerformanceReport} from '../analytics/error-reporter.js';
 
-export const PERFORMANCE_PROMPT=Object.freeze({declinedKey:'tron.performanceReport',thanksMilliseconds:4000,maxMetricsChars:3800});
+// The Board shows the thank-you for boardThanksMilliseconds.
+export const PERFORMANCE_PROMPT=Object.freeze({declinedKey:'tron.performanceReport',thanksMilliseconds:4000,boardThanksMilliseconds:1000,maxMetricsChars:3800});
 
 function declined(){try{return localStorage.getItem(PERFORMANCE_PROMPT.declinedKey)==='declined';}catch{return false;}}
 function decline(){try{localStorage.setItem(PERFORMANCE_PROMPT.declinedKey,'declined');}catch{}}
@@ -89,7 +90,7 @@ export class PerformanceWatch{
       box.querySelectorAll('button').forEach(b=>b.disabled=true);
       const sent=await sendPerformanceReport(report);
       box.replaceChildren(Object.assign(document.createElement('strong'),{textContent:sent?'THANKS. REPORT SENT.':'COULD NOT SEND THE REPORT.'}));
-      this.closeTimer=setTimeout(()=>this.close(),PERFORMANCE_PROMPT.thanksMilliseconds);
+      this.closeTimer=setTimeout(()=>this.close(),globalThis.tronBoardDevice?PERFORMANCE_PROMPT.boardThanksMilliseconds:PERFORMANCE_PROMPT.thanksMilliseconds);
     });
     // A modal dialog (e.g. the exit question on pause) makes the rest of the page
     // inert, so open above it; otherwise stay non-modal and leave play alone.

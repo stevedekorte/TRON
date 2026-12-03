@@ -3,7 +3,7 @@ import { GamepadController } from './gamepad-controller.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
 import {markPlay} from '../analytics/mark-play.js';
-import {reportError,setErrorContext,describeGpu} from '../analytics/error-reporter.js';
+import {reportError,setErrorContext,describeGpu,buildErrorReport,sendPerformanceReport} from '../analytics/error-reporter.js';
 import {PlayTracker} from '../analytics/play-tracker.js';
 import {CycleTouchControls} from '../ui/cycle-touch-controls.js';
 import {ArenaPresence,arenaPlayersLabel} from '../multiplayer/arena-presence.js';
@@ -12,6 +12,7 @@ import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
 import {feedbackBodyParameter} from './feedback-email.js';
 import {setupErrorChoices} from '../ui/error-choices.js';
 import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
+import {lowPowerDevice} from '../rendering/low-power.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
@@ -73,7 +74,8 @@ export async function createGameApp() {
   // CLU needs a keyboard; MCP is too slow to load on a phone.
   const mobileBlocked=game=>mobileTerminal&&(game==='space'||game==='mcp');
   // Programs removed from the menu for now; their code stays in place.
-  const HIDDEN_PROGRAMS=new Set(['bit','mcp']);
+  // The Board console runs single-player only: no multiplayer there.
+  const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer']:[])]);
   for(const game of HIDDEN_PROGRAMS)document.querySelector(`#game-menu [data-game="${game}"]`).hidden=true;
   document.getElementById('clu-mobile-note').hidden=!mobileTerminal;
   document.getElementById('mcp-mobile-note').hidden=!mobileTerminal;
@@ -106,6 +108,10 @@ export async function createGameApp() {
   }
   const loop = new GameLoop({ frame, backgroundAllowed: () => autoplay.enabled });
   const sound = new Sound(map);
+  // The Board starts audio on the real touch (src/board/board-device.js).
+  if(globalThis.tronBoardDevice)globalThis.tronUnlockAudio=()=>sound.unlock().catch(()=>{});
+  // The Board's system menu offers Return to Programs (src/board/board-device.js).
+  if(globalThis.tronBoardDevice)globalThis.tronBoardHome=()=>{if(['running','paused','entering'].includes(mode)||endingStage){setAutoplay(false);returnToProgramSelection();}};
   const jev = new JevClient();
   const autoplay = new Autoplay({available:CLU_AUTOPLAY_ENABLED});
   const systemWarnings = new SystemWarnings($('system-warnings'));
@@ -171,7 +177,20 @@ export async function createGameApp() {
   }):null;
   const cycleRendererControl=new CycleRendererControl({getView:()=>view,getRun:()=>run,getMode:()=>mode});
   const performanceWatch=new PerformanceWatch({getView:()=>view,getRun:()=>run,getMode:()=>mode,getGame:()=>selectedGame,getRendererControl:()=>cycleRendererControl,getWarmup:()=>menuWarmup});
-  const menuWarmup=new MenuWarmup({getView:()=>view,getMode:()=>mode,getCycleGame:()=>cycleGame(),getRendererControl:()=>cycleRendererControl});
+  // Ending screens (credits, Clu's death) are not the idle menu: no compiling there.
+  const menuWarmup=new MenuWarmup({getView:()=>view,getMode:()=>endingStage?'ending':mode,getCycleGame:()=>cycleGame(),getRendererControl:()=>cycleRendererControl});
+  // The Board has no mail app: FEEDBACK becomes SEND PERFORMANCE REPORT, sent
+  // through the error API with the same metrics as the automatic slow-play prompt.
+  const feedbackLabel=$('start-feedback').lastElementChild,BOARD_REPORT_LABEL='SEND PERFORMANCE REPORT';
+  if(globalThis.tronBoardDevice)feedbackLabel.textContent=BOARD_REPORT_LABEL;
+  let boardReportBusy=false;
+  async function sendBoardReport(){
+    if(boardReportBusy)return;boardReportBusy=true;feedbackLabel.textContent='SENDING REPORT…';
+    const report=buildErrorReport('performance','Player report from the Board console (SEND PERFORMANCE REPORT)',{metrics:performanceWatch.metrics()});
+    const sent=await sendPerformanceReport(report).catch(()=>false);
+    feedbackLabel.textContent=sent?'REPORT SENT. THANKS.':'COULD NOT SEND THE REPORT';
+    setTimeout(()=>{feedbackLabel.textContent=BOARD_REPORT_LABEL;boardReportBusy=false;},1000);
+  }
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
@@ -269,6 +288,7 @@ export async function createGameApp() {
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){
+      if(globalThis.tronBoardDevice){void sendBoardReport();return;}
       const quality=view?.adaptiveAA?.quality;
       window.location.assign('mailto:steve@dekorte.com?subject=ENCOM%20TERMINAL%3A%20USER%20FEEDBACK'+feedbackBodyParameter({build:import.meta.env.VITE_BUILD_ID,userAgent:navigator.userAgent,gpu:describeGpu(view?.renderer),
         screen:{width:screen.width,height:screen.height},viewport:{width:innerWidth,height:innerHeight},devicePixelRatio,
@@ -345,6 +365,8 @@ export async function createGameApp() {
     }else if(selectedGame==='cycles'&&run.cycleRace)session.requestCycleEntry({entranceFormation:!testCycleStart,startOutside:testCycleStart&&CYCLE_TESTING.startOutsideArena,startWithBreach:testCycleStart&&CYCLE_TESTING.startWithBreach,hideMiddleOpponent:testCycleStart&&CYCLE_TESTING.hideMiddleOpponent});
     else startPursuit(run);
     if(selectedGame==='cycles'&&!testCycleStart&&run.cycleRace)run.cycleRace.aiMode='bounded';
+    // Low power (the Board): a closed arena, as in multiplayer — crashes never crack the walls.
+    if(lowPowerDevice()&&run.cycleRace){run.cycleRace.closedArena=true;run.cycleRace.breaches=[];}
     if(import.meta.env.DEV&&selectedGame==='cycles'&&new URLSearchParams(location.search).get('cycleAITrial')==='1'){
       const {applyCycleAITrial}=await import('./cycle-ai-trial.js');
       await applyCycleAITrial(run.cycleRace);
@@ -1080,7 +1102,7 @@ export async function createGameApp() {
   }
   function updateArenaPresence(){
     if(offerRequested&&!soloPlayerDerezzed()&&!offerConnecting)offerRequested=false;
-    const watching=!multiplayer&&!disposed&&(mode==='ready'&&!endingStage||soloCycles());
+    const watching=!globalThis.tronBoardDevice&&!multiplayer&&!disposed&&(mode==='ready'&&!endingStage||soloCycles());
     if(watching)arenaPresence.start();else arenaPresence.stop();
     arenaPresence.setSolo(watching&&soloCycles());
     if(arenaPresence.accepted&&performance.now()>=soloWaitUntil&&!pairing){
@@ -1378,7 +1400,9 @@ export async function createGameApp() {
     if (view && mode !== 'error') {syncCycleSpectator();updateDeathTerminal(dt);}
     if (view && mode !== 'error') {
       view.cameraRig.freeCamera.update(dt, keys);
-      if (!document.hidden && !(mode==='ready'&&endingStage==='victory')) {
+      // The terminal covers the scene: no drawing on ending screens, nor (low power) on the menu outside its transition.
+      const sceneHidden=mode==='ready'&&(!!endingStage||lowPowerDevice()&&!homeTransition.active);
+      if (!document.hidden && !sceneHidden) {
         view.updateAntialiasing(dt,mode==='running'&&!background&&!document.hidden&&windowFocused&&view.cameraRig.opening===null&&view.cameraRig.cycleOpening===null&&!run.arenaWaiting);
         view.render(run, session.previous, mode === 'running'&&!multiplayer ? loop.alpha : 1, dt, mode);
         if((mode==='running'||mode==='entering'&&openingTransition)&&!run.arenaWaiting&&!document.body.classList.contains('cycle-loading'))homeTransition.sceneReady();
@@ -1469,7 +1493,7 @@ export async function createGameApp() {
       // Windows (Direct3D): compile the light-cycle shaders now, behind the loading
       // terminal, rather than freezing the menu or spawn-in (src/app/menu-warmup.js).
       if(menuWarmup.wantsBoot(view)){
-        await loadingTimings.async('Light cycle shaders (Windows)',()=>menuWarmup.runAtBoot());
+        await loadingTimings.async(lowPowerDevice()?'Light cycle shaders':'Light cycle shaders (Windows)',()=>menuWarmup.runAtBoot());
         if(disposed||mode==='error')return;
       }
       $('start').disabled = mobileTerminal;

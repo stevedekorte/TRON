@@ -23,11 +23,12 @@ async function clientHash(ip,key){
 }
 export function createWorker(fetchImpl=fetch){return {async fetch(request,env,ctx){
  const origin=request.headers.get('Origin'),allowed=(env.ALLOWED_ORIGINS||'').split(',').map(s=>s.trim());
+ // ERROR_ONLY_ORIGINS (the Board console's app origin) may send error and performance reports, nothing else.
+ const path=new URL(request.url).pathname,reportsOnly=(env.ERROR_ONLY_ORIGINS||'').split(',').map(s=>s.trim()).filter(Boolean);
  const headers={'Cache-Control':'no-store','Vary':'Origin','Content-Type':'application/json'};
  const send=(status,value,extra={})=>new Response(JSON.stringify(errorBody(status,value)),{status,headers:{...headers,...extra}});
- if(!origin||!allowed.includes(origin))return send(403,{error:'Origin rejected'});
+ if(!origin||!(allowed.includes(origin)||path==='/api/errors'&&reportsOnly.includes(origin)))return send(403,{error:'Origin rejected'});
  Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Expose-Headers':'Retry-After'});
- const path=new URL(request.url).pathname;
  if(path==='/api/multiplayer'||path===MP_PRESENCE.watchPath||path===MP_PRESENCE.statusPath){
   if(env.MULTIPLAYER_ENABLED!=='true'||!env.MULTIPLAYER_ARENA)return send(503,{error:'Multiplayer unavailable'});
   const arena=env.MULTIPLAYER_ARENA.get(env.MULTIPLAYER_ARENA.idFromName('public-arena-v1'));

@@ -20,9 +20,12 @@
     "site:deploy": "wrangler deploy --config deploy/site/wrangler.jsonc",
     "errors:migrate": "wrangler d1 migrations apply tron-error-reports --remote",
     "errors:performance": "wrangler d1 execute tron-error-reports --remote --command \"SELECT id, datetime(received_at/1000, 'unixepoch') AS utc, build, substr(user_agent, 1, 60) AS browser, gpu, message, metrics FROM error_reports WHERE kind='performance' ORDER BY id DESC LIMIT 25\"",
-    "errors:recent": "wrangler d1 execute tron-error-reports --remote --command \"SELECT id, datetime(received_at/1000, 'unixepoch') AS utc, kind, game, mode, build, substr(user_agent, 1, 60) AS browser, gpu, substr(message, 1, 160) AS message FROM error_reports ORDER BY id DESC LIMIT 25\""
+    "errors:recent": "wrangler d1 execute tron-error-reports --remote --command \"SELECT id, datetime(received_at/1000, 'unixepoch') AS utc, kind, game, mode, build, substr(user_agent, 1, 60) AS browser, gpu, substr(message, 1, 160) AS message FROM error_reports ORDER BY id DESC LIMIT 25\"",
+    "board:pack": "npm run site:build && cp board/model.tflite dist/model.tflite && web-pack dist --name \"ENCOM Terminal\" -o tron.webapp.zip",
+    "board:install": "~/.local/bin/board-connect install tron.webapp.zip --launch"
   },
   "dependencies": {
+    "@board.fun/web-sdk": "^1.0.0-beta.6",
     "@dimforge/rapier3d-compat": "^0.20.0",
     "@huggingface/transformers": "^4.3.1",
     "three": "^0.186.0",
@@ -30,6 +33,7 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@board.fun/web-pack": "^1.0.0-beta.3",
     "@playwright/test": "^1.64.1",
     "manifold-3d": "^3.5.5",
     "prettier": "^3.9.8",

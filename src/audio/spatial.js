@@ -1,9 +1,11 @@
+// Low power (the Board): equal-power panning; HRTF filters overload its audio thread.
+import {lowPowerDevice} from '../rendering/low-power.js';
 // Preserve the sample's stereo channels as two nearby world-space emitters.
 // Each ear receives Web Audio HRTF filtering, distance attenuation and motion.
 export function stereoEmitter(c,destination,refDistance=35,halfWidth=2.4) {
   const input=c.createChannelSplitter(2),gain=c.createGain();gain.gain.value=0;gain.connect(destination);
   const panners=[0,1].map(channel=>{
-    const p=c.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';
+    const p=c.createPanner();p.panningModel=lowPowerDevice()?'equalpower':'HRTF';p.distanceModel='inverse';
     p.refDistance=refDistance;p.maxDistance=900;p.rolloffFactor=1.1;
     input.connect(p,channel);p.connect(gain);return p;
   });

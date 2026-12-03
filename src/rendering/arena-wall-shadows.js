@@ -9,7 +9,7 @@ export const arenaCycleShadows=createCycleAtlasShadowBinding({prefix:'arenaWall'
 // rebuild the caster list, including exposed fracture faces, before refreshing.
 export class ArenaWallShadows extends RecognizerShadows {
  constructor(architecture,receivers){
-  super([{root:architecture,casters:[],radius:ARENA_WALL_SHADOWS.radiusMeters,distance:ARENA_WALL_SHADOWS.lightDistanceMeters}],receivers,0,{...ARENA_WALL_SHADOWS,prefix:'arenaWallShadow',filterEdges:true});
+  super([{root:architecture,casters:[],radius:ARENA_WALL_SHADOWS.radiusMeters,distance:ARENA_WALL_SHADOWS.lightDistanceMeters}],receivers,0,{...ARENA_WALL_SHADOWS,prefix:'arenaWallShadow',filterEdges:true,unusedOnLowPower:true});
   this.architecture=architecture;this.sources=[];this.worldMatrix=new T.Matrix4();this.ready=false;
  }
  update(renderer){

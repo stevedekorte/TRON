@@ -107,7 +107,7 @@ export class LightCycleRaceView {
     await yieldToBrowser();
     const receivers=[...floorReceivers];
     const crafts=this.bikes.map(root=>{const casters=[];root.traverse(o=>{if(o.isMesh&&!o.userData.breakupExclude){casters.push(o);receivers.push(o);}});return {root,casters,radius:2.6,distance:8};});
-    this.shadows=new RecognizerShadows(crafts,receivers,0,{...CYCLE_SELF_SHADOW,darknessForReceiver:receiver=>floorReceivers.includes(receiver)?CYCLE_FLOOR_SHADOW.darkness:models[0].userData.cycleModel==='pov'?CYCLE_FALLBACK_MODEL.selfShadowDarkness:CYCLE_SELF_SHADOW.darkness});
+    this.shadows=new RecognizerShadows(crafts,receivers,0,{...CYCLE_SELF_SHADOW,unusedOnLowPower:true,darknessForReceiver:receiver=>floorReceivers.includes(receiver)?CYCLE_FLOOR_SHADOW.darkness:models[0].userData.cycleModel==='pov'?CYCLE_FALLBACK_MODEL.selfShadowDarkness:CYCLE_SELF_SHADOW.darkness});
     this.wallRenderer=new LightCycleWalls(this.root);
     this.trails=this.wallRenderer.meshes;
     this.explosions=new CycleExplosions(this.root);

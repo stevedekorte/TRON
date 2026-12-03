@@ -10,6 +10,7 @@ export class CycleTouchControls {
    button.addEventListener('pointerdown',event=>{
     if(!this.enabled||button.disabled||event.button!==0)return;
     event.preventDefault();event.stopPropagation();button.setPointerCapture(event.pointerId);
+    button.classList.add('touched');clearTimeout(button.touchedTimer);button.touchedTimer=setTimeout(()=>button.classList.remove('touched'),120);
     if(action==='left'||action==='right')onTurn(action==='left'?-1:1);
     else{this.held.set(event.pointerId,action);this.syncHeld();}
    });

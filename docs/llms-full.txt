@@ -3342,6 +3342,17 @@ The error page (for example "WebGL is turned off… Lockdown Mode") used 1.5 lin
 
 When Clu is derezzed, the terminal still shows "ILLEGAL CODE / CLU PROGRAM DETACHED FROM SYSTEM" with the terminal music, but the credits no longer roll beneath it. Instead it offers TRY AGAIN (selected) and RETURN TO PROGRAMS, styled like the error page's choices (`src/ui/error-choices.js`). Up/Down or W/S move the cursor, Return or Space chooses, Escape goes home, and the pointer selects on hover. TRY AGAIN types the access request and starts a fresh Clu run, skipping the program menu. The credits remain available from the CREDITS menu item and after a victory. `tests/browser/death-terminal.mjs` checks the message, that no credits play, both choices and the keyboard.
 
+## Board console port — December 3
+
+TRON runs on the Board tabletop console (MediaTek Genio 700, Mali-G57 MC3, 1920×1080 touch) as a sideloaded web app. Everything below applies only on the device (`Board.isOnDevice`) or with `?lowPower=1`; other platforms are unchanged.
+
+- **Input** (`src/board/board-device.js`): each finger reaches the page twice, as a WebView pointer event (usually 15–40 ms earlier, sometimes missing, sometimes reported at x=0) and as a Board SDK contact (always present). `createBoardInput` acts on whichever arrives first, drops the other copy (matched within 400 ms and 90 px), ignores native touches at x=0, and drops a finger re-detected within 120 ms and 60 px. Turns fire on finger down. `tests/unit/board-input.test.js` covers the cases.
+- **Graphics** (`src/rendering/low-power.js`): nothing outside the cycle arena is drawn (maze, its floor, horizon, carrier, data beams, Recognizers including the arena patrol, and their shadows). No wall, light-wall or cycle shadows, no film grain, no POV-Ray cycles. Unused shadow maps shrink to 16 px. The quality ladder is 50–100% resolution in fine steps plus 2×/4× MSAA, starting at 100%, aiming for 30 fps (the Board's reports showed 21–28 fps at half resolution before; now about 30 fps at full resolution). The hidden 3D scene is not drawn behind the menu or ending screens.
+- **Shaders**: the whole warm-up runs during boot, including the cycles' fading materialization variant that otherwise compiled at every spawn (a 1.3 s freeze). Light-wall stripes pass a small phase in highp and stay at least a pixel wide.
+- **Audio**: equal-power panning instead of HRTF (twelve HRTF filters overloaded the audio thread and made it choppy); larger output buffers; audio unlocks on the first real touch.
+- **Game**: solo light cycles only (no multiplayer, no arena presence), a closed arena (crashes never crack the walls). The Board's top-right menu has a pause context with Return to Programs. FEEDBACK becomes SEND PERFORMANCE REPORT through the error API, and the tron-jev Worker accepts report-only requests from `https://appassets.androidplatform.net` (`ERROR_ONLY_ORIGINS`).
+- **Touch layout**: turn areas reach the bottom edge and show only arrows, no backgrounds; MENU and CONTROLS sit top left; labels use the HUD text size; the performance prompt is centred and its thank-you lasts 1 s.
+
 
 ---
 

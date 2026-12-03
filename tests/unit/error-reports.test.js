@@ -67,3 +67,13 @@ test('performance reports keep their metrics JSON',async()=>{
  assert.equal(row.kind,'performance');assert.equal(JSON.parse(row.metrics).stalls[0].ms,1800);
  assert.equal(cleanErrorReport(report({metrics:'m'.repeat(9000)})).metrics.length,4000);
 });
+
+test('report-only origins (the Board console) may send reports and nothing else',async()=>{
+ const {db,...binding}=d1(),worker=createWorker(),BOARD='https://appassets.androidplatform.net';
+ const boardEnv={...env(binding),ERROR_ONLY_ORIGINS:BOARD};
+ const sent=await worker.fetch(post(report({kind:'performance'}),{origin:BOARD}),boardEnv,ctx);
+ assert.ok(sent.ok,`report accepted (${sent.status})`);assert.equal(sent.headers.get('Access-Control-Allow-Origin'),BOARD);
+ for(const path of ['/api/jev/status','/api/multiplayer/status','/api/mcp/status'])
+  assert.equal((await worker.fetch(new Request('https://relay.example'+path,{headers:{Origin:BOARD}}),boardEnv,ctx)).status,403,path);
+ assert.equal((await worker.fetch(post(report(),{origin:BOARD}),env(binding),ctx)).status,403,'not configured: rejected');
+});

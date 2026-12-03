@@ -1,4 +1,6 @@
 import {isMobileTerminal} from './ui/mobile-terminal.js';
+import {setupBoardDevice} from './board/board-device.js';
+setupBoardDevice();
 import {installErrorReporter} from './analytics/error-reporter.js';
 installErrorReporter();
 import './pwa/launch.js';

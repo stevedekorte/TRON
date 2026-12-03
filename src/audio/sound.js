@@ -1,3 +1,4 @@
+import {lowPowerDevice} from '../rendering/low-power.js';
 import {CycleExitVoice} from './cycle-exit-voice.js';
 import {CycleSpeedVoice,CYCLE_SPEED_VOICE} from './cycle-speed-voice.js';
 import {CycleOpponentVoice,CYCLE_OPPONENT_VOICE} from './cycle-opponent-voice.js';
@@ -61,7 +62,9 @@ export class Sound {
   unlock() {
     // Only a trusted gesture may create or resume audio. Calls outside one
     // (e.g. entering the ready state on load) are retried by the next gesture.
-    if (globalThis.navigator?.userActivation && !navigator.userActivation.isActive) return Promise.resolve();
+    // The Board console delivers fingers through its SDK (synthetic events, no
+    // user activation), so there it always tries; its WebView decides.
+    if (!globalThis.tronBoardDevice && globalThis.navigator?.userActivation && !navigator.userActivation.isActive) return Promise.resolve();
     if (!this.context) {
       // Some browsers ship without Web Audio. Reject so callers carry on silently;
       // a synchronous throw here escaped their .catch() and reached the error log.
@@ -119,7 +122,8 @@ export class Sound {
   }
   init() {
     const Context = audioContextClass();
-    const c = (this.context = new Context({latencyHint:'interactive'}));
+    // Low power (the Board): larger output buffers, so a busy frame does not crackle.
+    const c = (this.context = new Context({latencyHint:lowPowerDevice()?'playback':'interactive'}));
     this.master = c.createGain();
     this.master.gain.value = 0;
     const limiter = c.createDynamicsCompressor();
@@ -333,7 +337,8 @@ export class Sound {
     this.cycleLossCue.update(run.cycleRace,run.multiplayer,playing&&!this.muted&&cycleMode,cycleMode);
     this.multiplayerCountdown.update(run.multiplayer?.connected?run.cycleRace:null,playing&&!this.muted);
     this.cycleVoices.update(run.cycleRace,playing,ear,this.cycleOpeningSeconds!==null&&this.cycleOpeningSeconds!==undefined);
-    this.recognizerVoices.update(cycleMode ? {recognizers:run.recognizers.filter(e=>e.role==='arena-patrol')} : run, ear);
+    // Low power (the Board) has no arena patrol Recognizer: silent too.
+    this.recognizerVoices.update(cycleMode ? {recognizers:lowPowerDevice()?[]:run.recognizers.filter(e=>e.role==='arena-patrol')} : run, ear);
     if (run.impact > 0.2 && (!this.lastImpact || run.time - this.lastImpact > 0.25)) {
       this.effect('impact');
       this.lastImpact = run.time;
@@ -532,7 +537,7 @@ export class Sound {
     }
     if (type === 'enemyShot') {
       const p = c.createPanner();
-      p.panningModel = 'HRTF';
+      p.panningModel = lowPowerDevice() ? 'equalpower' : 'HRTF';
       p.distanceModel = 'inverse';
       p.refDistance = 20;
       p.maxDistance = 12000;
@@ -561,7 +566,7 @@ export class Sound {
     let impactPanner;
     if(type==='hit'&&event?.subject==='surface'){
       impactPanner=c.createPanner();
-      impactPanner.panningModel='HRTF';
+      impactPanner.panningModel=lowPowerDevice()?'equalpower':'HRTF';
       impactPanner.distanceModel='inverse';
       impactPanner.refDistance=SURFACE_HIT_SOUND.referenceDistanceMeters;
       impactPanner.maxDistance=SURFACE_HIT_SOUND.maximumDistanceMeters;

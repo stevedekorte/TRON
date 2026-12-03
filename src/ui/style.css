@@ -195,7 +195,9 @@ body.playing-multiplayer #controls-prompt{top:82px}
 #cycle-touch-controls{position:fixed;inset:0;z-index:8;pointer-events:none;user-select:none;-webkit-user-select:none}
 #cycle-touch-controls[hidden],#cycle-touch-controls button[hidden]{display:none}
 #cycle-touch-controls button{position:absolute;pointer-events:auto;touch-action:none;min-width:44px;min-height:44px;border:0;border-radius:0;background:#00121a12;color:#80c4e477;font:14px/1.3 FilmTerminal,monospace;padding:12px}
-#cycle-touch-controls button:active{background:#159ddd33;color:#b6eaff}
+/* No focus ring (Android draws a yellow one); a tap flashes faintly for a moment (.touched, cycle-touch-controls.js). */
+#cycle-touch-controls button{outline:none;-webkit-tap-highlight-color:transparent;transition:background-color .12s ease-out}
+#cycle-touch-controls button.touched{background:#159ddd1a;transition:none}
 #cycle-touch-controls button:disabled{pointer-events:none;opacity:.25}
 #cycle-touch-controls [data-action=left]{left:0;top:22%;bottom:22%;width:26%}
 #cycle-touch-controls [data-action=right]{right:0;top:22%;bottom:22%;width:26%}
@@ -206,6 +208,19 @@ body.playing-multiplayer #controls-prompt{top:82px}
 #cycle-touch-controls [data-action=help]{right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);color:#91bcd0}
 #cycle-touch-controls [data-action=restart]{left:30%;right:30%;bottom:calc(54px + env(safe-area-inset-bottom));color:#91bcd0}
 @media(max-height:500px){#cycle-touch-controls [data-action=turbo]{top:50px}}
+/* The Board console (src/board/board-device.js): the turn areas reach the bottom
+   edge, and MENU and CONTROLS sit at the top left (the Board's own pause button is top right). */
+.board-device #cycle-touch-controls [data-action=left],.board-device #cycle-touch-controls [data-action=right]{bottom:0}
+/* No visible tap areas on the Board, not even a flash when tapped; they still respond. */
+.board-device #cycle-touch-controls button,.board-device #cycle-touch-controls button.touched{background:transparent;transition:none}
+.board-device #cycle-touch-controls [data-action=menu]{left:0;top:0;bottom:auto}
+.board-device #cycle-touch-controls [data-action=help]{left:calc(var(--game-font-size) * 4 + 40px);right:auto;top:0;bottom:auto}
+/* Board: labels at the HUD's text size; the turn areas show only their arrows. */
+.board-device #cycle-touch-controls button{font:var(--game-font-size)/1.3 FilmTerminal,monospace}
+.board-device #cycle-touch-controls [data-action=left] span,.board-device #cycle-touch-controls [data-action=right] span{display:none}
+/* Board: the performance prompt's text and buttons are centred. */
+.board-device #performance-prompt{text-align:center}
+.board-device #performance-prompt .performance-actions{justify-content:center}
 
 #cycle-speed-notice{position:fixed;top:82px;left:0;right:0;text-align:center;color:#91bcd0;font-size:var(--game-font-size);pointer-events:none;z-index:5}
 body.playing-multiplayer #cycle-speed-notice{top:106px}

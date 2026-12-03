@@ -3,6 +3,7 @@ import {CluHaze,CLU_HAZE} from './clu-haze.js';
 import {recognizerPose} from './recognizer-pose.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {AdaptiveAA,ADAPTIVE_AA,supportedSamples} from './adaptive-aa.js';
+import {LOW_POWER,lowPowerDevice,applyLowPowerSettings} from './low-power.js';
 import {installShaderLogFilter} from './shader-log-filter.js';
 import {MazeWallDamage} from './maze-wall-damage.js';
 import {GAME_LIGHTING,createGameLights} from './game-lighting.js';
@@ -109,6 +110,7 @@ export class View {
     boss = null,
   ) {
     this.map = map;
+    applyLowPowerSettings(config);
     const groundShadowOption=new URLSearchParams(globalThis.location?.search||'').get('groundShadows');
     if(groundShadowOption==='sharp'||groundShadowOption==='diffuse')config.diffuseGroundShadows=groundShadowOption==='diffuse';
     const RECOGNIZER_STARTS = recognizerStarts(map),
@@ -180,7 +182,7 @@ export class View {
       this.recognizers,
       [this.world.slabs, this.world.seams, this.world.floor,...(this.arena?.userData.recognizerShadowReceivers??[])],
       5,
-      { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
+      { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, unusedOnLowPower:true, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
     );
     await yieldToBrowser();
     this.requestedGroundShadowMode=null;
@@ -244,6 +246,7 @@ export class View {
     this.matrixObject = new THREE.Object3D();
     await yieldToBrowser();
     this.adaptiveAA=new AdaptiveAA(supportedSamples(this.renderer.getContext()));
+    if(lowPowerDevice())this.adaptiveAA.limit(LOW_POWER);
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 0,
@@ -613,7 +616,7 @@ export class View {
     this.smaa.enabled = !this.lowQuality;
     this.bloom.strength = config.bloom;
     this.bloom.enabled = !this.lowQuality;
-    this.film.enabled = !this.lowQuality;
+    this.film.enabled = !this.lowQuality && !lowPowerDevice(); // no film grain on the Board
     this.film.uniforms.time.value = this.elapsed;
     this.searchlights.update(
       run.recognizers,
@@ -646,14 +649,26 @@ export class View {
     this.wallDamage.update(mode==='running'?dt:0);
     this.mazeShadows.refreshDamage(this.world.slabs,this.wallDamage.revision);
     this.horizon.update(this.camera, !preview && !this.cameraRig.referenceCamera);
+    // Low power (the Board, cycles only): nothing outside the cycle arena is drawn —
+    // the maze, its floor, the sky horizon, the carrier and its lights, the Clu
+    // world's Recognizers and searchlights, and the arena's patrol Recognizer too.
+    const bareScenery=lowPowerDevice();
+    if(bareScenery){
+      for(const object of this.lowPowerHidden??=[this.world.slabs,this.world.seams,this.world.floor,this.horizon.mesh,this.carrier,this.teleportPads,...this.dataBeams.beams,...this.enemyTanks.map(c=>c.root),...this.carrierLights.beams.map(b=>b.mesh)].filter(Boolean))object.visible=false;
+      this.recognizers.forEach((craft,i)=>{craft.root.visible=false;if(this.searchlights.beams[i])this.searchlights.beams[i].mesh.visible=false;});
+      this.recognizerShadows.strengths.fill(0);
+    }
     this.renderer.info.reset();
-    this.arena?.userData.cycleRace.wallShadows.update(this.renderer);
-    this.arena?.userData.cycleRace.perimeterFloorShadows.update();
-    this.arena?.userData.cycleRace.trailShadows.update();
+    // Low power (the Board): no wall shadows — neither the arena walls' nor the light walls'
+    // (on the floor or on the cycles) — and no cycle shadows (on the floor or the cycles).
+    const race=this.arena?.userData.cycleRace;
+    if(bareScenery&&race){race.wallShadows.strengths.fill(0);race.perimeterFloorShadows.group.visible=false;race.trailShadows.group.visible=false;race.shadows.strengths.fill(0);}
+    else{race?.wallShadows.update(this.renderer);race?.perimeterFloorShadows.update();}
+    if(!bareScenery)race?.trailShadows.update();
     this.mazeShadows.update(this.renderer);
-    this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
-    this.carrierShadows?.update(this.renderer);
-    if(run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
+    if(!bareScenery)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
+    if(!bareScenery)this.carrierShadows?.update(this.renderer);
+    if(!bareScenery&&run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
     if(this.cycleRendererMode==='pov'){
       this.povCycles.prepare();
       try{this.povCycles.edges.render(this.renderer,this.povCycles.root,this.camera);this.composer.render(dt);}finally{this.povCycles.restore();}
@@ -692,7 +707,7 @@ export class View {
       this.recognizers,
       [this.world.slabs, this.world.seams, this.world.floor,...(this.arena?.userData.recognizerShadowReceivers??[])],
       5,
-      { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
+      { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, unusedOnLowPower:true, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
     );
     const vehicles = [
       this.tank.root,

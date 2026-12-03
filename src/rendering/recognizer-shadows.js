@@ -1,10 +1,13 @@
+import {LOW_POWER,lowPowerDevice} from './low-power.js';
 import {diffuseDepthFilter} from './diffuse-depth-filter.js';
 import {arenaLightVisibility} from './arena-light-visibility.js';
 import {mazeLightVisibility} from './maze-light-visibility.js';
 import * as T from 'three';
 // One compact light-space tile per aircraft: stable detail across distant mazes.
 export class RecognizerShadows {
- constructor(crafts,receivers,maxBursts=5,{size=512,prefix='recShadow',darkness=.78,excludeSelf=false,maxCrafts=Infinity,filterEdges=false,depthBias=.0002,darknessForReceiver=null,diffuseSigmaMeters=0}={}){
+ constructor(crafts,receivers,maxBursts=5,{size=512,prefix='recShadow',darkness=.78,excludeSelf=false,maxCrafts=Infinity,filterEdges=false,depthBias=.0002,darknessForReceiver=null,diffuseSigmaMeters=0,unusedOnLowPower=false}={}){
+  // Low power (the Board) switches these shadows off; keep only a token map.
+  if(unusedOnLowPower&&lowPowerDevice())size=LOW_POWER.unusedShadowMapSize;
   const soft=filterEdges==='soft',tapWidth=soft?6:2;
   const named=code=>code.replaceAll('recShadow',prefix);
   const count=Math.min(crafts.length,maxCrafts);

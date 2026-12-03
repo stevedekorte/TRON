@@ -1,3 +1,4 @@
+import {lowPowerDevice} from '../rendering/low-power.js';
 import {isMobileTerminal} from './mobile-terminal.js';
 const NOTICE_MILLISECONDS=4000;
 // Some drivers (ANGLE Direct3D) turn a draw-time shader failure into context
@@ -27,7 +28,7 @@ export class CycleRendererControl {
   const state=`${view?.cycleRendererMode}:${view?.cycleRendererReason}${this.priorFailure?`:${visible}`:''}`;
   if(state!==this.lastState){this.lastState=state;this.noticeUntil=performance.now()+NOTICE_MILLISECONDS;}
   this.button.hidden=!visible||(!this.busy&&(view?.cycleRendererMode==='pov'||performance.now()>=this.noticeUntil));
-  if(visible&&view?.arena&&!this.autoAttempted){this.autoAttempted=true;if(softwareRenderer(rendererName(view.renderer.getContext())))this.softwareRenderer=true;else void this.select('pov');}
+  if(visible&&view?.arena&&!this.autoAttempted){this.autoAttempted=true;if(lowPowerDevice())this.lowPower=true;else if(softwareRenderer(rendererName(view.renderer.getContext())))this.softwareRenderer=true;else void this.select('pov');}
   if(!this.busy){const label=`SHIFT-R / RENDERER: ${view?.cycleRendererMode==='pov'?'POV-RAY':view?.cycleRendererReason==='performance'?'NORMAL (PERFORMANCE)':view?.cycleRendererReason==='self-test'?'NORMAL (POV SELF-TEST FAILED)':this.lastError?'NORMAL (POV FAILED — SEE CONSOLE)':this.priorFailure?'NORMAL (POV GRAPHICS FAILURE)':this.softwareRenderer?'NORMAL (SOFTWARE GRAPHICS)':'NORMAL'}`;if(this.button.textContent!==label)this.button.textContent=label;}
  }
  /** Makes spawn-in's automatic POV-Ray choice ahead of play (the idle menu), so the
@@ -35,6 +36,7 @@ export class CycleRendererControl {
  async prewarm(){
   const view=this.getView();if(!view?.arena||this.autoAttempted||this.busy||this.disposed)return false;
   this.autoAttempted=true;
+  if(lowPowerDevice()){this.lowPower=true;return false;}
   if(softwareRenderer(rendererName(view.renderer.getContext()))){this.softwareRenderer=true;return false;}
   await this.select('pov');return view.cycleRendererMode==='pov';
  }

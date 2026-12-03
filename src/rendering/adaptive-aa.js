@@ -34,11 +34,17 @@ export class AdaptiveAA{
  }
  /** Explicit selections (e.g. choosing POV-Ray cycles) may raise quality immediately. */
  raiseTo(index){if(index>this.index){this.index=index;this.retries.delete(index);this.reason='selected';}this.clear();}
- reset(){this.index=this.levels.findLastIndex(l=>l.ratio<=1.5&&l.samples<=4);this.clock=0;this.retries=new Map();this.reason='initial';this.clear();}
+ /** Low-power devices (rendering/low-power.js): drop levels above the caps and POV-Ray, start lower. */
+ limit({maxRatio,maxSamples,startRatio,startSamples=4,targetFps,ratios}){
+  const allowed=this.levels.filter(l=>l.ratio<=maxRatio&&l.samples<=maxSamples&&!l.pov);
+  // Optional finer resolution steps without MSAA, then the allowed MSAA levels at the top ratio.
+  this.levels=ratios?[...ratios.filter(r=>r<=maxRatio).map(ratio=>({ratio,samples:0,pov:false})),...allowed.filter(l=>l.ratio===maxRatio&&l.samples>0)]:allowed;this.startRatio=startRatio;this.startSamples=startSamples;this.targetFps=targetFps;this.reset();}
+ reset(){this.index=Math.max(0,this.levels.findLastIndex(l=>l.ratio<=(this.startRatio??1.5)&&l.samples<=(this.startSamples??4)));this.clock=0;this.retries=new Map();this.reason='initial';this.clear();}
  get ceiling(){const blocked=[...this.retries].filter(([index,retry])=>index>this.index&&retry.at>this.clock).map(([index])=>index-1);return Math.min(this.levels.length-1,...blocked);}
  clear(){this.elapsed=0;this.frames=0;this.slow=0;this.stable=0;this.settle=this.options.settleSeconds;}
  get quality(){return this.levels[this.index];}
  sample(dt,active=true,targetFps=this.options.targetFps){
+  targetFps=this.targetFps??targetFps; // a low-power limit sets its own target
   if(!active||!Number.isFinite(dt)||dt<=0||dt>this.options.maxFrameSeconds){this.clear();return false;}
   this.clock+=dt;
   if(this.settle>0){this.settle-=dt;return false;}
