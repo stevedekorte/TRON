@@ -16,6 +16,8 @@ export class HudPresenter {
     this.warnings = warnings;
     this.mapContext = $('map').getContext('2d');
   }
+  /** Shows "Y / CONTROLS" again for `seconds` of play (an unwired key was pressed). */
+  showControlsHint(seconds){this.hintSeconds=Math.max(this.hintSeconds??0,seconds);}
   updateReserveReward(bike,now) {
     if(this.rewardBike!==bike){
       this.rewardBike=bike;
@@ -136,8 +138,8 @@ export class HudPresenter {
     const promptKey=cycleMode?`cycle:${race.round}`:'clu';
     if(this.promptRun!==run||this.promptKey!==promptKey){this.promptRun=run;this.promptKey=promptKey;this.promptSeconds=0;}
     const playing=mode==='running'&&!run.arenaWaiting&&!dead&&!run.crushed&&!result&&rig.cycleOpening===null;
-    if(playing)this.promptSeconds+=dt;
-    $('controls-prompt').hidden=!playing||this.promptSeconds>=5;
+    if(playing){this.promptSeconds+=dt;this.hintSeconds=Math.max(0,(this.hintSeconds??0)-dt);}
+    $('controls-prompt').hidden=!playing||this.promptSeconds>=5&&!(this.hintSeconds>0);
     $('gunner-sight').hidden =
       !(view.cameraRig.gunnerOpacity > 0) || run.crushed || !['running', 'paused'].includes(mode);
     $('gunner-sight').style.opacity = String(

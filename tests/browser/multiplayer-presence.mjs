@@ -23,12 +23,12 @@ const derezPlayer=page=>page.evaluate(()=>{const r=__tron.state.cycleRace;r.cycl
 const endSoloMatch=page=>page.evaluate(()=>{const r=__tron.state.cycleRace;r.phase='result';r.winner=0;r.remaining=6;__tron.place({cycleRace:r});});
 try{
  const solo=await open('solo');
- assert.equal(await label(solo),'(NO PLAYERS)');
+ assert.equal(await label(solo),'NO PLAYERS ONLINE');
  await solo.locator('#start-cycles').click();await solo.waitForFunction(()=>__tron.state.cycleRace?.phase==='racing',null,{timeout:120000});
  assert.equal(await caption(solo),false);
 
  // First human in the arena: the solo player hears it at once.
- const first=await open('first');assert.equal(await label(first),'(NO PLAYERS)');
+ const first=await open('first');assert.equal(await label(first),'NO PLAYERS ONLINE');
  await joinMultiplayer(first);const joined=Date.now();
  await solo.bringToFront();await solo.waitForFunction(()=>!document.querySelector('#arena-arrival-notice').hidden,null,{timeout:5000});
  console.log(`solo caption after ${Date.now()-joined} ms: ${await solo.locator('#arena-arrival-notice').textContent()}`);
@@ -37,7 +37,7 @@ try{
  await solo.waitForFunction(()=>document.querySelector('#arena-arrival-notice').hidden,null,{timeout:8000});
 
  // A second arrival: multiplayer hears it, the solo game (arena already occupied) does not.
- const second=await open('second');assert.equal(await label(second),'(1 PLAYER)');
+ const second=await open('second');assert.equal(await label(second),'1 PLAYER ONLINE');
  await joinMultiplayer(second);
  await first.bringToFront();await first.waitForFunction(()=>!document.querySelector('#arena-arrival-notice').hidden,null,{timeout:5000});const firstHeard=Date.now();
  await first.screenshot({path:`${out}/multiplayer-caption.png`});
@@ -91,7 +91,7 @@ try{
  // Back on the menu, the count includes everyone.
  await second.close();
  await solo.keyboard.press('Escape');await solo.locator('#exit-confirm [data-confirm]').click();
- await solo.waitForFunction(()=>window.__tron&&!document.querySelector('#start-multiplayer').disabled&&document.querySelector('#multiplayer-players').textContent==='(1 PLAYER)',null,{timeout:60000})
+ await solo.waitForFunction(()=>window.__tron&&!document.querySelector('#start-multiplayer').disabled&&document.querySelector('#multiplayer-players').textContent==='1 PLAYER ONLINE',null,{timeout:60000})
   .catch(async e=>{console.log('menu label after leaving:',await solo.locator('#multiplayer-players').textContent().catch(()=>'?'));throw e;});
  assert.deepEqual(errors,[]);
  console.log('presence ok');

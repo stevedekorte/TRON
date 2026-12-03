@@ -29,7 +29,9 @@ body.entering .terminal-content{opacity:var(--opening-fade,1)}
 body.entering #terminal-actions,body.entering .terminal-grid{visibility:hidden}
 
 /* Ending terminals keep the game menu hidden. */
-body.detached #terminal-actions,body.victory #terminal-actions,body.victory-credits #terminal-actions{display:none}
+body.detached #terminal-actions,body.clu-detached #terminal-actions,body.victory #terminal-actions,body.victory-credits #terminal-actions{display:none}
+/* Clu derezzed: the message, then TRY AGAIN / RETURN TO PROGRAMS; no credits. */
+body.clu-detached .terminal-copy .terminal-cursor{display:none;}
 
 body.entering .overlay *{pointer-events:none!important}
 

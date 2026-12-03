@@ -35,9 +35,9 @@ test('a rider whose connection drops mid-round no longer counts as present',()=>
 
 test('the menu label names the arena population',()=>{
  assert.equal(arenaPlayersLabel(null),'');
- assert.equal(arenaPlayersLabel(0),'(NO PLAYERS)');
- assert.equal(arenaPlayersLabel(1),'(1 PLAYER)');
- assert.equal(arenaPlayersLabel(3),'(3 PLAYERS)');
+ assert.equal(arenaPlayersLabel(0),'NO PLAYERS ONLINE');
+ assert.equal(arenaPlayersLabel(1),'1 PLAYER ONLINE');
+ assert.equal(arenaPlayersLabel(3),'3 PLAYERS ONLINE');
 });
 
 test('presence follows the watcher socket and polls the status route when it closes',async t=>{

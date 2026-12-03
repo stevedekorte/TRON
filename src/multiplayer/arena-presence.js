@@ -12,7 +12,7 @@ export function multiplayerBase(){
 /** Menu label for the multiplayer entry: '' when unknown. */
 export function arenaPlayersLabel(players){
  if(players==null)return '';
- return players===0?'(NO PLAYERS)':players===1?'(1 PLAYER)':`(${players} PLAYERS)`;
+ return players===0?'NO PLAYERS ONLINE':players===1?'1 PLAYER ONLINE':`${players} PLAYERS ONLINE`;
 }
 export class ArenaPresence{
  constructor({base=multiplayerBase(),onChange=()=>{},onSolo=()=>{},onGo=()=>{},WebSocketImpl=globalThis.WebSocket,fetchImpl=(...a)=>globalThis.fetch(...a)}={}){

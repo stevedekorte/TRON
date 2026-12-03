@@ -11,6 +11,7 @@ import {ARENA_ARRIVAL_VOICE} from '../audio/arena-arrival-voice.js';
 import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
 import {feedbackBodyParameter} from './feedback-email.js';
 import {setupErrorChoices} from '../ui/error-choices.js';
+import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
@@ -314,7 +315,7 @@ export async function createGameApp() {
     // Queue UI feedback before the expensive simulation/model reset.
     if(fromTerminal&&!homeSelection)sound.terminalTone('access');
     tribute.reset();
-    victoryPrinter.reset();endingStage=null;document.body.classList.remove('victory','victory-credits');
+    victoryPrinter.reset();endingStage=null;document.body.classList.remove('victory','victory-credits');hideDetachedChoices();
     const accessMessage=selectedGame==='space'?cluAccessMessage:openingMessage;
     $('terminal-text').textContent=accessMessage;
     $('terminal-text').parentElement.setAttribute('aria-label',accessMessage.replaceAll('\n','. '));
@@ -401,7 +402,9 @@ export async function createGameApp() {
     $('error-home').focus({preventScroll:true});
   }
 
-  const disposeErrorChoices=setupErrorChoices($('error'));
+  const disposeErrorChoices=setupErrorChoices($('error')),disposeDetachedChoices=setupErrorChoices($('detached-actions'));
+  listen($('detached-retry'),'click',()=>tryCluAgain());
+  listen($('detached-home'),'click',()=>{if(detachedChoicesVisible())returnToProgramSelection();});
   listen($('error-home'),'click',()=>view?.cameraRig&&!view.renderer.getContext().isContextLost()?returnToProgramSelection():location.assign('./'));
 
   const exitConfirm=window.createExitConfirm({
@@ -492,6 +495,8 @@ export async function createGameApp() {
     if(event.code==='KeyY'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!exitConfirm.open&&!cycleTuning?.open&&(mode==='running'||mode==='entering'&&openingTransition)){
       event.preventDefault();if(!event.repeat)showControlsHelp();return;
     }
+    // A key that does nothing in this game: remind the player where the controls are.
+    if(mode==='running'&&!event.repeat&&!exitConfirm.open&&!cycleTuning?.open&&!view?.cameraRig.freeCamera.active&&!(event.target instanceof HTMLInputElement)&&unwiredKey(event,run.playerVehicle))hud.showControlsHint(CONTROLS_HINT.seconds);
     if(event.code==='Escape'&&!$('tuning').hidden){event.preventDefault();$('tuning').hidden=true;return;}
     if(exitConfirm.open)return;
     if(event.code==='Escape'&&['running','entering','paused'].includes(mode)){
@@ -508,6 +513,16 @@ export async function createGameApp() {
         if(event.code==='Space')tribute.next();
         else if(['Escape','Enter','NumpadEnter'].includes(event.code))returnToProgramSelection();
       }
+      return;
+    }
+    // Clu derezzed: Up/Down (W/S) move the cursor, Return/Space choose, Escape goes home.
+    if(detachedChoicesVisible()){
+      event.preventDefault();
+      if(event.repeat)return;
+      const choices=[$('detached-retry'),$('detached-home')],current=choices.find(b=>b.getAttribute('aria-pressed')==='true')??choices[0];
+      if(['ArrowUp','ArrowDown','KeyW','KeyS'].includes(event.code))choices[1-choices.indexOf(current)].focus({preventScroll:true});
+      else if(['Enter','NumpadEnter','Space'].includes(event.code))current.click();
+      else if(event.code==='Escape')returnToProgramSelection();
       return;
     }
     if(mode==='ready'&&!endingStage&&!document.body.classList.contains('detached')&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(event.code)){
@@ -1124,14 +1139,14 @@ export async function createGameApp() {
   }
 
   function creditsVisible(){
-    return mode==='ready'&&(endingStage==='credits'||document.body.classList.contains('detached'));
+    return mode==='ready'&&endingStage==='credits';
   }
   function returnToProgramSelection(){
     multiplayer?.close();multiplayer=null;
     sound.reset();tribute.reset();victoryPrinter.reset();accessPrinter.reset();
     jev.resetScheduling();autoplay.reset();inputController.clear();releaseMouse();
     run=session.reset(browserRunSeed(location));view.reset();view.cameraRig.opening=null;
-    document.body.classList.remove('detached','victory','victory-credits');endingStage=null;
+    document.body.classList.remove('detached','victory','victory-credits');hideDetachedChoices();endingStage=null;
     $('terminal-text').textContent=openingMessage;
     $('terminal-text').parentElement.setAttribute('aria-label',openingMessage.replaceAll('\n','. '));
     deathElapsed=0;outroFade=0;openingTransition=false;openingTime=0;accessHoldTime=0;
@@ -1151,7 +1166,8 @@ export async function createGameApp() {
     const fade = $('death-fade');
     if (view.cameraRig.freeCamera.active) { deathElapsed = 0; fade.hidden = true; return; }
     if(mode==='ready'&&endingStage==='victory'){victoryPrinter.update();return;}
-    if (mode === 'ready' && (run.crushed||endingStage==='credits')) {
+    if(mode==='ready'&&endingStage==='detached')return;
+    if (mode === 'ready' && endingStage==='credits') {
       const music = sound.musicDirector.music;
       const signOffReady =
         sound.musicDirector.musicMode === 'terminal' &&
@@ -1194,18 +1210,24 @@ export async function createGameApp() {
     if(run.won){
       showVictoryScreen();return;
     }
+    // Clu derezzed: the message, then TRY AGAIN / RETURN TO PROGRAMS. No credits.
     $('terminal-text').textContent = DEATH_TERMINAL.message;
     const copy = $('terminal-text').parentElement;
     copy.setAttribute('aria-label', DEATH_TERMINAL.message.replace('\n', '. '));
-    document.body.classList.add('detached');
+    endingStage='detached';
+    document.body.classList.add('clu-detached');
     setMode('ready');
     sound.startMusic('terminal');
-    tribute.start(view.cameraRig.reducedMotion);
     fade.hidden = true;
-    copy.animate([{ opacity: 0 }, { opacity: 1 }], {
+    const actions=$('detached-actions');actions.hidden=false;
+    $('detached-retry').focus({preventScroll:true});
+    for(const element of [copy,actions])element.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: view.cameraRig.reducedMotion ? 0 : 500,
     });
   }
+  function detachedChoicesVisible(){return mode==='ready'&&endingStage==='detached';}
+  function hideDetachedChoices(){document.body.classList.remove('clu-detached');$('detached-actions').hidden=true;}
+  function tryCluAgain(){if(detachedChoicesVisible())void start();}
 
   function beginCluGame(){
     if(mode!=='entering'||accessPrinter.active||openingTransition||accessHoldTime<accessHoldSeconds)return;
@@ -1642,7 +1664,7 @@ export async function createGameApp() {
     cycleTuning?.dispose();
     cycleRendererControl.dispose();
     performanceWatch.dispose();
-    menuWarmup.dispose();disposeErrorChoices();
+    menuWarmup.dispose();disposeErrorChoices();disposeDetachedChoices();
     exitConfirm.dispose();
     jev.dispose();
     loop.dispose();

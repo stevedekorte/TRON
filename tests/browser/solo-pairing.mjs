@@ -15,7 +15,7 @@ async function open(name){
  const page=await context.newPage();
  page.on('pageerror',e=>errors.push(`${name}: ${e.message}`));
  await page.goto(base+'?runSeed=1982');await page.waitForFunction(()=>window.__tron&&!document.querySelector('#start-multiplayer').disabled,null,{timeout:120000});
- assert.equal(await page.locator('#multiplayer-players').textContent(),'(NO PLAYERS)','needs an empty arena');
+ assert.equal(await page.locator('#multiplayer-players').textContent(),'NO PLAYERS ONLINE','needs an empty arena');
  await page.locator('#start-cycles').click();await page.waitForFunction(()=>__tron.state.cycleRace?.phase==='racing'&&!__tron.state.arenaWaiting,null,{timeout:120000});
  return page;
 }
