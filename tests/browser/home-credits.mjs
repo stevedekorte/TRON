@@ -4,9 +4,11 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mut
 try{
  const page=await browser.newPage({reducedMotion:'reduce',hasTouch:true}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.goto('http://localhost:5173/');
+ await page.goto(process.env.TRON_URL||'http://localhost:5173/');
  await page.waitForFunction(()=>!document.querySelector('#start-credits').disabled);
  await page.screenshot({path:'test-results/startup/home-credits/home-credits-menu.png'});
+ // Up from the first program wraps to FEEDBACK (last), then CREDITS.
+ await page.keyboard.press('ArrowUp');assert.equal(await page.locator('#start-feedback').getAttribute('aria-pressed'),'true');
  await page.keyboard.press('ArrowUp');
  assert.equal(await page.locator('#start-credits').getAttribute('aria-pressed'),'true');
  await page.keyboard.press('Enter');
