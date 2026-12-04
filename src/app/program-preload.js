@@ -2,6 +2,8 @@ import {publicAssetUrl} from '../assets/public-url.js';
 // Warm BIT's separate document and dependencies without executing it, requesting
 // microphone access, or calling JEV. Its own page still creates its audio context.
 export async function preloadBitResources(){
+ // The Board package leaves BIT out (it uses speech recognition, which Board games may not).
+ if(globalThis.tronBoardDevice)return;
  const base=new URL('bit/',globalThis.document.baseURI);
  const page=await fetch(new URL('index.html',base),{cache:'force-cache'});
  if(!page.ok)throw Error(`BIT terminal: HTTP ${page.status}`);

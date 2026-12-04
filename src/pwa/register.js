@@ -1,5 +1,6 @@
 // Production only: development reloads should never use an offline app cache.
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+// Not on the Board console: the game already runs from files on the device.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !globalThis.tronBoardDevice) {
   const register=async()=>{
     try{
       const registration=await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`,{scope:import.meta.env.BASE_URL,updateViaCache:'none'});

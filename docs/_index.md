@@ -3349,3 +3349,13 @@ At the user's request, enemy tanks no longer seem to see behind them or aim perf
 - [x] **Quieter engine** (`src/game/hearing.js`, `src/simulation/hearing.js`): idle engine range 12 m (was 35 m), rising with the square of speed to 100 m at full speed.
 - [x] **Kill cue** (`CYCLE_LOSS_CUE.playerWall`, `src/audio/cycle-loss-cue.js`): an opponent that dies on the rider's wall (the roster's `wallEliminations` record) plays a downward zap and a rising C6–E6–G6 arpeggio instead of the opponent pings. Teammates on the rider's wall keep the friendly cue.
 - Validation: macOS arm64; unit suite 812/812, with new tests in `tests/unit/ground-tanks.test.js` (12 m all-around vision, a still Clu 20 m behind unseen and unheard, surprise hold then fire, radio blur, spread settling) and `tests/unit/cycle-loss-cue.test.js`. Not yet play-tested.
+
+## Board Library submission — December 3
+
+ENCOM Terminal is published to the user's Board Library through the Developer Portal (dev.board.fun), version 1. The portal limits uploads to 100 MB and rejects `eval()` and inline scripts; its permissions check also scans for device APIs. Playground (public) publishing stays off.
+
+- [x] `npm run board:pack` builds `encomterminal.webapp.zip` from a trimmed copy of the site build (`board/pack-dist.mjs` → `dist-board/`): no docs site, MCP page, website-only pages (offline cache, `events/`, developer pages), plain-named audio duplicates (the game loads only hashed copies), solar sailer model, or BIT (its speech recognition needs the microphone). 244 MB → about 50 MB.
+- [x] `index.html` inline scripts move to files loaded at the same place; the error page's inline `onclick` becomes a listener; the Cloudflare analytics loader is dropped. The pack fails if any inline script or handler, `eval`, or microphone, speech, location, vibration or similar device API remains.
+- [x] On the Board: no service worker (`src/pwa/register.js`), no BIT preload (`src/app/program-preload.js`), no play-marker frame (`src/analytics/mark-play.js`).
+- Store title card: `board/store/title-card.jpeg` (2752×1536), submitted separately in the portal.
+- Validation: headless Chrome with the Board's settings, menu and a race on the trimmed build: no missing files, no page errors. Unit suite 812/812.

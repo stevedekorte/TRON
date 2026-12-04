@@ -3,7 +3,8 @@ let frame,timer;
 /** Best-effort, production-only marker. No caller waits for analytics. */
 export function markPlay(mode,base){
   try{
-    if(!import.meta.env.PROD||!modes.has(mode))return;
+    // Not on the Board console: it runs offline and ships without the events/ pages.
+    if(!import.meta.env.PROD||!modes.has(mode)||globalThis.tronBoardDevice)return;
     if(new URLSearchParams(location.search).get('analytics')==='off'||localStorage.getItem('colvmn:no-analytics'))return;
     clearTimeout(timer);frame?.remove();
     frame=document.createElement('iframe');frame.hidden=true;frame.tabIndex=-1;

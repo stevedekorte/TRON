@@ -42,3 +42,4 @@ __pycache__/
 # Board (board.fun): touch model from dev.board.fun/downloads, and packed bundles
 board/model.tflite
 *.webapp.zip
+dist-board/
