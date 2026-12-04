@@ -21,7 +21,13 @@ import {beginCrush,advanceCrush,resolveCrush,CRUSH,stompTarget,stompApproach} fr
 const {MAZE_LENGTH}=DEFAULT_WORLD;
 import { config, RECOGNIZER_SCALE, angleDelta, clamp } from '../game/config.js';
 
-export const SENSORS = Object.freeze({range:MAZE_LENGTH,groundNearRange:45,fov:Math.PI*.82,interval:.2,radioRange:radioRangeFor(null),radioDelay:.45,radioInterval:1.4,memorySeconds:38,predictionSeconds:5});
+// A tank that spots Clu without a fresh firsthand fix is surprised: its turret
+// holds still this long (longer when Clu appears behind it) before tracking.
+export const SURPRISE=Object.freeze({facingSeconds:.7,behindSeconds:1.5,freshMemorySeconds:5});
+// Radio reports name an area, not a fix: the receiver gets the position blurred
+// within this radius (staying on open ground) and no velocity.
+export const RADIO_REPORT=Object.freeze({uncertaintyMeters:25,attempts:8});
+export const SENSORS = Object.freeze({range:MAZE_LENGTH,groundNearRange:12,fov:Math.PI*.82,interval:.2,radioRange:radioRangeFor(null),radioDelay:.45,radioInterval:1.4,memorySeconds:38,predictionSeconds:5});
 function random(e) {e.seed=(Math.imul(e.seed,1664525)+1013904223)>>>0;return e.seed/4294967296;}
 export function createRecognizers(rng=Math.random,world=DEFAULT_WORLD) {
  const {OPEN_CELLS,WALL_HEIGHT}=world,RECOGNIZER_STARTS=recognizerStarts(world),CARRIER=carrierFor(world);
@@ -87,6 +93,15 @@ export function perceive(e,clu,now) {
   }
   // A failed acquisition fading out still cannot turn an unlit glimpse into a fix.
   if(e.spotlight?.phase==='fade'&&e.spotlight.confirmedAt==null)return;
+  if(e.kind==='ground'&&visible&&!previouslyVisible){
+    const fresh=e.memory&&e.memory.source===e.id&&!e.memory.secondhand&&now-e.memory.seenAt<=SURPRISE.freshMemorySeconds;
+    e.trackingSince=now;
+    if(!fresh){
+      const bearing=-Math.atan2(clu.x-e.x,clu.s-e.s);
+      const behind=Math.abs(angleDelta(e.yaw,bearing))>SENSORS.fov/2&&Math.abs(angleDelta(e.yaw+(e.turretYaw||0),bearing))>SENSORS.fov/2;
+      e.surprisedUntil=now+(behind?SURPRISE.behindSeconds:SURPRISE.facingSeconds);
+    }
+  }
   e.canSee=visible;
   if(visible){
     if(!previouslyVisible&&e.kind!=='ground')clu.events?.push({type:'recognized',id:e.id});
@@ -94,6 +109,18 @@ export function perceive(e,clu,now) {
     remember(e,observation,now);
   }else if(e.spotlight){e.spotlight.target=null;}
 
+}
+/** What a radio report tells its receiver: roughly where, not exactly where or how fast. */
+export function radioSighting(receiver,sighting){
+  const {freePosition}=worldFor(receiver);
+  let seed=(Math.imul(receiver.id+1,2654435761)^Math.round(sighting.seenAt*1000))>>>0;
+  const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  for(let i=0;i<RADIO_REPORT.attempts;i++){
+    const angle=random()*Math.PI*2,radius=Math.sqrt(random())*RADIO_REPORT.uncertaintyMeters;
+    const x=sighting.x+Math.cos(angle)*radius,s=sighting.s+Math.sin(angle)*radius;
+    if(freePosition(x,s,4))return {...sighting,x,s,vx:0,vs:0,secondhand:true};
+  }
+  return {...sighting,vx:0,vs:0,secondhand:true};
 }
 export function predict(memory,now,world=DEFAULT_WORLD) {
  const {freePosition}=world;
@@ -202,7 +229,7 @@ export function updateRecognizers(run,dt) {
   for(const message of run.radio) {
     if(message.deliverAt>now){waiting.push(message);continue;}
     const receiver=active.find(e=>e.id===message.to);
-    if(receiver){if(message.kind==='neutralized')retireTarget(receiver);else remember(receiver,message.sighting,now);}
+    if(receiver){if(message.kind==='neutralized')retireTarget(receiver);else remember(receiver,radioSighting(receiver,message.sighting),now);}
   }
   run.radio=waiting;
   for(const e of active){updateSpotlight(e,now,dt);perceive(e,run,now);}

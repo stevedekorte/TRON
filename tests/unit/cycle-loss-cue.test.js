@@ -18,6 +18,14 @@ test('a teammate loss and an opponent loss play different cues, wherever they ar
  assert.equal(friendly,CYCLE_LOSS_CUE.friendly.notes.length*2);
  assert.deepEqual(cue.update(race,null,true,true),[],'each loss plays once');
 });
+test('an opponent dying on the rider\'s own wall plays its own cue; on anyone else\'s, the usual one',()=>{
+ const {cue,race,kill,oscillators}=setup();cue.update(race,null,true,true);
+ race.cycles[0].wallEliminations=[{id:3,team:1}];kill(3);assert.deepEqual(cue.update(race,null,true,true),['playerWall']);
+ assert.equal(oscillators.length,CYCLE_LOSS_CUE.playerWall.notes.length*2);
+ assert.equal(oscillators[0].type,'sawtooth');
+ race.cycles[1].wallEliminations=[{id:4,team:1}];kill(4);assert.deepEqual(cue.update(race,null,true,true),['opponent'],'a teammate\'s wall');
+ kill(1);assert.deepEqual(cue.update(race,null,true,true),['friendly'],'a teammate on the rider\'s wall');
+});
 test('silent for the rider\'s own crash, stale or silent crashes, observers, mute and solo-off',()=>{
  let {cue,race,kill}=setup();cue.update(race,null,true,true);kill(0);assert.deepEqual(cue.update(race,null,true,true),[],'own crash');
  kill(3,{time:race.time-1});assert.deepEqual(cue.update(race,null,true,true),[],'stale');

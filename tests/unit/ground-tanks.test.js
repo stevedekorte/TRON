@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRun,step,updateWeapons,cannonTarget} from '../../src/simulation/run.js';
-import {updateRecognizers,canSeeClu,SENSORS} from '../../src/simulation/recognizers.js';
+import {updateRecognizers,canSeeClu,SENSORS,SURPRISE,RADIO_REPORT,radioSighting} from '../../src/simulation/recognizers.js';
+import {aimSpreadMultiplier,AIM_SETTLE} from '../../src/simulation/enemy-fire.js';
 import {escortSlot,groundRoute,updateGroundTanks} from '../../src/simulation/ground-tanks.js';
 import {WALLS,wallIntersection} from '../../src/levels/maze.js';
 import {config} from '../../src/game/config.js';
@@ -43,12 +44,39 @@ test('three maze tanks patrol clear routes independently of the two carrier esco
  }
 });
 
-test('maze patrol detects and fires at Clu close behind its hull',()=>{
+test('maze patrol detects Clu right behind its hull, holds its turret while surprised, then fires',()=>{
  const r=createRun();Object.assign(r,{x:-5000,s:-5000,speed:0,health:100});r.recognizers=[];
  const e=r.enemyTanks.find(e=>e.role==='patrol');r.enemyTanks=[e];
- Object.assign(e,{x:r.x,s:r.s+20,yaw:0,speed:0,vx:0,vs:0});
- for(let i=0;i<360;i++)step(r,{},dt);
+ Object.assign(e,{x:r.x,s:r.s+SENSORS.groundNearRange-2,yaw:0,speed:0,vx:0,vs:0});
+ let seenAt=null,heading=null;
+ for(let i=0;i<360;i++){
+  step(r,{},dt);
+  if(e.canSee&&seenAt===null){seenAt=r.time;heading=e.turretHeading;}
+  if(seenAt!==null&&r.time<e.surprisedUntil){assert.equal(e.turretHeading,heading);assert.ok(!r.events.some(e=>e.type==='enemyShot'));}
+ }
+ assert.ok(seenAt!==null);assert.ok(e.surprisedUntil-seenAt>=SURPRISE.behindSeconds-1e-9);
  assert.equal(e.canSee,true);assert.equal(e.state,'pursue');assert.ok(r.events.some(e=>e.type==='enemyShot'));
+});
+test('a still Clu 20 m behind a maze patrol is neither seen nor heard',()=>{
+ const r=createRun();Object.assign(r,{x:-5000,s:-5000,speed:0,health:100});r.recognizers=[];
+ const e=r.enemyTanks.find(e=>e.role==='patrol');r.enemyTanks=[e];
+ Object.assign(e,{x:r.x,s:r.s+20,yaw:0,speed:0,vx:0,vs:0,turretYaw:0});
+ for(let i=0;i<120;i++){step(r,{},dt);e.patrolGoal={x:e.x,s:e.s};}
+ assert.equal(e.canSee,false);assert.equal(e.memory,null);
+ assert.ok(!(e.hearing||[]).some(h=>h.affiliation!=='friendly'));
+});
+test('radio reports blur the position and drop the velocity',()=>{
+ const r=createRun(),receiver=r.enemyTanks[0];
+ const sighting={x:receiver.x,s:receiver.s,vx:30,vs:0,seenAt:1,source:999};
+ const report=radioSighting(receiver,sighting);
+ assert.equal(report.vx,0);assert.equal(report.vs,0);assert.equal(report.secondhand,true);
+ assert.ok(Math.hypot(report.x-sighting.x,report.s-sighting.s)<=RADIO_REPORT.uncertaintyMeters+1e-9);
+ assert.deepEqual(radioSighting(receiver,sighting),report);
+});
+test('first shots scatter wider and settle to normal spread',()=>{
+ assert.equal(aimSpreadMultiplier(0),AIM_SETTLE.initialSpreadMultiplier);
+ assert.equal(aimSpreadMultiplier(AIM_SETTLE.settleSeconds),1);
+ assert.ok(aimSpreadMultiplier(1)>aimSpreadMultiplier(2));
 });
 test('a single turret hit destroys a maze patrol without reporting the hidden attacker',()=>{
  const r=encounter(),e=r.enemyTanks[0];e.yaw=0;

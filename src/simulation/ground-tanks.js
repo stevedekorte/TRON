@@ -13,7 +13,7 @@ import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {hearingGoal} from './hearing.js';
 import {tacticalEnabled,chooseManeuver} from './tactical.js';
 import {patrolChoices} from './patrol-decisions.js';
-import {enemyShot} from './enemy-fire.js';
+import {enemyShot,aimSpreadMultiplier} from './enemy-fire.js';
 import {trackMobility} from './part-damage.js';
 import {stabilizeTurret} from './turret.js';
 import {raiseAlert} from './alertness.js';
@@ -216,14 +216,16 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   let aim=null;
   if(e.memory){const target=predict(e.memory,run.time,worldFor(e));aim=intercept(cannonPose(e),{...target,y:2.3},{x:e.memory.vx,s:e.memory.vs,y:0});}
   const muzzle=cannonPose(e);
-  const desired=reacting?e.threatYaw:aim?-Math.atan2(aim.x-muzzle.x,aim.s-muzzle.s):e.turretHeading;
+  // Surprised: the turret holds while the crew takes in what it saw.
+  const surprised=run.time<(e.surprisedUntil||0);
+  const desired=surprised?e.turretHeading:reacting?e.threatYaw:aim?-Math.atan2(aim.x-muzzle.x,aim.s-muzzle.s):e.turretHeading;
   e.turretHeading=desired;stabilizeTurret(e,desired,ESCORT.turretRate,dt);
   const pose=cannonPose(e);
-  if(withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>.3||e.cooldown>0||Math.hypot(aim.x-e.x,aim.s-e.s)>ESCORT.fireRange)continue;
+  if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>.3||e.cooldown>0||Math.hypot(aim.x-e.x,aim.s-e.s)>ESCORT.fireRange)continue;
   const bearing=-Math.atan2(aim.x-pose.x,aim.s-pose.s);
   if(Math.abs(angleDelta(pose.yaw,bearing))>.035||!clearShot(e,pose,aim,active))continue;
   const muzzles=e.boss?bossMuzzlePoses(e):[pose];
-  const shots=muzzles.map(muzzle=>({pose:muzzle,shot:enemyShot(e,muzzle,aim)}));
+  const shots=muzzles.map(muzzle=>({pose:muzzle,shot:enemyShot(e,muzzle,aim,aimSpreadMultiplier(run.time-(e.trackingSince??run.time)))}));
   if(shots.some(({pose,shot})=>!clearShot(e,pose,shot.target,active))){e.cooldown=.25;continue;}
   for(const {pose,shot} of shots){
    run.projectiles.push({...pose,vx:shot.vx,vs:shot.vs,vy:shot.vy,life:2.5,faction:'enemy',owner:e.id});

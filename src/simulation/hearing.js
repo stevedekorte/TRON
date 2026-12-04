@@ -67,6 +67,6 @@ export function updateHearing(run){
    friendly:event.type==='enemyShot',emitter:event.type==='enemyShot'?units.find(e=>e.id===event.emitterId):null});
  }
  if(run.time<context.nextEngine)return;context.nextEngine=run.time+HEARING.engineIntervalSeconds;
- if(!run.crushed&&!run.teleport)emit({type:'engine',x:run.x,s:run.s,y:2.8,range:HEARING.engineIdleRangeMeters+(HEARING.engineMovingRangeMeters-HEARING.engineIdleRangeMeters)*Math.min(1,Math.abs(run.speed)/config.maxSpeed)});
+ if(!run.crushed&&!run.teleport)emit({type:'engine',x:run.x,s:run.s,y:2.8,range:HEARING.engineIdleRangeMeters+(HEARING.engineMovingRangeMeters-HEARING.engineIdleRangeMeters)*Math.min(1,Math.abs(run.speed)/config.maxSpeed)**2});
  for(const e of listeners)emit({type:e.kind==='ground'?'engine':'aircraft engine',x:e.x,s:e.s,y:e.y,range:e.kind==='ground'?HEARING.engineMovingRangeMeters:HEARING.aircraftRangeMeters,friendly:true,emitter:e});
 }

@@ -3337,3 +3337,15 @@ TRON runs on the Board tabletop console (MediaTek Genio 700, Mali-G57 MC3, 1920�
 - **Audio**: equal-power panning instead of HRTF (twelve HRTF filters overloaded the audio thread and made it choppy); larger output buffers; audio unlocks on the first real touch.
 - **Game**: solo light cycles only (no multiplayer, no arena presence), a closed arena (crashes never crack the walls). The Board's top-right menu has a pause context with Return to Programs. FEEDBACK becomes SEND PERFORMANCE REPORT through the error API, and the tron-jev Worker accepts report-only requests from `https://appassets.androidplatform.net` (`ERROR_ONLY_ORIGINS`).
 - **Touch layout**: turn areas reach the bottom edge and show only arrows, no backgrounds; MENU and CONTROLS sit top left; labels use the HUD text size; the performance prompt is centred and its thank-you lasts 1 s.
+
+## Tanks can be surprised; a cue for kills on your wall — December 3
+
+At the user's request, enemy tanks no longer seem to see behind them or aim perfectly, and an opponent dying on the rider's own light wall has its own sound.
+
+- [x] **Near vision** (`SENSORS.groundNearRange`, `src/simulation/recognizers.js`): a tank sees all around it only within 12 m (was 45 m); beyond that only inside its 148° hull or turret cone.
+- [x] **Surprise** (`SURPRISE`): a tank that spots Clu without a fresh firsthand fix (5 s) holds its turret and does not fire for 0.7 s, or 1.5 s if Clu appeared outside both cones.
+- [x] **Settling aim** (`AIM_SETTLE`, `src/simulation/enemy-fire.js`): shot spread starts at 3× and narrows to normal over 4 s of continuous tracking.
+- [x] **Vague radio** (`RADIO_REPORT`, `radioSighting`): a relayed sighting arrives blurred within 25 m (on open ground, deterministic per receiver) with no velocity, so receivers search rather than aim.
+- [x] **Quieter engine** (`src/game/hearing.js`, `src/simulation/hearing.js`): idle engine range 12 m (was 35 m), rising with the square of speed to 100 m at full speed.
+- [x] **Kill cue** (`CYCLE_LOSS_CUE.playerWall`, `src/audio/cycle-loss-cue.js`): an opponent that dies on the rider's wall (the roster's `wallEliminations` record) plays a downward zap and a rising C6–E6–G6 arpeggio instead of the opponent pings. Teammates on the rider's wall keep the friendly cue.
+- Validation: macOS arm64; unit suite 812/812, with new tests in `tests/unit/ground-tanks.test.js` (12 m all-around vision, a still Clu 20 m behind unseen and unheard, surprise hold then fire, radio blur, spread settling) and `tests/unit/cycle-loss-cue.test.js`. Not yet play-tested.
