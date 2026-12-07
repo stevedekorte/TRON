@@ -97,9 +97,15 @@ export class PerformanceWatch{
     box.addEventListener('cancel',event=>{event.preventDefault();this.close();});
     document.body.append(box);
     if(document.querySelector('dialog:modal'))box.showModal();else box.show();
+    // The Board: a tap anywhere outside the panel (NEW MATCH, a turn) dismisses it
+    // without declining, and still does its own job.
+    if(globalThis.tronBoardDevice){
+      this.outsideTap=event=>{if(this.box&&!this.box.contains(event.target))this.close();};
+      document.addEventListener('pointerdown',this.outsideTap,true);
+    }
     // Never start with SEND focused: a stray Enter or Space must not send a report.
     box.tabIndex=-1;box.focus({preventScroll:true});
   }
-  close(){clearTimeout(this.closeTimer);if(this.box?.open)this.box.close();this.box?.remove();this.box=null;}
+  close(){clearTimeout(this.closeTimer);if(this.outsideTap){document.removeEventListener('pointerdown',this.outsideTap,true);this.outsideTap=null;}if(this.box?.open)this.box.close();this.box?.remove();this.box=null;}
   dispose(){this.enabled=false;this.close();}
 }

@@ -11,7 +11,9 @@ import {SOLAR_SAILER} from '../game/solar-sailer.js';
 // Finer resolution steps than the shared ladder, so it settles close to screen size.
 export const LOW_POWER=Object.freeze({maxRatio:1,maxSamples:4,startRatio:1,startSamples:0,targetFps:30,ratios:[.5,.6,.7,.75,.8,.85,.9,.95,1],
   // Shadow maps for systems switched off here (arena walls, cycles, Recognizers, carrier).
-  unusedShadowMapSize:16});
+  unusedShadowMapSize:16,
+  // Light walls are drawn in pieces at most this long (see light-cycle-walls.js).
+  wallPieceMeters:6});
 
 export function lowPowerDevice(){
   if(globalThis.tronLowPower===true)return true;

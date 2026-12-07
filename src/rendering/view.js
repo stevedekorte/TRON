@@ -703,26 +703,33 @@ export class View {
     this.wallDamage.update(mode==='running'?dt:0);
     this.mazeShadows.refreshDamage(this.world.slabs,this.wallDamage.revision);
     this.horizon.update(this.camera, !preview && !this.cameraRig.referenceCamera);
-    // Low power (the Board, cycles only): nothing outside the cycle arena is drawn —
-    // the maze, its floor, the sky horizon, the carrier and its lights, the Clu
-    // world's Recognizers and searchlights, and the arena's patrol Recognizer too.
-    const bareScenery=lowPowerDevice();
+    // Low power (the Board): in the light-cycle game nothing outside the cycle arena is
+    // drawn — the maze, its floor, the sky horizon, the carrier and its lights, the Clu
+    // world's Recognizers and searchlights, and the arena's patrol Recognizer too. In
+    // CLU's tank game that world is shown again (as it was before being hidden); its
+    // extra shadows stay off on low power either way.
+    const lowPower=lowPowerDevice(),bareScenery=lowPower&&run.playerVehicle==='cycle';
     if(bareScenery){
-      for(const object of this.lowPowerHidden??=[this.world.slabs,this.world.seams,this.world.floor,this.horizon.mesh,this.carrier,this.teleportPads,...this.dataBeams.beams,...this.enemyTanks.map(c=>c.root),...this.carrierLights.beams.map(b=>b.mesh)].filter(Boolean))object.visible=false;
-      this.recognizers.forEach((craft,i)=>{craft.root.visible=false;if(this.searchlights.beams[i])this.searchlights.beams[i].mesh.visible=false;});
+      const hidden=[this.world.slabs,this.world.seams,this.world.floor,this.horizon.mesh,this.carrier,this.teleportPads,...this.dataBeams.beams,...this.enemyTanks.map(c=>c.root),...this.carrierLights.beams.map(b=>b.mesh),
+        ...this.recognizers.map(craft=>craft.root),...this.searchlights.beams.map(b=>b.mesh)].filter(Boolean);
+      this.lowPowerShown??=new Map();
+      for(const object of hidden){if(!this.lowPowerShown.has(object))this.lowPowerShown.set(object,object.visible);object.visible=false;}
       this.recognizerShadows.strengths.fill(0);
+    }else if(this.lowPowerShown){
+      for(const [object,visible] of this.lowPowerShown)object.visible=visible;
+      this.lowPowerShown=null;
     }
     this.renderer.info.reset();
     // Low power (the Board): no wall shadows — neither the arena walls' nor the light walls'
     // (on the floor or on the cycles) — and no cycle shadows (on the floor or the cycles).
     const race=this.arena?.userData.cycleRace;
-    if(bareScenery&&race){race.wallShadows.strengths.fill(0);race.perimeterFloorShadows.group.visible=false;race.trailShadows.group.visible=false;race.shadows.strengths.fill(0);}
+    if(lowPower&&race){race.wallShadows.strengths.fill(0);race.perimeterFloorShadows.group.visible=false;race.trailShadows.group.visible=false;race.shadows.strengths.fill(0);}
     else{race?.wallShadows.update(this.renderer);race?.perimeterFloorShadows.update();}
-    if(!bareScenery)race?.trailShadows.update();
+    if(!lowPower)race?.trailShadows.update();
     this.mazeShadows.update(this.renderer);
-    if(!bareScenery)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
-    if(!bareScenery)this.carrierShadows?.update(this.renderer);
-    if(!bareScenery&&run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
+    if(!lowPower)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
+    if(!lowPower)this.carrierShadows?.update(this.renderer);
+    if(!lowPower&&run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
     if(this.cycleRendererMode==='pov'){
       this.povCycles.prepare();
       try{this.povCycles.edges.render(this.renderer,this.povCycles.root,this.camera);this.composer.render(dt);}finally{this.povCycles.restore();}

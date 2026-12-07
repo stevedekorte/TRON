@@ -22,7 +22,8 @@
     "errors:performance": "wrangler d1 execute tron-error-reports --remote --command \"SELECT id, datetime(received_at/1000, 'unixepoch') AS utc, build, substr(user_agent, 1, 60) AS browser, gpu, message, metrics FROM error_reports WHERE kind='performance' ORDER BY id DESC LIMIT 25\"",
     "errors:recent": "wrangler d1 execute tron-error-reports --remote --command \"SELECT id, datetime(received_at/1000, 'unixepoch') AS utc, kind, game, mode, build, substr(user_agent, 1, 60) AS browser, gpu, substr(message, 1, 160) AS message FROM error_reports ORDER BY id DESC LIMIT 25\"",
     "board:pack": "npm run site:build && node board/pack-dist.mjs dist dist-board && cp board/model.tflite dist-board/model.tflite && web-pack dist-board --name \"ENCOM Terminal\" -o encomterminal.webapp.zip",
-    "board:install": "~/.local/bin/board-connect install encomterminal.webapp.zip --launch"
+    "board:install": "~/.local/bin/board-connect install encomterminal.webapp.zip --launch",
+    "board:submit": "node board/submit-portal.mjs"
   },
   "dependencies": {
     "@board.fun/web-sdk": "^1.0.0-beta.6",

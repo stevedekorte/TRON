@@ -219,7 +219,54 @@ body.playing-multiplayer #controls-prompt{top:82px}
 .board-device #cycle-touch-controls button{font:var(--game-font-size)/1.3 FilmTerminal,monospace}
 .board-device #cycle-touch-controls [data-action=left] span,.board-device #cycle-touch-controls [data-action=right] span{display:none}
 /* Board: the performance prompt's text and buttons are centred. */
-.board-device #performance-prompt{text-align:center}
+/* Board: one row of outlined buttons at the bottom centre — BRAKE, ◀, ▶, TURBO.
+   NEW MATCH (shown when BRAKE and TURBO are not) spans ◀ ▶ just above them. */
+.board-device #cycle-touch-controls{--board-button:clamp(120px,9vw,180px);--board-gap:16px}
+.board-device #cycle-touch-controls :is([data-action=brake],[data-action=left],[data-action=right],[data-action=turbo]){top:auto;right:auto;bottom:calc(24px + env(safe-area-inset-bottom));width:var(--board-button);height:calc(var(--board-button) * .72);border:1px solid #159ddd99;color:#9fd6f2;display:flex;align-items:center;justify-content:center;padding:0}
+.board-device #cycle-touch-controls [data-action=brake]{left:calc(50% - 2 * var(--board-button) - 1.5 * var(--board-gap))}
+.board-device #cycle-touch-controls [data-action=left]{left:calc(50% - var(--board-button) - .5 * var(--board-gap))}
+.board-device #cycle-touch-controls [data-action=right]{left:calc(50% + .5 * var(--board-gap))}
+.board-device #cycle-touch-controls [data-action=turbo]{left:calc(50% + var(--board-button) + 1.5 * var(--board-gap))}
+/* BRAKE is a solid square and TURBO a tape-deck fast-forward, matching the ◀ ▶ arrows
+   (the markup says HOLD BRAKE / HOLD TURBO; the buttons keep those accessible names). */
+.board-device #cycle-touch-controls :is([data-action=brake],[data-action=turbo]){font-size:0}
+.board-device #cycle-touch-controls [data-action=brake]::after{content:'';width:calc(var(--game-font-size) * 1.35);height:calc(var(--game-font-size) * 1.35);background:currentColor}
+.board-device #cycle-touch-controls [data-action=turbo]::after{content:'\25B6\25B6';letter-spacing:-.12em;font-size:calc(var(--game-font-size) * 1.6)}
+.board-device #cycle-touch-controls [data-action=restart]{top:auto;right:auto;left:calc(50% - var(--board-button) - .5 * var(--board-gap));width:calc(2 * var(--board-button) + var(--board-gap));bottom:calc(24px + env(safe-area-inset-bottom) + var(--board-button) * .72 + var(--board-gap));height:auto;min-height:44px;border:1px solid #159ddd99;color:#9fd6f2;font:var(--game-font-size)/1.3 FilmTerminal,monospace}
+.board-device #cycle-touch-controls :is([data-action=left],[data-action=right]){font-size:calc(var(--game-font-size) * 1.6)}
+/* CLU's tank on the Board (src/ui/tank-touch-controls.js): the light cycle's button row
+   — VIEW, ◀, ▲/▼, ▶, FIRE, TURBO — same size, outline and spacing; ▲ and ▼ share one
+   button's height. Icons are drawn (not symbol characters, which Android may show as emoji). */
+#tank-touch-controls{position:fixed;inset:0;z-index:8;pointer-events:none;user-select:none;-webkit-user-select:none;--board-button:clamp(120px,9vw,180px);--board-gap:16px;--board-height:calc(var(--board-button) * .72);--board-bottom:calc(24px + env(safe-area-inset-bottom));--icon:var(--game-font-size)}
+#tank-touch-controls[hidden]{display:none}
+/* The Board has a CONTROLS button, so no keyboard prompt for it. */
+.board-device #controls-prompt{display:none}
+#tank-touch-controls button{position:absolute;pointer-events:auto;touch-action:none;outline:none;-webkit-tap-highlight-color:transparent;background:transparent;border:1px solid #159ddd99;border-radius:0;color:#9fd6f2;font:var(--game-font-size)/1.3 FilmTerminal,monospace;padding:0;display:flex;align-items:center;justify-content:center;
+  width:var(--board-button);height:var(--board-height);bottom:var(--board-bottom);left:calc(50% - 3 * var(--board-button) - 2.5 * var(--board-gap) + var(--slot) * (var(--board-button) + var(--board-gap)))}
+#tank-touch-controls [data-action=view]{--slot:0}
+#tank-touch-controls [data-action=left]{--slot:1}
+#tank-touch-controls :is([data-action=forward],[data-action=reverse]){--slot:2;height:calc((var(--board-height) - 8px) / 2)}
+#tank-touch-controls [data-action=forward]{bottom:calc(var(--board-bottom) + (var(--board-height) + 8px) / 2)}
+#tank-touch-controls [data-action=right]{--slot:3}
+#tank-touch-controls [data-action=fire]{--slot:4}
+#tank-touch-controls [data-action=turbo]{--slot:5}
+#tank-touch-controls [data-action=left]::after{content:'\25C0';font-size:calc(var(--icon) * 1.6)}
+#tank-touch-controls [data-action=right]::after{content:'\25B6';font-size:calc(var(--icon) * 1.6)}
+#tank-touch-controls [data-action=forward]::after{content:'\25B2';font-size:calc(var(--icon) * 1.1)}
+#tank-touch-controls [data-action=reverse]::after{content:'\25BC';font-size:calc(var(--icon) * 1.1)}
+#tank-touch-controls [data-action=turbo]::after{content:'\25B6\25B6';letter-spacing:-.12em;font-size:calc(var(--icon) * 1.6)}
+/* Crosshairs: a ring with four ticks that stop short of the centre. */
+#tank-touch-controls [data-action=view]::before{content:'';position:absolute;width:calc(var(--icon) * 1.2);height:calc(var(--icon) * 1.2);border:2px solid currentColor;border-radius:50%}
+#tank-touch-controls [data-action=view]::after{content:'';width:calc(var(--icon) * 1.9);height:calc(var(--icon) * 1.9);background:
+  linear-gradient(currentColor,currentColor) center top/2px 36% no-repeat,linear-gradient(currentColor,currentColor) center bottom/2px 36% no-repeat,
+  linear-gradient(currentColor,currentColor) left center/36% 2px no-repeat,linear-gradient(currentColor,currentColor) right center/36% 2px no-repeat}
+/* FIRE: a solid eight-point muzzle-flash burst. */
+#tank-touch-controls [data-action=fire]::after{content:'';width:calc(var(--icon) * 1.7);height:calc(var(--icon) * 1.7);background:currentColor;
+  clip-path:polygon(50% 0,59% 29%,85% 15%,71% 41%,100% 50%,71% 59%,85% 85%,59% 71%,50% 100%,41% 71%,15% 85%,29% 59%,0 50%,29% 41%,15% 15%,41% 29%)}
+#tank-touch-controls :is([data-action=menu],[data-action=help]){top:0;bottom:auto;width:auto;height:auto;min-width:44px;min-height:44px;padding:12px;border:0;color:#91bcd0}
+#tank-touch-controls [data-action=menu]{left:0}
+#tank-touch-controls [data-action=help]{left:calc(var(--game-font-size) * 4 + 40px)}
+.board-device #performance-prompt{text-align:center;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
 .board-device #performance-prompt .performance-actions{justify-content:center}
 
 #cycle-speed-notice{position:fixed;top:82px;left:0;right:0;text-align:center;color:#91bcd0;font-size:var(--game-font-size);pointer-events:none;z-index:5}

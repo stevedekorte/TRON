@@ -12,7 +12,7 @@ export class InputController {
     object.addEventListener(event, handler, options);
     this.cleanups.push(() => object.removeEventListener(event, handler, options));
   }
-  clearKeys(){this.keys.clear();this.touchKeys.clear();this.gamepadKeys.clear();this.gamepadAxes={};this.turretCenterChord=false;}
+  clearKeys(){this.keys.clear();this.touchKeys.clear();this.gamepadKeys.clear();this.gamepadAxes={};this.touchAxes={};this.turretCenterChord=false;}
   clear() {
     this.clearKeys();
     this.mouseFire = false;
@@ -50,8 +50,8 @@ export class InputController {
       mouseTarget: mouseLook ? mouseTarget : this.mouseTarget,
       firePressed: this.fireQueued,
       fire: held('Space') || this.mouseFire || this.fireQueued,
-      turret: this.turretCenterChord?0:(Number(held('KeyL')) - Number(held('KeyJ'))) || this.gamepadAxes.turret || 0,
-      aimPitch: run.gunner ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || 0 : 0,
+      turret: this.turretCenterChord?0:(Number(held('KeyL')) - Number(held('KeyJ'))) || this.gamepadAxes.turret || this.touchAxes.turret || 0,
+      aimPitch: run.gunner ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || this.touchAxes.aimPitch || 0 : 0,
     };
   }
   dispose() {

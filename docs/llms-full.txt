@@ -3398,6 +3398,14 @@ So a session no longer steps far up or down in its first minute (`src/rendering/
 - [x] The Board keeps its fixed low-power settings.
 - [x] Checks: unit tests `tests/unit/quality-memory.test.js`; in Chrome, first visit started from the benchmark, 27 s of tank play saved the level, and a reload started from the saved level, with no page errors.
 
+## Clu's tank on the Board; Board button row; portal submit script — December 7
+
+- [x] Clu's tank game is playable on the Board with its own touch buttons (`src/ui/tank-touch-controls.js`): one row at the bottom centre — crosshairs (hold for gunner view, slide to aim), ◀, ▲/▼, ▶, fire (hold), turbo (hold) — plus MENU and HELP at the top. Icons are drawn in CSS, not symbol characters, which Android may show as emoji. Other phones and tablets still can't start Clu's game. Controls help lists the touch controls on the Board.
+- [x] On the Board, the light cycle's buttons are one outlined row at the bottom centre: BRAKE (a solid square), ◀, ▶, TURBO (▶▶); NEW MATCH spans ◀ ▶ just above them. The keyboard controls prompt and the mouse-aim hint are hidden there.
+- [x] Low power: the cycle game still hides everything outside the arena, but Clu's tank game shows its world again (its extra shadows stay off). Light walls are drawn in pieces of at most 6 m, because one very long triangle on the Board's Mali GPU scattered the walls' 7 cm stripes into dots at oblique angles.
+- [x] Board: the performance prompt is centred on screen, and a tap outside it dismisses it without declining; the tap still does its own job.
+- [x] `npm run board:submit` (`board/submit-portal.mjs`) uploads `encomterminal.webapp.zip` as a new version of ENCOM Terminal on the Board Developer Portal and follows the portal's checks. You sign in yourself in the Playwright window; the script never reads or prints credentials. The session is kept in `~/.board-portal-profile`. It never publishes to the Playground. `--dry-run` fills in the form and stops before submitting.
+
 
 ---
 

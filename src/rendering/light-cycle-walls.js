@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {lowPowerDevice} from './low-power.js';
+import {LOW_POWER,lowPowerDevice} from './low-power.js';
 import { LIGHT_CYCLES as C, cycleTrailState } from '../../shared/simulation/config/light-cycles.js';
 import {cycleTrailHeadTrim} from '../../shared/simulation/config/cycle-trails.js';
 export const CYCLE_WALL_STYLE=Object.freeze({
@@ -16,6 +16,7 @@ const CAPACITY=CYCLE_WALL_STYLE.instancesPerTeam;
 export class LightCycleWalls {
   constructor(root){
     this.matrix=new THREE.Object3D();
+    this.maxPieceMeters=lowPowerDevice()?LOW_POWER.wallPieceMeters:0;
     this.meshes=CYCLE_WALL_STYLE.colors.map(color=>{
       const geometry=new THREE.BoxGeometry(1,1,1,1,CYCLE_WALL_STYLE.connectionHeightSegments,1);
       geometry.setAttribute('shadowWallId',new THREE.InstancedBufferAttribute(Float32Array.from({length:CAPACITY},(_,slot)=>1+CYCLE_WALL_STYLE.colors.indexOf(color)*CAPACITY+slot),1));
@@ -128,7 +129,10 @@ export class LightCycleWalls {
         // Only subdivide the short connection; long trail sheets stay inexpensive.
         const curveSegments=Math.max(1,Math.ceil(taperPart/CYCLE_WALL_STYLE.connectionLengthMeters*CYCLE_WALL_STYLE.connectionCurveSegments));
         const pieces=taperPart>0?Array(curveSegments).fill(taperPart/curveSegments):[];
-        if(length>taperPart)pieces.push(length-taperPart);
+        // Low power (the Board's Mali GPU): long sheets are cut into short pieces. One
+        // triangle hundreds of metres long interpolates the stripe position too coarsely
+        // on Mali, scattering the 7 cm stripes into dots at oblique angles.
+        if(length>taperPart){const rest=length-taperPart,count=this.maxPieceMeters?Math.ceil(rest/this.maxPieceMeters):1;for(let k=0;k<count;k++)pieces.push(rest/count);}
         let used=0;
         for(const piece of pieces){
           const midpoint=length-used-piece/2;
@@ -136,6 +140,7 @@ export class LightCycleWalls {
           this.matrix.rotation.y=-Math.atan2(uz,ux);
           this.matrix.scale.set(piece,C.trailHeightMeters*life.height,CYCLE_WALL_STYLE.thicknessMeters);
           this.matrix.updateMatrix();
+          if(counts[t.team]>=CAPACITY)break;
           const mesh=this.meshes[t.team],slot=counts[t.team]++;
           mesh.setMatrixAt(slot,this.matrix.matrix);
           mesh.geometry.attributes.trailDistance.setXY(slot,piece,behind+used);

@@ -6,6 +6,7 @@ import {markPlay} from '../analytics/mark-play.js';
 import {reportError,setErrorContext,describeGpu,buildErrorReport,sendPerformanceReport} from '../analytics/error-reporter.js';
 import {PlayTracker} from '../analytics/play-tracker.js';
 import {CycleTouchControls} from '../ui/cycle-touch-controls.js';
+import {TankTouchControls} from '../ui/tank-touch-controls.js';
 import {ArenaPresence,arenaPlayersLabel} from '../multiplayer/arena-presence.js';
 import {ARENA_ARRIVAL_VOICE} from '../audio/arena-arrival-voice.js';
 import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
@@ -72,12 +73,14 @@ const MULTIPLAYER_PATROL_MAX_STEP_SECONDS=.1; // cap on one frame of local arena
 export async function createGameApp() {
   const mobileTerminal=isMobileTerminal();
   // CLU needs a keyboard; MCP is too slow to load on a phone.
-  const mobileBlocked=game=>mobileTerminal&&(game==='space'||game==='mcp');
+  // The Board console has CLU's own touch buttons (src/ui/tank-touch-controls.js).
+  const boardDevice=!!globalThis.tronBoardDevice,cluTouchBlocked=mobileTerminal&&!boardDevice;
+  const mobileBlocked=game=>game==='space'?cluTouchBlocked:mobileTerminal&&game==='mcp';
   // Programs removed from the menu for now; their code stays in place.
   // The Board console runs single-player only: no multiplayer there.
   const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer']:[])]);
   for(const game of HIDDEN_PROGRAMS)document.querySelector(`#game-menu [data-game="${game}"]`).hidden=true;
-  document.getElementById('clu-mobile-note').hidden=!mobileTerminal;
+  document.getElementById('clu-mobile-note').hidden=!cluTouchBlocked;
   document.getElementById('mcp-mobile-note').hidden=!mobileTerminal;
   document.getElementById('mcp-wip-note').hidden=mobileTerminal;
   void clearLegacyMcpCache();
@@ -443,6 +446,15 @@ export async function createGameApp() {
     onHelp:()=>showControlsHelp(),
     onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(mode==='running'&&requestMultiplayerOffer()){}else if(session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}},
   }):null;
+  const tankTouchControls=boardDevice?new TankTouchControls({
+    onHeld:(held,forward)=>{idleTime=0;for(const key of ['KeyW','KeyS','KeyA','KeyD','Space'])held.has(key)?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);if(forward)run.cruiseThrottle=false;},
+    onTurbo:on=>{if(run.playerVehicle==='cycle')return;if(on)boostTank(run);else stopTankTurbo(run);},
+    // Gunner view only while the crosshairs are held: P toggles it, so press P only on a change.
+    onGunner:on=>{if(!!run.gunner!==on){window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyP',bubbles:true}));}},
+    onAim:(turret,aimPitch)=>{idleTime=0;inputController.touchAxes={turret,aimPitch};},
+    onMenu:()=>{pause();$('paused').hidden=true;exitConfirm.show();},
+    onHelp:()=>showControlsHelp(),
+  }):null;
   const gameChoices=[...document.querySelectorAll('#game-menu .game-choice')];
   function selectGame(game,{focus=false}={}){
     if(homeTransition.active||mobileBlocked(game))return;
@@ -486,6 +498,7 @@ export async function createGameApp() {
       ['ROSTER','COLORED GROUPS / TEAMS','FILLED CIRCLE / ACTIVE CYCLE','EMPTY COLORED CIRCLE / ELIMINATED CYCLE','WHITE OUTLINE / YOUR CYCLE','GRAY CIRCLES AT LEFT / PLAYERS WAITING TO JOIN','DOTS BELOW / WALL KILLS','HOLLOW DOTS / TRAP ASSISTS','DOT COLOR / OPPONENT TEAM'],
       ['HUMAN PLAYERS','BLACK + WHITE DIAGONAL SLASH / HUMAN PLAYER','MARKED ON BOTH THE CYCLE AND ITS ROSTER CIRCLE'],
     );
+    if(!cycle&&boardDevice)groups.unshift(['TOUCH CONTROLS','◀ ▶ / STEER','▲ ▼ / FORWARD + REVERSE','HOLD CROSSHAIRS / GUNNER VIEW','SLIDE ON CROSSHAIRS / AIM','STARBURST / HOLD TO FIRE','▶▶ / HOLD TURBO','MENU / EXIT CONFIRMATION']);
     if(cycle&&mobileTerminal)groups.unshift(['TOUCH CONTROLS','TAP LEFT / RIGHT EDGE / TURN OR FOLLOW','HOLD TOP EDGE / TURBO','HOLD BOTTOM EDGE / BRAKE','MENU / EXIT CONFIRMATION','NEW MATCH / RESTART WHEN AVAILABLE']);
     groups.push(['CONTROLLER (STANDARD MAPPING)',...(cycle?['LEFT STICK / D-PAD / DRIVE OR TURN','RT / TURBO','LT / BRAKE','HOLD LB/RB / SIDESTEP','RIGHT STICK / GLANCE + CAMERA HEIGHT']:['RIGHT STICK / D-PAD / DRIVE','LEFT STICK / TURRET + GUNNER AIM','A / CROSS OR RT / FIRE','LB OR LT / HOLD TURBO','X / SQUARE / CENTER TURRET','RB / GUNNER ZOOM']),'Y / TRIANGLE / FIRST PERSON','LEFT STICK CLICK / AERIAL','START / ENTER OR RESTART','B / CIRCLE / HOME','BACK / SHARE / HELP']);
     groups.push(['GAME',mobileTerminal?'MENU / HOME':'ESC / HOME']);
@@ -1420,6 +1433,7 @@ export async function createGameApp() {
         spectating:!!run.cycleSpectating,
         restart:multiplayer?!!(run.multiplayer?.connected&&run.multiplayer.canRestart):run.cycleRace?.phase==='result'||!run.cycleRace?.cycles[run.cycleRace.playerId]?.alive,
       });
+      tankTouchControls?.update({visible:run.playerVehicle!=='cycle'&&mode==='running'&&!homeTransition.active&&!exitConfirm.open&&!controlsHelpOpen&&!run.crushed});
       hud.update({
         dt,
         run,
@@ -1498,7 +1512,7 @@ export async function createGameApp() {
         await loadingTimings.async(lowPowerDevice()?'Light cycle shaders':'Light cycle shaders (Windows)',()=>menuWarmup.runAtBoot());
         if(disposed||mode==='error')return;
       }
-      $('start').disabled = mobileTerminal;
+      $('start').disabled = cluTouchBlocked;
       $('start-cycles').disabled = false;
       $('start-multiplayer').disabled = false;
       $('start-bit').disabled = HIDDEN_PROGRAMS.has('bit');
@@ -1695,6 +1709,7 @@ export async function createGameApp() {
     jev.dispose();
     loop.dispose();
     touchControls?.dispose();
+    tankTouchControls?.dispose();
     inputController.dispose();
     view?.dispose();
     session.dispose();
