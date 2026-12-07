@@ -1,5 +1,6 @@
 import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
+import {outsideSceneEnabled} from '../rendering/outside-arena-scene.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
 import {markPlay} from '../analytics/mark-play.js';
@@ -137,7 +138,7 @@ export async function createGameApp() {
   performance.mark('tron:simulation-start');
   const startupSeed=browserRunSeed(location);
   loadingTimings.seeds={layoutSeed:scenario.spec.layoutSeed,runSeed:startupSeed};
-  const session = await loadingTimings.async('Initial simulation / enemy placement',()=>GameSession.create({ world: map, seed:startupSeed },yieldStartup));
+  const session = await loadingTimings.async('Initial simulation / enemy placement',()=>GameSession.create({ world: map, seed:startupSeed, settings:{...map.spec.configuration,outsideRoute:outsideSceneEnabled()} },yieldStartup));
   performance.mark('tron:simulation-ready');
   const terminal = new Terminal($('terminal-text'), $('terminal-actions'));
   const tribute = new TerminalTribute($('end-tribute'), creditsText, extendedCreditsText);
@@ -485,7 +486,7 @@ export async function createGameApp() {
   function showControlsHelp(){
     const cycle=run.playerVehicle==='cycle',road=cycle&&run.cycleRace.cycles[run.cycleRace.playerId].escaped;
     const groups=cycle?[
-      ['DRIVING',...(road?['W OR UP / ACCELERATE + TURBO','A/D OR ARROWS / STEER','S OR DOWN / BRAKE / REVERSE']:['A/D OR LEFT/RIGHT / TURN','HOLD Q/E / SIDESTEP LEFT/RIGHT','W OR UP / TURBO','S OR DOWN / BRAKE'])],
+      ['DRIVING',...(road?['W OR UP / ACCELERATE + TURBO','SHIFT / HOLD TURBO','A/D OR ARROWS / STEER','S OR DOWN / BRAKE / REVERSE']:['A/D OR LEFT/RIGHT / TURN','HOLD Q/E / SIDESTEP LEFT/RIGHT','W OR UP / TURBO','S OR DOWN / BRAKE'])],
       ['CAMERA','P / FIRST PERSON','J/L / GLANCE','U/O / HALF GLANCE','I/K / ZOOM','V / AERIAL'],
       ['AFTER DEATH','LEFT/RIGHT / FOLLOW CYCLES','ENTER / RESTART'],
       ['RENDERING','SHIFT-R / NORMAL OR POV-RAY CYCLES'],

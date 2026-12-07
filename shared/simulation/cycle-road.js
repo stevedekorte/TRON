@@ -24,6 +24,18 @@ export function setRoadSpeedControl(b,input,c=ROAD_CYCLE){
  if(input.brake&&!b.reverseGear)b.targetRoadSpeed=0;
 }
 export function advanceRoadCycle(b,dt,input,clear,c=ROAD_CYCLE){
+ // Falling into a floor pit: the bike keeps its heading and speed under gravity
+ // (no control), then crashes at the bottom or against the pit's side.
+ if(b.pitFall){
+  const fall=b.pitFall;fall.seconds+=dt;
+  b.fallY=Math.max(-fall.depthMeters,-.5*c.gravityMetersPerSecondSquared*fall.seconds**2);
+  const next={x:b.x-Math.sin(b.yaw)*b.roadSpeed*dt/C.cellMeters,z:b.z-Math.cos(b.yaw)*b.roadSpeed*dt/C.cellMeters};
+  const inPit=!!clear(b,next)?.pit;
+  b.previousX=b.x;b.previousZ=b.z;b.progress=1;
+  if(inPit){b.x=next.x;b.z=next.z;}
+  if(!inPit||b.fallY<=-fall.depthMeters){b.roadHealth=0;b.roadSpeed=0;b.alive=false;b.fellIntoPit=true;b.pitFall=null;return false;}
+  return true;
+ }
  const cruise=!!input.cruise,reverse=cruise&&b.reverseGear;
  const cruiseTarget=b.targetRoadSpeed??Math.max(0,b.roadSpeed);
  const brake=reverse?true:!!input.brake||(cruise&&b.roadSpeed>cruiseTarget+.1&&!input.turbo);
@@ -69,7 +81,8 @@ export function advanceRoadCycle(b,dt,input,clear,c=ROAD_CYCLE){
  b.cornerLean??=b.lean||0;
  b.cornerLean+=(targetLean-b.cornerLean)*(1-Math.exp(-c.leanResponsePerSecond*dt));
  // Low-speed rider balance is represented visually without widening the turn.
- b.lean=b.cornerLean*(c.lowSpeedVisibleLeanScale+(1-c.lowSpeedVisibleLeanScale)*roadBlend);
+ const visible=b.cornerLean*(c.visibleLeanScale??1)*(c.lowSpeedVisibleLeanScale+(1-c.lowSpeedVisibleLeanScale)*roadBlend),cap=c.maxVisibleLeanRadians??Infinity;
+ b.lean=Math.max(-cap,Math.min(cap,visible));
  // At road speed, banking and trajectory develop together instead of the
  // chassis turning first and the visible lean chasing it afterward.
  const bankRate=absoluteSpeed>.01?c.gravityMetersPerSecondSquared*Math.tan(b.cornerLean)/speed:0;
@@ -77,6 +90,9 @@ export function advanceRoadCycle(b,dt,input,clear,c=ROAD_CYCLE){
  const midYaw=b.yaw+rate*dt/2,nextYaw=b.yaw+rate*dt;
  const next={x:b.x-Math.sin(midYaw)*speed*dt/C.cellMeters,z:b.z-Math.cos(midYaw)*speed*dt/C.cellMeters};
  const contact=clear(b,next);
+ // Riding over a floor pit starts a fall (see above); other fatal contacts crash at once.
+ if(contact?.pit){b.previousX=b.x;b.previousZ=b.z;b.x=next.x;b.z=next.z;b.yaw=nextYaw;b.progress=1;b.steering=0;b.boosting=false;b.pitFall={seconds:0,depthMeters:contact.depthMeters};b.fallY=0;return true;}
+ if(contact?.fatal){b.previousX=b.x;b.previousZ=b.z;b.x=next.x;b.z=next.z;b.yaw=nextYaw;b.roadHealth=0;b.roadSpeed=0;b.alive=false;return false;}
  if(contact!==true){
   const velocity={x:-Math.sin(midYaw)*speed,z:-Math.cos(midYaw)*speed};
   const normal=contact?.normal??{x:Math.sin(midYaw),z:Math.cos(midYaw)};
@@ -92,7 +108,7 @@ export function advanceRoadCycle(b,dt,input,clear,c=ROAD_CYCLE){
   if(b.roadSpeed<.5)b.roadSpeed=0;
   if(b.roadSpeed>0)b.yaw=Math.atan2(-vx,-vz);
   b.previousX=b.x;b.previousZ=b.z;b.progress=1;b.steering=0;
-  b.lean*=Math.exp(-c.leanResponsePerSecond*dt);b.cornerLean=b.lean;
+  b.cornerLean*=Math.exp(-c.leanResponsePerSecond*dt);b.lean*=Math.exp(-c.leanResponsePerSecond*dt);
   b.speedMultiplier=Math.abs(b.roadSpeed)/C.speedMetersPerSecond;
   return true;
  }

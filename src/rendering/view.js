@@ -1,5 +1,7 @@
 import {CluCannonBolts} from './clu-cannon-bolts.js';
 import {CluHaze,CLU_HAZE} from './clu-haze.js';
+import {outsideSceneEnabled,attachOutsideArenaScene,disposeOutsideArenaScene} from './outside-arena-scene.js';
+import {createPitFloorShadows} from './pit-floor-shadows.js';
 import {recognizerPose} from './recognizer-pose.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {AdaptiveAA,ADAPTIVE_AA,INTEGRATED_GPU_START,supportedSamples} from './adaptive-aa.js';
@@ -96,6 +98,14 @@ export class View {
     this.world.floor.userData.arenaFootprint.value.set(arena.position.x,arena.position.z,466);
     this.scene.add(arena);
     this.recognizerShadows.addReceivers(arena.userData.recognizerShadowReceivers);
+    if(outsideSceneEnabled()){
+      this.outsideArenaScene=attachOutsideArenaScene(arena);
+      this.outsideArenaScene.footprints.forEach((f,i)=>this.world.floor.userData.studyFootprint.value[i].set(f.x,f.z,f.halfX,f.halfZ));
+      const route=this.outsideArenaScene;
+      this.pitFloorShadows=createPitFloorShadows({walls:[route.scene.children[1],...route.walls],floor:route.scene.children[0],floors:[this.arenaFloor,this.world.floor],scene:this.scene});
+      // Pit floor walls also shade cycles through the arena's wall shadow map.
+      arena.userData.cycleRace.wallShadows.addCasterRoots([route.scene.children[1],...route.walls]);
+    }
   }
   static async create(...args){
     const view=new View();
@@ -725,6 +735,7 @@ export class View {
     const race=this.arena?.userData.cycleRace;
     if(lowPower&&race){race.wallShadows.strengths.fill(0);race.perimeterFloorShadows.group.visible=false;race.trailShadows.group.visible=false;race.shadows.strengths.fill(0);}
     else{race?.wallShadows.update(this.renderer);race?.perimeterFloorShadows.update();}
+    this.pitFloorShadows?.update();
     if(!lowPower)race?.trailShadows.update();
     this.mazeShadows.update(this.renderer);
     if(!lowPower)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
@@ -809,6 +820,8 @@ export class View {
     this.arena?.userData.cycleRace.tireTraces.dispose();
     this.arena?.userData.cycleRace.materializations.forEach(rez=>rez.dispose());
     this.arena?.userData.breaches.dispose();
+    this.pitFloorShadows?.dispose();this.pitFloorShadows=null;
+    if(this.outsideArenaScene){disposeOutsideArenaScene(this.outsideArenaScene);this.outsideArenaScene=null;}
     this.arena?.userData.arenaStyle.dispose();
     disposeSceneResources(this.scene);
     for (const pass of this.composer.passes) pass.dispose?.();

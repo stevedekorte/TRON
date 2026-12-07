@@ -7,10 +7,14 @@ export const ROAD_CYCLE=Object.freeze({
  brakeMetersPerSecondSquared:36,rollingDragMetersPerSecondSquared:2,aeroDragPerMeter:.0012,
  wheelbaseMeters:2.1,steeringRadians:.5,
  lowSpeedVisibleLeanScale:.4,lowSpeedSteeringRadians:.45,lowSpeedSteeringBuildSeconds:.18,
- steeringBlendStartMetersPerSecond:3,steeringBlendEndMetersPerSecond:12,steeringBuildSeconds:.6,steeringSpeedScaleMetersPerSecond:35,steeringReleasePerSecond:5,
- turboAccelerationMultiplier:1.3,turboMaxSpeedMetersPerSecond:80,
- lateralAccelerationMetersPerSecondSquared:14,maxYawRadiansPerSecond:1.8,
- leanResponsePerSecond:10,maxLeanRadians:Math.PI/3,gravityMetersPerSecondSquared:9.81,
+ steeringBlendStartMetersPerSecond:3,steeringBlendEndMetersPerSecond:12,steeringBuildSeconds:.25,steeringSpeedScaleMetersPerSecond:35,steeringReleasePerSecond:12,
+ turboAccelerationMultiplier:4, // 32 m/s²: at the 55 m/s cruise limit drag is ~5.6 m/s², so 1.3× (10.4) could not accelerate at all
+ turboMaxSpeedMetersPerSecond:90,
+ // Cornering: the path follows a bank angle up to maxLeanRadians (tan(1.41)·g ≈ 60 m/s²),
+ // but the light cycle shows only visibleLeanScale of it, capped at maxVisibleLeanRadians.
+ lateralAccelerationMetersPerSecondSquared:60,maxYawRadiansPerSecond:3.2,
+ leanResponsePerSecond:14,maxLeanRadians:1.41,gravityMetersPerSecondSquared:9.81,
+ visibleLeanScale:.35,maxVisibleLeanRadians:.35,
 });
 
 // [key, label, units, minimum, maximum, step]. Shared validation and UI ranges.
@@ -36,10 +40,12 @@ export const ROAD_CYCLE_FIELDS = Object.freeze({
   ['steeringReleasePerSecond','Steering release response','1/s',.2,20,.2],
   ['steeringBlendStartMetersPerSecond','Low-speed blend starts','m/s',0,30,.5],
   ['steeringBlendEndMetersPerSecond','Road blend completes','m/s',1,60,.5],
-  ['lateralAccelerationMetersPerSecondSquared','Cornering acceleration limit','m/s²',1,35,.5],
+  ['lateralAccelerationMetersPerSecondSquared','Cornering acceleration limit','m/s²',1,80,.5],
   ['maxYawRadiansPerSecond','Yaw rate limit','rad/s',.1,5,.1],
   ['leanResponsePerSecond','Lean response','1/s',.5,30,.5],
-  ['maxLeanRadians','Maximum lean','rad',.1,1.35,.01],
+  ['maxLeanRadians','Maximum cornering bank','rad',.1,1.45,.01],
+  ['visibleLeanScale','Visible lean','×',0,1,.05],
+  ['maxVisibleLeanRadians','Maximum visible lean','rad',0,1.45,.01],
   ['lowSpeedVisibleLeanScale','Low-speed visible lean','×',0,1,.05],
  ],
  'Reverse and contact': [
@@ -69,5 +75,15 @@ export function migrateRoadCycleTuning(saved){
  const values={...saved};
  if(values.lowSpeedSteeringRadians===.65)values.lowSpeedSteeringRadians=ROAD_CYCLE.lowSpeedSteeringRadians;
  if(values.brakeResponsePerSecond===undefined&&values.brakeMetersPerSecondSquared===18)values.brakeMetersPerSecondSquared=ROAD_CYCLE.brakeMetersPerSecondSquared;
+ // November 22 stronger turbo (1.3× could not beat drag at cruise speed).
+ if(values.turboAccelerationMultiplier===1.3&&values.turboMaxSpeedMetersPerSecond===80){values.turboAccelerationMultiplier=ROAD_CYCLE.turboAccelerationMultiplier;values.turboMaxSpeedMetersPerSecond=ROAD_CYCLE.turboMaxSpeedMetersPerSecond;}
+ // November 22 faster turning: lift the old default steering limits together.
+ if(values.lateralAccelerationMetersPerSecondSquared===14&&values.maxLeanRadians===Math.PI/3){
+  for(const key of ['lateralAccelerationMetersPerSecondSquared','maxLeanRadians','maxYawRadiansPerSecond','steeringBuildSeconds','leanResponsePerSecond'])values[key]=ROAD_CYCLE[key];
+ }
+ // Later November 22: sharper turns with a smaller visible lean.
+ if(values.lateralAccelerationMetersPerSecondSquared===22&&values.maxLeanRadians===1.15){
+  for(const key of ['lateralAccelerationMetersPerSecondSquared','maxLeanRadians','maxYawRadiansPerSecond','steeringBuildSeconds','steeringReleasePerSecond','leanResponsePerSecond'])values[key]=ROAD_CYCLE[key];
+ }
  return values;
 }

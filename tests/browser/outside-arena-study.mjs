@@ -10,8 +10,8 @@ const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mut
 try{
  const page=await browser.newPage({viewport:{width:1600,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/outside-arena-study.html`);await page.waitForFunction(()=>window.__outsideArena);
- await mkdir('test-results/outside-arena',{recursive:true});
- for(const name of ['film','oblique','overview','detail']){await page.locator(`[data-view="${name}"]`).click();await page.waitForTimeout(200);await page.screenshot({path:`test-results/outside-arena/${name}.png`});}
+ await mkdir('test-results/outside-arena/outside-arena-study',{recursive:true});
+ for(const name of ['film','oblique','overview','detail']){await page.locator(`[data-view="${name}"]`).click();await page.waitForTimeout(200);await page.screenshot({path:`test-results/outside-arena/outside-arena-study/${name}.png`});}
  const report=await page.evaluate(async()=>{
   const T=await import('/node_modules/three/build/three.module.js');const {model}=__outsideArena;model.updateMatrixWorld(true);
   const down=(x,z)=>new T.Raycaster(new T.Vector3(x,10,z),new T.Vector3(0,-1,0)).intersectObject(model)[0]?.point.y;
@@ -23,7 +23,7 @@ try{
  await page.locator('#wire').check();await page.waitForTimeout(100);assert(await page.evaluate(()=>__outsideArena.model.children.every(o=>!o.material||o.material.wireframe)));
  const download=page.waitForEvent('download');await page.locator('#export').click();assert.equal((await download).suggestedFilename(),'outside-arena-floor.glb');
  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/outside-arena-scene.html`);await page.waitForFunction(()=>window.__outsideArena);
- await page.waitForTimeout(200);await page.screenshot({path:'test-results/outside-arena/scene.png'});
+ await page.waitForTimeout(200);await page.screenshot({path:'test-results/outside-arena/outside-arena-study/scene.png'});
  const sceneReport=await page.evaluate(async()=>{
   const {createOutsideArenaFloor,disposeOutsideArenaFloor}=await import('/studies/outside-arena/floor.js');
   const approved=createOutsideArenaFloor(),model=__outsideArena.model,floor=model.children[0];

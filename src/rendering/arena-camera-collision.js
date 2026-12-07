@@ -2,6 +2,7 @@ import {Vector3} from 'three';
 import {ARENA_WALL} from '../../shared/simulation/config/arena-breaches.js';
 import {breachVolumes} from './arena-breaches.js';
 import {CAMERA_CLEARANCE,clipCameraSegment} from './camera-collision.js';
+import {OUTSIDE_ROUTE_BOXES} from '../../shared/simulation/outside-route.js';
 
 export const ARENA_CAMERA_WALL_HEIGHT=60;
 const WALL_FOLLOW=Object.freeze({minimumBoomMeters:7,sideBoomMeters:10});
@@ -82,10 +83,19 @@ export function arenaCameraIntersection(race,a,b,radius=0){
  }
  return nearest;
 }
+const routeBoxes=OUTSIDE_ROUTE_BOXES.map(b=>box(new Vector3(b.min.x,b.min.y,b.min.z),new Vector3(b.max.x,b.max.y,b.max.z)));
+// Development review route (?outsideScene=1): tunnel block, roof and study wall.
+export function outsideRouteCameraIntersection(race,a,b,radius=0){
+ if(!race?.outsideRoute||!race.site)return null;
+ const local=p=>new Vector3(p.x-race.site.x,p.y,-p.s+race.site.s);
+ const start=local(a),end=local(b);let nearest=null;
+ for(const planes of routeBoxes){const hit=interval(start,end,planes,radius);if(hit&&(nearest===null||hit[0]<nearest))nearest=hit[0];}
+ return nearest;
+}
 export function cycleCameraWorld(world,race){return {
  WALL_HEIGHT:Math.max(world.WALL_HEIGHT??0,ARENA_CAMERA_WALL_HEIGHT),
  wallIntersection(a,b,radius=0){
-  const maze=world.wallIntersection?.(a,b,radius)??null,arena=arenaCameraIntersection(race,a,b,radius);
-  return maze===null?arena:arena===null?maze:Math.min(maze,arena);
+  const hits=[world.wallIntersection?.(a,b,radius)??null,arenaCameraIntersection(race,a,b,radius),outsideRouteCameraIntersection(race,a,b,radius)].filter(t=>t!==null);
+  return hits.length?Math.min(...hits):null;
  },
 };}

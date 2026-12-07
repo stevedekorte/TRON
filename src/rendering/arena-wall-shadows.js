@@ -12,9 +12,25 @@ export class ArenaWallShadows extends RecognizerShadows {
   super([{root:architecture,casters:[],radius:ARENA_WALL_SHADOWS.radiusMeters,distance:ARENA_WALL_SHADOWS.lightDistanceMeters}],receivers,0,{...ARENA_WALL_SHADOWS,prefix:'arenaWallShadow',filterEdges:true,unusedOnLowPower:true});
   this.architecture=architecture;this.sources=[];this.worldMatrix=new T.Matrix4();this.ready=false;
  }
+ /**
+  * Adds static walls outside the arena (development pit floor) as casters on
+  * cycles. Re-centres the light view on the union and widens it to fit, so
+  * shadow texels grow in proportion (about 0.74 → 1 m for the pit floor).
+  */
+ addCasterRoots(roots){
+  this.extraRoots=roots;
+  const box=new T.Box3().setFromObject(this.architecture);for(const root of roots)box.expandByObject(root);
+  const parent=this.architecture.parent;
+  if(!this.center){this.center=new T.Group();this.center.name='Arena wall shadow centre';parent.add(this.center);}
+  this.center.position.copy(parent.worldToLocal(box.getCenter(new T.Vector3())));
+  const radius=Math.max(ARENA_WALL_SHADOWS.radiusMeters,box.getSize(new T.Vector3()).length()*.55),e=this.entries[0];
+  e.craft={...e.craft,root:this.center,radius};
+  e.camera.left=e.camera.bottom=-radius;e.camera.right=e.camera.top=radius;e.camera.updateProjectionMatrix();
+  this.ready=false;
+ }
  update(renderer){
   const sources=[];this.architecture.updateWorldMatrix(true,true);
-  this.architecture.traverse(mesh=>{if(mesh.isMesh&&mesh.visible)sources.push({mesh,geometry:mesh.geometry});});
+  for(const root of [this.architecture,...(this.extraRoots??[])]){root.updateWorldMatrix(true,true);root.traverse(mesh=>{if(mesh.isMesh&&mesh.visible)sources.push({mesh,geometry:mesh.geometry});});}
   const changed=!this.ready||!this.worldMatrix.equals(this.architecture.matrixWorld)||sources.length!==this.sources.length||sources.some((s,i)=>s.mesh!==this.sources[i].mesh||s.geometry!==this.sources[i].geometry);
   if(!changed)return;
   const entry=this.entries[0];entry.scene.clear();entry.pairs=[];

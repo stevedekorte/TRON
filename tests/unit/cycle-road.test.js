@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advanceRoadCycle,enterRoadMode} from '../../shared/simulation/cycle-road.js';
+import {advanceRoadCycle,enterRoadMode,ROAD_CYCLE} from '../../shared/simulation/cycle-road.js';
 import {tickCycleRace,resetCycleRound,updateCycleRace} from '../../shared/simulation/light-cycles.js';
 import {LIGHT_CYCLES as C,cycleFraction} from '../../shared/simulation/config/light-cycles.js';
 import {ARENA_WALL} from '../../shared/simulation/config/arena-breaches.js';
@@ -71,14 +71,14 @@ test('escaped cycle leaves no new trail and can ride after the arena result',()=
  r.phase='result';r.remaining=0;const next=b.x;updateCycleRace(r,.25,0,false,false,{throttle:true});assert(b.x>next);
 });
 
-test('hold duration builds lean progressively and more slowly at high speed',()=>{
+test('hold duration builds cornering bank progressively and more slowly at high speed',()=>{
  const slow=bike(),fast=bike();slow.roadSpeed=20;fast.roadSpeed=80;
  for(let i=0;i<30;i++){advanceRoadCycle(slow,1/120,{steer:1},()=>true);advanceRoadCycle(fast,1/120,{steer:1},()=>true);}
- assert(Math.abs(fast.lean)<Math.abs(slow.lean));const early=Math.abs(fast.lean);
+ assert(Math.abs(fast.cornerLean)<Math.abs(slow.cornerLean));const early=Math.abs(fast.cornerLean);
  for(let i=0;i<60;i++)advanceRoadCycle(fast,1/120,{steer:1},()=>true);
- assert(Math.abs(fast.lean)>early*1.5);const held=Math.abs(fast.lean);
+ assert(Math.abs(fast.cornerLean)>early*1.5);const held=Math.abs(fast.cornerLean);
  for(let i=0;i<120;i++)advanceRoadCycle(fast,1/120,{},()=>true);
- assert(Math.abs(fast.lean)<held*.1);
+ assert(Math.abs(fast.cornerLean)<held*.1);
 });
 test('road turbo accelerates harder, spends charge and recharges on release',()=>{
  const normal=bike(),boost=bike();
@@ -111,7 +111,7 @@ test('low-speed steering responds promptly with tighter radius and less lean tha
   return {rate:Math.abs(rate),lean:Math.abs(b.lean),radius:speed/Math.abs(rate)};
  };
  const slow=sample(3),fast=sample(40);
- assert(slow.rate>fast.rate*1.5);assert(slow.radius>4&&slow.radius<5);assert(slow.lean<.15);
+ assert(slow.radius<fast.radius/3);assert(slow.radius>4&&slow.radius<5);assert(slow.lean<.15);
  assert(slow.lean<fast.lean);
  const stopped=bike();stopped.roadSpeed=0;const yaw=stopped.yaw;
  for(let i=0;i<60;i++)advanceRoadCycle(stopped,1/120,{steer:1},()=>true);
@@ -175,4 +175,10 @@ test('road braking doubles the deceleration cap and low-speed held-speed respons
   advanceRoadCycle(after,1/120,{cruise:true,brake},()=>true,current);
   assert(Math.abs((speed-after.roadSpeed)-2*(speed-before.roadSpeed))<1e-10);
  }
+});
+test('road turns are quick at cruise speed while the visible lean stays modest',()=>{
+ const b=bike();b.yaw=0;b.roadSpeed=b.targetRoadSpeed=ROAD_CYCLE.maxSpeedMetersPerSecond;let seconds=0,maxLean=0;
+ while(Math.abs(b.yaw)<Math.PI/2&&seconds<5){advanceRoadCycle(b,1/120,{cruise:true,steer:-1},()=>true);seconds+=1/120;maxLean=Math.max(maxLean,Math.abs(b.lean));}
+ assert(seconds<2.2,`90° at cruise took ${seconds.toFixed(2)} s`);
+ assert(maxLean<=ROAD_CYCLE.maxVisibleLeanRadians+1e-9,`visible lean ${maxLean.toFixed(2)} rad`);
 });
