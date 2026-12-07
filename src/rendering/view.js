@@ -2,9 +2,9 @@ import {CluCannonBolts} from './clu-cannon-bolts.js';
 import {CluHaze,CLU_HAZE} from './clu-haze.js';
 import {recognizerPose} from './recognizer-pose.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
-import {AdaptiveAA,ADAPTIVE_AA,INTEGRATED_GPU_START,supportedSamples} from './adaptive-aa.js';
+import {AdaptiveAA,ADAPTIVE_AA,supportedSamples} from './adaptive-aa.js';
 import {classifyGpu} from '../analytics/performance-monitor.js';
-import {QualityMemory,qualitySignature,chooseBenchmarkLevel,QUALITY_MEMORY} from './quality-memory.js';
+import {ViewQuality} from './view-quality.js';
 import {LOW_POWER,lowPowerDevice,applyLowPowerSettings} from './low-power.js';
 import {installShaderLogFilter} from './shader-log-filter.js';
 import {MazeWallDamage} from './maze-wall-damage.js';
@@ -252,13 +252,11 @@ export class View {
     this.adaptiveAA=new AdaptiveAA(supportedSamples(this.renderer.getContext()));
     if(lowPowerDevice())this.adaptiveAA.limit(LOW_POWER);
     else{
-      // Start where this device settled last time, or where the menu benchmark put it
-      // (src/rendering/quality-memory.js); the GPU class is the fallback.
-      const gpu=gpuName(this.renderer.getContext());
-      this.defaultQualityStart=classifyGpu(gpu,navigator.userAgent,navigator.maxTouchPoints)==='integrated'?INTEGRATED_GPU_START:{ratio:1.5,samples:4};
-      this.adaptiveAA.startAt(this.defaultQualityStart);
-      this.qualityMemory=new QualityMemory({signature:qualitySignature(gpu,navigator.userAgent,{width:screen.width,height:screen.height,devicePixelRatio:devicePixelRatio})});
-      this.qualityStart={...this.defaultQualityStart,source:'gpu class'};
+      // The starting level: saved, benchmarked on the menu, or by GPU class (view-quality.js).
+      const gl=this.renderer.getContext(),gpu=gpuName(gl),pixel=new Uint8Array(4);
+      this.quality=new ViewQuality({adaptiveAA:this.adaptiveAA,gpu,integrated:classifyGpu(gpu,navigator.userAgent,navigator.maxTouchPoints)==='integrated',
+        resize:()=>this.resize(),draw:()=>this.composer.render(0),
+        finish:()=>{this.renderer.setRenderTarget(null);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);}});
     }
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
@@ -315,46 +313,7 @@ export class View {
     }
     const adapting=active&&!this.lowQuality&&config.adaptiveAntialiasing;
     if(this.adaptiveAA.sample(dt,adapting,config.targetFps))this.resize();
-    this.qualityMemory?.sample(dt,adapting,this.adaptiveAA.quality);
-  }
-
-  /** At the start of a game ('cycles' or 'tank'): begin at the remembered or benchmarked level. */
-  startQuality(game){
-    if(!this.qualityMemory)return;
-    this.qualityMemory.save(); // the previous game's play, if any
-    const start=this.qualityMemory.start(game)??{...this.defaultQualityStart,source:'gpu class'};
-    this.qualityStart=start;this.adaptiveAA.startAt(start);this.qualityMemory.begin(game);this.resize();
-  }
-  saveQuality(){this.qualityMemory?.save();}
-  get qualityBenchmarkNeeded(){return !!this.qualityMemory&&!this.qualityBenchmarkFailed&&!this.qualityMemory.benchmarked;}
-
-  /** One benchmark step on the idle menu: draws the current scene a few times at the
-   *  next candidate level and times it to the GPU's completion. Returns true when done. */
-  benchmarkQualityStep(){
-    const memory=this.qualityMemory;if(!memory)return true;
-    this.benchmark??={results:[],next:0,started:performance.now()};
-    const bench=this.benchmark,candidate=QUALITY_MEMORY.candidates[bench.next++];
-    const aa=this.adaptiveAA,index=aa.index,gl=this.renderer.getContext(),pixel=new Uint8Array(4);
-    const level=aa.levels.findLastIndex(l=>l.ratio<=candidate.ratio&&l.samples<=candidate.samples&&!l.pov);
-    let ms=Infinity;
-    try{
-      aa.index=Math.max(0,level);this.resize();
-      const finish=()=>{this.renderer.setRenderTarget(null);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);};
-      this.composer.render(0);finish(); // untimed: buffers resized, first draw
-      const started=performance.now();
-      for(let i=0;i<QUALITY_MEMORY.benchmarkFrames;i++)this.composer.render(0);
-      finish();ms=(performance.now()-started)/QUALITY_MEMORY.benchmarkFrames;
-    }finally{aa.index=index;this.resize();}
-    bench.results.push({...candidate,ms:Math.round(ms*10)/10});
-    const limit=1000/config.targetFps*QUALITY_MEMORY.benchmarkBudgetFraction;
-    // Highest first: stop at the first level that fits, or after the last candidate.
-    if(ms<=limit||bench.next>=QUALITY_MEMORY.candidates.length){
-      const chosen=chooseBenchmarkLevel(bench.results,config.targetFps);
-      memory.saveBenchmark(chosen,{results:bench.results,ms:Math.round(performance.now()-bench.started)});
-      this.benchmarkSummary={chosen,results:bench.results};this.benchmark=null;
-      return true;
-    }
-    return false;
+    this.quality?.sample(dt,adapting);
   }
 
   reset() {
@@ -416,13 +375,11 @@ export class View {
   }
 
   render(run, previous, alpha, dt, mode) {
-    const { wallIntersection, lineOfSight } = this.map;
     this.elapsed += dt;
     this.arena?.userData.breaches.update(run.cycleRace);
     const cycleRace=interpolateCycleRace(run.cycleRace,alpha);
     const opening=this.cameraRig.cycleOpening;
     this.arena?.userData.cycleRace.update(cycleRace,opening===null?null:Math.max(0,(opening-1)*CYCLE_OPENING.durationSeconds));
-
 
     if (this.teleportRevision !== run.teleportRevision) {
       this.cameraRig.freshCamera = true;
@@ -451,6 +408,89 @@ export class View {
       else this.carrier.userData.rez.updateTransit(sceneryTime, carrierFor(this.map).speed);
     }
     if (run.teleport) previous = { ...run };
+    const {x,s,yaw}=this.updateTank(run,previous,alpha,dt,mode,gunner);
+
+    this.arenaFloor?.material.uniforms.fadeRange.value.set(160 + 1640 * aerialMix, 650 + 2350 * aerialMix);
+    this.world.floor.position.set(x, -0.06, -s);
+    this.world.floor.scale.setScalar(aerialMix > 0 ? Math.max(1,this.cameraRig.cluAerialFraming(modeAerialMix).scale) : 1);
+    this.updateEnemies(run,previous,alpha,preview);
+    this.updateParticles(run,dt,mode,preview);
+    const fragments = this.breakups.bursts
+      .filter((b) => b.age < 3)
+      .map((b) => {
+        const center = new THREE.Vector3();
+        for (const p of b.pieces) center.add(p.group.position);
+        center.multiplyScalar(1 / b.pieces.length);
+        return { x: center.x, s: -center.z, y: center.y, state: 'debris' };
+      });
+    const cameraResult = this.cameraRig.update(run, previous, alpha, dt, mode, {
+      x,
+      s,
+      yaw,
+      turretYaw: this.tank.turret.rotation.y,
+      fragments,
+      cycleRace,
+    });
+    this.cluCannonBolts.update(run.projectiles,this.camera);
+    this.updateCockpits(run,cycleRace);
+    this.tank.root.visible = cameraResult.tankVisible && run.playerVehicle!=='cycle';
+    if (gunner && this.cameraRig.mouseLook)
+      this.mouseTarget = mouseTarget(run, this.cameraRig.mouseLook, this.camera, [
+        this.world.slabs,
+        this.world.floor,
+        this.carrier,
+        ...this.recognizers.map((c) => c.root),
+        ...this.enemyTanks.map((c) => c.root),
+      ]);
+    this.updateFog(run,x,s,dt,mode,aerialMix,preview);
+    this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
+    this.updateGunnerTargets(run,gunner);
+    this.smaa.enabled = !this.lowQuality;
+    this.bloom.strength = config.bloom;
+    this.bloom.enabled = !this.lowQuality;
+    this.film.enabled = !this.lowQuality && !lowPowerDevice(); // no film grain on the Board
+    this.film.uniforms.time.value = this.elapsed;
+    this.searchlights.update(
+      run.recognizers,
+      run.time,
+      this.camera,
+      mode === 'paused' ? 0 : dt,
+      !preview,
+    );
+    this.carrierLights.update(
+      run.carrierSearch.lights,
+      run.time,
+      this.camera,
+      mode === 'paused' ? 0 : dt,
+      !preview && !!this.carrier,
+    );
+    const muzzleAge = (1 - run.recoil) / 4;
+    this.muzzleFlash.visible =
+      !gunner && !this.cameraRig.gunnerTransition && !run.crushed && !preview && muzzleAge < 0.17;
+    if (this.muzzleFlash.visible) {
+      this.muzzleFlash.material.uniforms.age.value = muzzleAge;
+      this.muzzleFlash.material.uniforms.seed.value = run.shots * 2.399;
+      this.tank.root.updateMatrixWorld(true);
+      this.tank.flash.getWorldPosition(this.muzzleFlash.position);
+      this.muzzleFlash.quaternion.copy(this.camera.quaternion);
+      this.muzzleFlash.scale.setScalar(1);
+    }
+    for (const burst of this.breakups.bursts)
+      burst.optical?.mesh.quaternion.copy(this.camera.quaternion);
+    this.surfaceImpacts.update(mode==='running'?dt:0);
+    this.wallDamage.update(mode==='running'?dt:0);
+    this.mazeShadows.refreshDamage(this.world.slabs,this.wallDamage.revision);
+    this.horizon.update(this.camera, !preview && !this.cameraRig.referenceCamera);
+    this.updateShadows(run);
+    if(this.cycleRendererMode==='pov'){
+      this.povCycles.prepare();
+      try{this.povCycles.edges.render(this.renderer,this.povCycles.root,this.camera);this.composer.render(dt);}finally{this.povCycles.restore();}
+    }else{this.povCycles?.hide();this.composer.render(dt);}
+  }
+
+  // render() steps, in drawing order.
+  /** Clu's tank: pose, turbo trim glow and track flicker. Returns its interpolated position. */
+  updateTank(run,previous,alpha,dt,mode,gunner){
     const x = previous.x + (run.x - previous.x) * alpha;
     const s = previous.s + (run.s - previous.s) * alpha;
     const yaw = previous.yaw + angleDelta(previous.yaw, run.yaw) * alpha;
@@ -483,10 +523,11 @@ export class View {
       t.material = this.tank.tracks[0].material;
       t.visible = (Math.floor(run.s * 3) + i) % 3 !== 0;
     });
+    return {x,s,yaw};
+  }
 
-    this.arenaFloor?.material.uniforms.fadeRange.value.set(160 + 1640 * aerialMix, 650 + 2350 * aerialMix);
-    this.world.floor.position.set(x, -0.06, -s);
-    this.world.floor.scale.setScalar(aerialMix > 0 ? Math.max(1,this.cameraRig.cluAerialFraming(modeAerialMix).scale) : 1);
+  /** Recognizers, enemy tanks and enemy shots. */
+  updateEnemies(run,previous,alpha,preview){
     this.ensureRecognizers(run.recognizers.length);
     this.recognizers.forEach((c, i) => {
       if (!run.recognizers[i]) {
@@ -537,6 +578,10 @@ export class View {
       this.shots.setMatrixAt(i, this.matrixObject.matrix);
     });
     this.shots.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Sparks from damaged tracks and legs, and the debris particles. */
+  updateParticles(run,dt,mode,preview){
     const particleDt = mode === 'paused' ? 0 : dt;
     this.damageSparkTimes ??= new Map();
     if (particleDt > 0 && !preview)
@@ -581,24 +626,10 @@ export class View {
       this.debris.setMatrixAt(i, this.matrixObject.matrix);
     });
     this.debris.instanceMatrix.needsUpdate = true;
+  }
 
-    const fragments = this.breakups.bursts
-      .filter((b) => b.age < 3)
-      .map((b) => {
-        const center = new THREE.Vector3();
-        for (const p of b.pieces) center.add(p.group.position);
-        center.multiplyScalar(1 / b.pieces.length);
-        return { x: center.x, s: -center.z, y: center.y, state: 'debris' };
-      });
-    const cameraResult = this.cameraRig.update(run, previous, alpha, dt, mode, {
-      x,
-      s,
-      yaw,
-      turretYaw: this.tank.turret.rotation.y,
-      fragments,
-      cycleRace,
-    });
-    this.cluCannonBolts.update(run.projectiles,this.camera);
+  /** The rider's own cycle seen from inside: outline, faint shell, no stripe. */
+  updateCockpits(run,cycleRace){
     let outlined=false;
     for(const [id,bike] of (this.arena?.userData.cycleRace.bikes??[]).entries()){
       const riderId=run.cycleSpectating?run.cycleFollowId:cycleRace?.playerId;
@@ -626,15 +657,10 @@ export class View {
       }});
     }
     if(!outlined)this.cockpitOutline?.update(null,0);
-    this.tank.root.visible = cameraResult.tankVisible && run.playerVehicle!=='cycle';
-    if (gunner && this.cameraRig.mouseLook)
-      this.mouseTarget = mouseTarget(run, this.cameraRig.mouseLook, this.camera, [
-        this.world.slabs,
-        this.world.floor,
-        this.carrier,
-        ...this.recognizers.map((c) => c.root),
-        ...this.enemyTanks.map((c) => c.root),
-      ]);
+  }
+
+  /** Fog density and colour (Clu's canyon haze), and the floor's aerial view mix. */
+  updateFog(run,x,s,dt,mode,aerialMix,preview){
     const adaptiveCluHaze=run.playerVehicle!=='cycle'&&!this.cameraRig.referenceCamera&&!preview;
     const hazeScale=adaptiveCluHaze?this.cluHaze.update(this.map,x,s,mode==='running'||mode==='entering'?dt:0):1;
     this.world.canyonEnclosure.value=adaptiveCluHaze?this.cluHaze.enclosure:0;
@@ -652,7 +678,10 @@ export class View {
         : !this.cameraRig.referenceCamera
           ? aerialMix
           : 0;
-    this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
+  }
+
+  /** Gunner view: enemy outlines and the aim solution. */
+  updateGunnerTargets(run,gunner){
     this.enemyOutline.enabled = gunner;
     if (gunner) {
       this.enemyOutline.selectedObjects = run.enemyTanks.flatMap((enemy, i) =>
@@ -667,42 +696,10 @@ export class View {
       this.nextGunnerSolution = 0;
       this.enemyOutline.selectedObjects = [];
     }
-    this.smaa.enabled = !this.lowQuality;
-    this.bloom.strength = config.bloom;
-    this.bloom.enabled = !this.lowQuality;
-    this.film.enabled = !this.lowQuality && !lowPowerDevice(); // no film grain on the Board
-    this.film.uniforms.time.value = this.elapsed;
-    this.searchlights.update(
-      run.recognizers,
-      run.time,
-      this.camera,
-      mode === 'paused' ? 0 : dt,
-      !preview,
-    );
-    this.carrierLights.update(
-      run.carrierSearch.lights,
-      run.time,
-      this.camera,
-      mode === 'paused' ? 0 : dt,
-      !preview && !!this.carrier,
-    );
-    const muzzleAge = (1 - run.recoil) / 4;
-    this.muzzleFlash.visible =
-      !gunner && !this.cameraRig.gunnerTransition && !run.crushed && !preview && muzzleAge < 0.17;
-    if (this.muzzleFlash.visible) {
-      this.muzzleFlash.material.uniforms.age.value = muzzleAge;
-      this.muzzleFlash.material.uniforms.seed.value = run.shots * 2.399;
-      this.tank.root.updateMatrixWorld(true);
-      this.tank.flash.getWorldPosition(this.muzzleFlash.position);
-      this.muzzleFlash.quaternion.copy(this.camera.quaternion);
-      this.muzzleFlash.scale.setScalar(1);
-    }
-    for (const burst of this.breakups.bursts)
-      burst.optical?.mesh.quaternion.copy(this.camera.quaternion);
-    this.surfaceImpacts.update(mode==='running'?dt:0);
-    this.wallDamage.update(mode==='running'?dt:0);
-    this.mazeShadows.refreshDamage(this.world.slabs,this.wallDamage.revision);
-    this.horizon.update(this.camera, !preview && !this.cameraRig.referenceCamera);
+  }
+
+  /** Low-power scenery hiding, then every shadow pass. */
+  updateShadows(run){
     // Low power (the Board): in the light-cycle game nothing outside the cycle arena is
     // drawn — the maze, its floor, the sky horizon, the carrier and its lights, the Clu
     // world's Recognizers and searchlights, and the arena's patrol Recognizer too. In
@@ -730,10 +727,6 @@ export class View {
     if(!lowPower)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
     if(!lowPower)this.carrierShadows?.update(this.renderer);
     if(!lowPower&&run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
-    if(this.cycleRendererMode==='pov'){
-      this.povCycles.prepare();
-      try{this.povCycles.edges.render(this.renderer,this.povCycles.root,this.camera);this.composer.render(dt);}finally{this.povCycles.restore();}
-    }else{this.povCycles?.hide();this.composer.render(dt);}
   }
 
   connectMazeOcclusion() {

@@ -3406,6 +3406,18 @@ So a session no longer steps far up or down in its first minute (`src/rendering/
 - [x] Board: the performance prompt is centred on screen, and a tap outside it dismisses it without declining; the tap still does its own job.
 - [x] `npm run board:submit` (`board/submit-portal.mjs`) uploads `encomterminal.webapp.zip` as a new version of ENCOM Terminal on the Board Developer Portal and follows the portal's checks. You sign in yourself in the Playwright window; the script never reads or prints credentials. The session is kept in `~/.board-portal-profile`. It never publishes to the Playground. `--dry-run` fills in the form and stops before submitting.
 
+## Cleanup: game-app.js and view.js split up — December 7
+
+Behaviour is unchanged; these move self-contained parts into their own modules:
+- [x] `src/app/graphics-restore.js`: WebGL context loss, the wait for restoration, the one automatic reload and the retries after it.
+- [x] `src/app/multiplayer-offer.js`: arena presence, arrival captions, the solo player's JOIN MULTIPLAYER / RACE THEM offer and solo pairing. It reads the app's live state through getters.
+- [x] `src/ui/controls-help.js`: the controls help text as a pure function of vehicle and device, with unit tests (`tests/unit/controls-help.test.js`).
+- [x] `src/app/development-tuning-panel.js` (development-only tuning panel) and `src/app/ai-preference.js` (the saved enemy-AI choice).
+- [x] `src/rendering/view-quality.js`: the quality ladder's starting level and the idle-menu benchmark, as `view.quality`.
+- [x] `View.render` (320 lines) now calls named steps: `updateTank`, `updateEnemies`, `updateParticles`, `updateCockpits`, `updateFog`, `updateGunnerTargets`, `updateShadows`.
+- [x] `src/app/game-app.js` is down from 1,735 to about 1,390 lines; `src/rendering/view.js` keeps its size but `render` reads top to bottom.
+- [x] Checks: 813 unit tests. In headless Chrome: the menu benchmark, the tank game's start level, controls help open and close, the tuning panel, a forced context loss and restore, and a cycle race, with no page errors.
+
 
 ---
 

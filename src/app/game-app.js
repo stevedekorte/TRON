@@ -7,12 +7,11 @@ import {reportError,setErrorContext,describeGpu,buildErrorReport,sendPerformance
 import {PlayTracker} from '../analytics/play-tracker.js';
 import {CycleTouchControls} from '../ui/cycle-touch-controls.js';
 import {TankTouchControls} from '../ui/tank-touch-controls.js';
-import {ArenaPresence,arenaPlayersLabel} from '../multiplayer/arena-presence.js';
-import {ARENA_ARRIVAL_VOICE} from '../audio/arena-arrival-voice.js';
-import {SOLO_INVITE} from '../../shared/multiplayer/solo-lobby.js';
+import {createMultiplayerOffer} from './multiplayer-offer.js';
 import {feedbackBodyParameter} from './feedback-email.js';
 import {setupErrorChoices} from '../ui/error-choices.js';
 import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
+import {controlsHelpGroups,controlsHelpText} from '../ui/controls-help.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
@@ -26,13 +25,12 @@ import {preloadBitResources} from './program-preload.js';
 import {CLU_DEATH_CAMERA,livingCluKiller} from '../game/clu-death.js';
 import {CreditModelPreview} from '../ui/credit-model-preview.js';
 import {CLU_AUTOPLAY_ENABLED} from '../game/autoplay.js';
-import {RECOGNIZER_TINTS} from '../game/recognizer-appearance.js';
 import {CYCLE_OPENING,CYCLE_DEATH_HOLD_SECONDS} from '../rendering/camera-rig.js';
 import { LoadingTimings } from './loading-timings.js';
 import { CYCLE_TESTING } from '../../shared/simulation/config/light-cycles.js';
 import {CycleTuning} from '../ui/cycle-tuning.js';
 import {disposeSceneResources} from '../rendering/scene-resources.js';
-import { SOLAR_SAILER, SOLAR_SAILER_DEFAULTS } from '../game/solar-sailer.js';
+import { SOLAR_SAILER } from '../game/solar-sailer.js';
 
 import { createDevelopmentTools } from './development-tools.js';
 import { HudPresenter } from '../ui/hud-presenter.js';
@@ -40,15 +38,14 @@ import { GameLoop, simulationStepSeconds } from './game-loop.js';
 import { InputController } from './input-controller.js';
 import {CycleSidestep,headingAfter} from './cycle-sidestep.js';
 import {webglUnavailableMessage} from './webgl-unavailable.js';
+import {GRAPHICS_RESTORE,createGraphicsRestore} from './graphics-restore.js';
 import { GameSession } from '../simulation/game-session.js';
 import { DebrisPhysics } from '../simulation/debris-physics.js';
 import { browserScenario, browserRunSeed } from '../game/browser-scenario.js';
-import { HEARING, HEARING_DEFAULTS } from '../game/hearing.js';
 import { mergeAutoplayInput } from '../simulation/autoplay-input.js';
 import { Autoplay } from '../simulation/autoplay.js';
 import { JevClient } from '../ai/jev-client.js';
 import { SystemWarnings } from '../ui/system-warnings.js';
-import { AI_MODES } from '../game/tactical.js';
 import victoryText from '../../docs/victory.txt?raw';
 import creditsText from '../../docs/credits.txt?raw';
 import extendedCreditsText from '../../docs/credits_display.txt?raw';
@@ -59,14 +56,10 @@ import { loadVehicles } from '../rendering/models.js';
 import { Terminal, TerminalTribute, TerminalPrinter, HumanTerminalPrinter } from '../ui/terminal.js';
 import { View } from '../rendering/view.js';
 import { Sound } from '../audio/sound.js';
-import { FLIGHT, FLIGHT_DEFAULTS } from '../simulation/flight.js';
 import { startPursuit, boostTank, stopTankTurbo } from '../simulation/run.js';
-import { config, defaults, GUNNER, AERIAL_ZOOM, FOLLOW_ZOOM } from '../game/config.js';
-// Browsers usually restore a lost WebGL context within a second or two. Some
-// losses are never restored (a driver shader-compiler crash leaves Chrome
-// refusing WebGL for the rest of the page); the page then reloads itself once,
-// back to the terminal with the same program selected.
-const GRAPHICS_RESTORE={timeoutMilliseconds:4000,reloadGuardMilliseconds:60000,reloadKey:'tron.graphicsReload',gameKey:'tron.graphicsReloadGame',retryKey:'tron.graphicsReloadRetries',retryIntervalMilliseconds:5000,maxRetries:6,blockedMessage:'The graphics driver failed and the browser is still blocking graphics for this site. Use the browser\'s reload prompt, or restart the browser.',failureMessage:'The graphics connection was interrupted. Reload to reconnect.'};
+import { config, GUNNER, AERIAL_ZOOM, FOLLOW_ZOOM } from '../game/config.js';
+import {loadAiPreference,saveAiPreference} from './ai-preference.js';
+import {setupDevelopmentTuningPanel} from './development-tuning-panel.js';
 const CYCLE_HALF_GLANCE_FRACTION=.5; // U/O glance as a fraction of the full J/L glance angle (unitless)
 const MULTIPLAYER_PATROL_MAX_STEP_SECONDS=.1; // cap on one frame of local arena-guard flight in multiplayer (seconds)
 
@@ -118,21 +111,7 @@ export async function createGameApp() {
   const jev = new JevClient();
   const autoplay = new Autoplay({available:CLU_AUTOPLAY_ENABLED});
   const systemWarnings = new SystemWarnings($('system-warnings'));
-  // Browser defaults supersede the earlier experimental preference once.
-  const AI_PREFERENCE_VERSION = 4;
-  config.aiMode = 'jev';
-  config.aiSmallEncounter = false;
-  try {
-    const saved = JSON.parse(localStorage.getItem('tron-enemy-ai') || 'null');
-    if (
-      saved &&
-      saved.version === AI_PREFERENCE_VERSION &&
-      AI_MODES.includes(saved.mode)
-    ) {
-      config.aiMode = saved.mode;
-      config.aiSmallEncounter = saved.version === AI_PREFERENCE_VERSION && saved.small === true;
-    }
-  } catch {}
+  loadAiPreference(config);
 
   performance.mark('tron:simulation-start');
   const startupSeed=browserRunSeed(location);
@@ -172,7 +151,6 @@ export async function createGameApp() {
   let deathElapsed = 0, deathHoldSeconds = DEATH_TERMINAL.holdSeconds,
     outroFade = 0;
   let disposed = false;
-  let graphicsRestoreTimer = 0;
   let tuningWasPlaying=false;
   const cycleTuning=import.meta.env.DEV?new CycleTuning({session,
     onOpen:()=>{tuningWasPlaying=['running','entering'].includes(mode);inputController.clear();releaseMouse();pause();},
@@ -359,7 +337,7 @@ export async function createGameApp() {
       try{
         const [{MultiplayerClient}]=await Promise.all([import('../multiplayer/client.js'),loadArenaInBackground()]);
         // A solo player accepting the multiplayer offer arrives already connected.
-        const prepared=preparedMultiplayer;preparedMultiplayer=null;
+        const prepared=multiplayerOffer.takePrepared();
         multiplayer?.close();multiplayer=prepared??new MultiplayerClient();if(!prepared)await multiplayer.connect();
         if(disposed){multiplayer.close();return;}
         multiplayer.apply(run);run.projectiles=[];run.transferActive=false;inputController.clear();
@@ -379,7 +357,7 @@ export async function createGameApp() {
     session.previous = { ...run };
     if(!freshHomeRun)view.reset();
     // Begin at the quality this device settled at last time (src/rendering/quality-memory.js).
-    view.startQuality(selectedGame==='space'?'tank':'cycles');
+    view.quality?.begin(selectedGame==='space'?'tank':'cycles');
     sound.reset();
     if(opening)sound.prepareMusic();
     view.cameraRig.aerial = false;
@@ -444,7 +422,7 @@ export async function createGameApp() {
     onHeld:(turbo,brake)=>{for(const [key,held] of [['KeyW',turbo],['KeyS',brake]])held?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);},
     onMenu:()=>{pause();$('paused').hidden=true;exitConfirm.show();},
     onHelp:()=>showControlsHelp(),
-    onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(mode==='running'&&requestMultiplayerOffer()){}else if(session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}},
+    onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(!(mode==='running'&&multiplayerOffer.request()))restartSoloMatch();},
   }):null;
   const tankTouchControls=boardDevice?new TankTouchControls({
     onHeld:(held,forward)=>{idleTime=0;for(const key of ['KeyW','KeyS','KeyA','KeyD','Space'])held.has(key)?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);if(forward)run.cruiseThrottle=false;},
@@ -484,25 +462,7 @@ export async function createGameApp() {
   const dismissedHelpKeys=new Set();
   function showControlsHelp(){
     const cycle=run.playerVehicle==='cycle',road=cycle&&run.cycleRace.cycles[run.cycleRace.playerId].escaped;
-    const groups=cycle?[
-      ['DRIVING',...(road?['W OR UP / ACCELERATE + TURBO','A/D OR ARROWS / STEER','S OR DOWN / BRAKE / REVERSE']:['A/D OR LEFT/RIGHT / TURN','HOLD Q/E / SIDESTEP LEFT/RIGHT','W OR UP / TURBO','S OR DOWN / BRAKE'])],
-      ['CAMERA','P / FIRST PERSON','J/L / GLANCE','U/O / HALF GLANCE','I/K / ZOOM','V / AERIAL'],
-      ['AFTER DEATH','LEFT/RIGHT / FOLLOW CYCLES','ENTER / RESTART'],
-      ['RENDERING','SHIFT-R / NORMAL OR POV-RAY CYCLES'],
-    ]:[
-      ['DRIVING','WASD OR ARROWS / DRIVE','SHIFT / HOLD TURBO'],
-      ['WEAPONS','J/L / TURRET','F OR J+L / CENTER + LEVEL','SPACE / FIRE','I/K / GUNNER AIM'],
-      ['CAMERA','P / GUNNER VIEW','O / GUNNER ZOOM','V / AERIAL','I/K / AERIAL ZOOM'],
-    ];
-    if(cycle&&selectedGame==='multiplayer')groups.push(
-      ['ROSTER','COLORED GROUPS / TEAMS','FILLED CIRCLE / ACTIVE CYCLE','EMPTY COLORED CIRCLE / ELIMINATED CYCLE','WHITE OUTLINE / YOUR CYCLE','GRAY CIRCLES AT LEFT / PLAYERS WAITING TO JOIN','DOTS BELOW / WALL KILLS','HOLLOW DOTS / TRAP ASSISTS','DOT COLOR / OPPONENT TEAM'],
-      ['HUMAN PLAYERS','BLACK + WHITE DIAGONAL SLASH / HUMAN PLAYER','MARKED ON BOTH THE CYCLE AND ITS ROSTER CIRCLE'],
-    );
-    if(!cycle&&boardDevice)groups.unshift(['TOUCH CONTROLS','◀ ▶ / STEER','▲ ▼ / FORWARD + REVERSE','HOLD CROSSHAIRS / GUNNER VIEW','SLIDE ON CROSSHAIRS / AIM','STARBURST / HOLD TO FIRE','▶▶ / HOLD TURBO','MENU / EXIT CONFIRMATION']);
-    if(cycle&&mobileTerminal)groups.unshift(['TOUCH CONTROLS','TAP LEFT / RIGHT EDGE / TURN OR FOLLOW','HOLD TOP EDGE / TURBO','HOLD BOTTOM EDGE / BRAKE','MENU / EXIT CONFIRMATION','NEW MATCH / RESTART WHEN AVAILABLE']);
-    groups.push(['CONTROLLER (STANDARD MAPPING)',...(cycle?['LEFT STICK / D-PAD / DRIVE OR TURN','RT / TURBO','LT / BRAKE','HOLD LB/RB / SIDESTEP','RIGHT STICK / GLANCE + CAMERA HEIGHT']:['RIGHT STICK / D-PAD / DRIVE','LEFT STICK / TURRET + GUNNER AIM','A / CROSS OR RT / FIRE','LB OR LT / HOLD TURBO','X / SQUARE / CENTER TURRET','RB / GUNNER ZOOM']),'Y / TRIANGLE / FIRST PERSON','LEFT STICK CLICK / AERIAL','START / ENTER OR RESTART','B / CIRCLE / HOME','BACK / SHARE / HELP']);
-    groups.push(['GAME',mobileTerminal?'MENU / HOME':'ESC / HOME']);
-    $('controls-help-text').textContent=groups.map(group=>group.join('\n')).join('\n\n');
+    $('controls-help-text').textContent=controlsHelpText(controlsHelpGroups({cycle,road,multiplayer:selectedGame==='multiplayer',board:boardDevice,mobile:mobileTerminal}));
     pause();inputController.clear();releaseMouse();
     controlsHelpOpen=true;$('paused').hidden=true;$('controls-help').hidden=false;
   }
@@ -579,7 +539,7 @@ export async function createGameApp() {
       event.preventDefault();if(!event.repeat){performanceWatch.note('shift-r');void cycleRendererControl.toggle();}return;
     }
     if(mode==='running'&&(run.arenaWaiting||view.cameraRig.cycleOpening!==null)&&event.code!=='Escape'){event.preventDefault();return;}
-    if(mode==='running'&&offerKey(event))return;
+    if(mode==='running'&&multiplayerOffer.key(event))return;
     if(run.cycleSpectating&&['ArrowLeft','ArrowRight'].includes(event.code)){
       event.preventDefault();if(!event.repeat)followCycle(event.code==='ArrowLeft'?-1:1);return;
     }
@@ -590,9 +550,9 @@ export async function createGameApp() {
     if(multiplayer&&['Enter','NumpadEnter'].includes(event.code)&&mode==='running'){
       event.preventDefault();if(!event.repeat&&multiplayer.restart())inputController.clear();return;
     }
-    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&mode==='running'&&requestMultiplayerOffer()){event.preventDefault();return;}
-    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&run.playerVehicle==='cycle'&&session.restartCycleMatch()){
-      event.preventDefault();inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;
+    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&mode==='running'&&multiplayerOffer.request()){event.preventDefault();return;}
+    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&run.playerVehicle==='cycle'&&restartSoloMatch()){
+      event.preventDefault();
       if(mode==='paused')resume();return;
     }
     if (view?.cameraRig.freeCamera.active) {
@@ -839,7 +799,7 @@ export async function createGameApp() {
     jev.resetScheduling();
     if(!enabled&&autoplay.enabled)setAutoplay(false);
     if(import.meta.env.DEV)$('enemy-ai').value=config.aiMode;
-    try{localStorage.setItem('tron-enemy-ai',JSON.stringify({version:AI_PREFERENCE_VERSION,mode:config.aiMode,small:config.aiSmallEncounter}));}catch{}
+    saveAiPreference(config);
   }
   function setAutoplay(enabled, manualFire = false) {
     enabled=enabled&&CLU_AUTOPLAY_ENABLED;
@@ -985,184 +945,23 @@ export async function createGameApp() {
     }
   });
   listen(window, 'resize', () => view?.resize());
-  // A GPU fault (driver shader-compiler crash, GPU reset, watchdog) loses the
-  // context. preventDefault asks the browser to restore it; three.js rebuilds
-  // its GPU resources then, and the game continues. Only a context that stays
-  // lost, or one lost before the world exists, ends in the error screen.
-  listen($('game'), 'webglcontextlost', (event) => {
-    event.preventDefault();
-    reportError('context-lost','WebGL context lost');
-    const pov=cycleRendererControl.noteContextLost();
-    if(pov)console.warn('Graphics context lost while POV-Ray cycles were active; switched to the normal cycle renderer.');
-    clearTimeout(graphicsRestoreTimer);
-    if(mode==='error')return;
-    console.warn(`Graphics context lost; waiting up to ${GRAPHICS_RESTORE.timeoutMilliseconds/1000} s for the browser to restore it.`);
-    startGraphicsRestoreTimer();
-  });
-  // Mobile browsers may drop the context in the background and restore it on
-  // return; only count the wait while the page is visible.
-  function startGraphicsRestoreTimer(){
-    clearTimeout(graphicsRestoreTimer);
-    graphicsRestoreTimer=setTimeout(()=>{
-      graphicsRestoreTimer=0;
-      if(document.hidden){listen(document,'visibilitychange',()=>{if(!document.hidden&&view?.renderer.getContext().isContextLost())startGraphicsRestoreTimer();},{once:true});return;}
-      reloadAfterGraphicsLoss();
-    },GRAPHICS_RESTORE.timeoutMilliseconds);
-  }
-  function reloadAfterGraphicsLoss(){
-    if(disposed||mode==='error')return;
-    let last=0;try{last=Number(sessionStorage.getItem(GRAPHICS_RESTORE.reloadKey))||0;}catch{}
-    if(Date.now()-last<GRAPHICS_RESTORE.reloadGuardMilliseconds){fail(GRAPHICS_RESTORE.failureMessage);return;}
-    try{sessionStorage.setItem(GRAPHICS_RESTORE.reloadKey,String(Date.now()));sessionStorage.setItem(GRAPHICS_RESTORE.gameKey,selectedGame);}
-    catch{fail(GRAPHICS_RESTORE.failureMessage);return;}
-    console.warn('Graphics context was not restored; reloading.');
-    multiplayer?.close();
-    location.reload();
-  }
-  // After a GPU fault Chrome refuses WebGL to the site for a while. Following
-  // an automatic graphics reload, keep retrying instead of declaring WebGL 2
-  // unsupported.
-  function retryGraphicsAfterReload(){
-    let last=0,attempts=0;
-    try{last=Number(sessionStorage.getItem(GRAPHICS_RESTORE.reloadKey))||0;attempts=Number(sessionStorage.getItem(GRAPHICS_RESTORE.retryKey))||0;}catch{return null;}
-    if(Date.now()-last>GRAPHICS_RESTORE.reloadGuardMilliseconds+GRAPHICS_RESTORE.retryIntervalMilliseconds*GRAPHICS_RESTORE.maxRetries)return null;
-    if(attempts>=GRAPHICS_RESTORE.maxRetries){try{sessionStorage.removeItem(GRAPHICS_RESTORE.retryKey);}catch{}return 'exhausted';}
-    try{sessionStorage.setItem(GRAPHICS_RESTORE.retryKey,String(attempts+1));}catch{return null;}
-    const status=document.getElementById('boot-status');if(status)status.textContent='RECONNECTING GRAPHICS';
-    console.warn(`WebGL is still unavailable after a graphics fault; retry ${attempts+1} of ${GRAPHICS_RESTORE.maxRetries}.`);
-    setTimeout(()=>location.reload(),GRAPHICS_RESTORE.retryIntervalMilliseconds);
-    return 'retrying';
-  }
-  function takeGraphicsReloadGame(){
-    try{const game=sessionStorage.getItem(GRAPHICS_RESTORE.gameKey);sessionStorage.removeItem(GRAPHICS_RESTORE.gameKey);return game;}catch{return null;}
-  }
-  listen($('game'), 'webglcontextrestored', () => {
-    clearTimeout(graphicsRestoreTimer);graphicsRestoreTimer=0;
-    if(disposed||!view||mode==='error')return;
-    console.info('Graphics context restored.');
-    // three.js reinitializes in its own listener; resize after it has run.
-    setTimeout(()=>{if(!disposed&&view){view.resize();loop.reschedule();}},0);
-  });
+  const graphicsRestore=createGraphicsRestore({canvas:$('game'),listen,getView:()=>view,stopped:()=>disposed||mode==='error',fail,
+    getGame:()=>selectedGame,beforeReload:()=>multiplayer?.close(),reschedule:()=>loop.reschedule(),
+    onLost:()=>{
+      reportError('context-lost','WebGL context lost');
+      if(cycleRendererControl.noteContextLost())console.warn('Graphics context lost while POV-Ray cycles were active; switched to the normal cycle renderer.');
+    }});
 
   const hud = new HudPresenter(map, systemWarnings);
 
-  // Multiplayer arena presence. The menu shows how many humans are in the arena;
-  // a solo game hears "a warrior is on the mesa" when it goes from empty to
-  // occupied, and is offered the multiplayer game at the end of the match, or
-  // when the player asks to restart after being derezzed while the match goes on.
-  // A multiplayer game hears the line for every arrival in the arena or its queue.
-  // With the arena empty, the same offer pairs solo players by mutual consent
-  // (shared/multiplayer/solo-lobby.js): RACE THEM accepts and play goes on; only
-  // when a second solo player accepts do both move to the arena together.
-  let soloSnoozeUntil=0,soloWaitUntil=0,pairing=false,pairingTimer=0,soloNotice='',soloNoticeUntil=0;
-  let offerRequested=false,arrivalCaptionUntil=0,multiplayerArrivals=0,lastMultiplayerArrival=-Infinity,preparedMultiplayer=null,offerConnecting=false,offerMessageUntil=0;
-  const soloCycles=()=>!multiplayer&&selectedGame==='cycles'&&['running','paused'].includes(mode)&&run.playerVehicle==='cycle';
-  const announceArenaArrival=()=>{sound.announceArenaArrival();arrivalCaptionUntil=performance.now()+ARENA_ARRIVAL_VOICE.captionSeconds*1000;};
-  const arenaPresence=new ArenaPresence({onChange:(players,previous)=>{
-    $('multiplayer-players').textContent=arenaPlayersLabel(players);
-    if(previous===0&&players>0&&soloCycles())announceArenaArrival();
-  },
-  // Another solo player is waiting to race: the arrival line, as for the arena.
-  onSolo:({waiting},previous)=>{if(waiting>previous.waiting&&soloCycles()&&!arenaPresence.accepted&&arenaPresence.players===0&&performance.now()>=soloSnoozeUntil)announceArenaArrival();},
-  onGo:()=>{void joinMultiplayerFromSolo({paired:true});}});
-  const soloPlayerDerezzed=()=>soloCycles()&&!!run.cycleRace&&!run.cycleRace.cycles[run.cycleRace.playerId]?.alive;
-  /** 'multiplayer' (humans in the arena), 'solo' (other solo players to pair with), or null. */
-  function offerKind(){
-    if(arenaPresence.players>0)return 'multiplayer';
-    if(arenaPresence.soloOthers>0&&!arenaPresence.accepted&&performance.now()>=soloSnoozeUntil)return 'solo';
-    return null;
+  // Arena presence and the solo player's multiplayer offer (src/app/multiplayer-offer.js).
+  const multiplayerOffer=createMultiplayerOffer({$,listen,sound,homeTransition,start,selectGame,restartSolo:restartSoloMatch,
+    state:{get multiplayer(){return multiplayer;},get game(){return selectedGame;},get mode(){return mode;},get run(){return run;},get disposed(){return disposed;},get ending(){return endingStage;}}});
+  /** Restarts a solo light-cycle match, if one can restart now. */
+  function restartSoloMatch(){
+    if(!session.restartCycleMatch())return false;
+    inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;return true;
   }
-  function multiplayerOfferVisible(){
-    return soloCycles()&&mode==='running'&&(run.cycleRace?.phase==='result'||offerRequested&&soloPlayerDerezzed())&&!!offerKind()&&!homeTransition.active;
-  }
-  // Return after being derezzed: offer the multiplayer game before restarting,
-  // without waiting for the remaining cycles to finish the match.
-  function requestMultiplayerOffer(){
-    if(offerRequested||!soloPlayerDerezzed()||run.cycleRace.phase==='result'||!offerKind()||homeTransition.active)return false;
-    offerRequested=true;return true;
-  }
-  // Connect first, so the solo match stays on screen until the arena answers.
-  // `paired`: two solo players accepted each other; they move whatever they are doing.
-  async function joinMultiplayerFromSolo({paired=false}={}){
-    if(!(paired?soloCycles():multiplayerOfferVisible())||offerConnecting)return;
-    clearTimeout(pairingTimer);pairing=false;arenaPresence.withdraw();
-    offerConnecting=true;$('multiplayer-offer-text').textContent='CONNECTING TO MULTIPLAYER';
-    let client=null;
-    try{
-      const {MultiplayerClient}=await import('../multiplayer/client.js');
-      client=new MultiplayerClient();await client.connect();
-      if(disposed||!soloCycles()){client.close();return;}
-      preparedMultiplayer=client;selectGame('multiplayer');await start();
-      if(preparedMultiplayer===client){preparedMultiplayer=null;client.close();selectGame('cycles');}
-    }catch(error){client?.close();preparedMultiplayer=null;$('multiplayer-offer-text').textContent=error.message;offerMessageUntil=performance.now()+4000;}
-    finally{offerConnecting=false;}
-  }
-  // RACE THEM: accept. If another solo player is already waiting, the arena pairs
-  // us at once; otherwise play continues and the acceptance waits, then lapses.
-  function raceSoloPlayers(){
-    if(!arenaPresence.accept()){soloNotice='MULTIPLAYER IS UNAVAILABLE';soloNoticeUntil=performance.now()+4000;continueSolo();return;}
-    soloWaitUntil=performance.now()+SOLO_INVITE.acceptSeconds*1000;
-    if(arenaPresence.soloWaiting>0){
-      pairing=true;$('multiplayer-offer-text').textContent='CONNECTING TO MULTIPLAYER';
-      // The other rider withdrew at the same moment: keep waiting, as if nobody had been.
-      clearTimeout(pairingTimer);pairingTimer=setTimeout(()=>{pairing=false;continueSolo();},5000);
-    }else continueSolo();
-  }
-  function chooseJoin(){
-    if(offerKind()==='solo')raceSoloPlayers();else void joinMultiplayerFromSolo();
-  }
-  function chooseContinue(){
-    if(offerKind()==='solo')soloSnoozeUntil=performance.now()+SOLO_INVITE.snoozeSeconds*1000;
-    continueSolo();
-  }
-  function updateArenaPresence(){
-    if(offerRequested&&!soloPlayerDerezzed()&&!offerConnecting)offerRequested=false;
-    const watching=!globalThis.tronBoardDevice&&!multiplayer&&!disposed&&(mode==='ready'&&!endingStage||soloCycles());
-    if(watching)arenaPresence.start();else arenaPresence.stop();
-    arenaPresence.setSolo(watching&&soloCycles());
-    if(arenaPresence.accepted&&performance.now()>=soloWaitUntil&&!pairing){
-      arenaPresence.withdraw();soloNotice='NO OTHER RIDER ANSWERED';soloNoticeUntil=performance.now()+4000;
-    }
-    const arrivals=run.multiplayer?.arrivals??0;
-    if(multiplayer&&arrivals>multiplayerArrivals&&performance.now()-lastMultiplayerArrival>=ARENA_ARRIVAL_VOICE.multiplayerIntervalSeconds*1000){lastMultiplayerArrival=performance.now();announceArenaArrival();}
-    multiplayerArrivals=multiplayer?arrivals:0;
-    const caption=$('arena-arrival-notice'),showCaption=performance.now()<arrivalCaptionUntil&&mode==='running'&&run.playerVehicle==='cycle';
-    const soloLine=!soloCycles()||mode!=='running'?'':performance.now()<soloNoticeUntil?soloNotice:arenaPresence.accepted&&!pairing?'WAITING FOR ANOTHER RIDER':'';
-    const captionText=showCaption?ARENA_ARRIVAL_VOICE.caption:soloLine;
-    caption.hidden=!captionText;if(caption.textContent!==captionText)caption.textContent=captionText;
-    const offer=$('multiplayer-offer'),visible=multiplayerOfferVisible()&&!pairing,kind=offerKind();
-    if(visible&&!offerConnecting&&performance.now()>=offerMessageUntil){
-      const n=arenaPresence.players,others=arenaPresence.soloOthers,waiting=arenaPresence.soloWaiting;
-      const text=kind==='multiplayer'?`${n} ${n===1?'USER':'USERS'} IN MULTIPLAYER`:
-        waiting>0?(waiting===1?'A RIDER PLAYING SOLO WANTS TO RACE':`${waiting} RIDERS PLAYING SOLO WANT TO RACE`):
-        `${others} OTHER ${others===1?'USER':'USERS'} PLAYING SOLO`;
-      if($('multiplayer-offer-text').textContent!==text)$('multiplayer-offer-text').textContent=text;
-      const label=$('offer-join-multiplayer').lastElementChild,join=kind==='solo'?'RACE THEM':'JOIN MULTIPLAYER';
-      if(label.textContent!==join)label.textContent=join;
-    }
-    // Each time it appears, CONTINUE SOLO is selected, as CONTINUE PLAYING is in the Escape dialog.
-    if(offer.hidden&&(visible||offerConnecting||pairing))selectOfferChoice('solo');
-    offer.hidden=!visible&&!offerConnecting&&!pairing;
-    $('offer-join-multiplayer').disabled=$('offer-continue-solo').disabled=offerConnecting||pairing;
-  }
-  // The offer works like the Escape dialog: a blinking cursor marks the choice;
-  // Up/Down (or W/S) move it, Return chooses, the pointer selects on hover. M joins directly.
-  const offerChoices={solo:$('offer-continue-solo'),multiplayer:$('offer-join-multiplayer')};
-  let offerChoice='solo';
-  function selectOfferChoice(choice){offerChoice=choice;for(const [name,button] of Object.entries(offerChoices))button.setAttribute('aria-pressed',String(name===choice));}
-  for(const [name,button] of Object.entries(offerChoices))listen(button,'pointerenter',()=>{if(!button.disabled)selectOfferChoice(name);});
-  function continueSolo(){if(soloCycles()&&session.restartCycleMatch()){inputController.clear();view.cameraRig.reset();view.cameraRig.aerial=false;}}
-  function offerKey(event){
-    const busy=offerConnecting||pairing;
-    if(!multiplayerOfferVisible()&&!busy)return false;
-    if(['ArrowUp','ArrowDown','KeyW','KeyS'].includes(event.code)){event.preventDefault();if(!event.repeat&&!busy)selectOfferChoice(offerChoice==='solo'?'multiplayer':'solo');return true;}
-    if(['Enter','NumpadEnter','Space'].includes(event.code)){event.preventDefault();if(!event.repeat&&!busy){if(offerChoice==='multiplayer')chooseJoin();else chooseContinue();}return true;}
-    if(event.code==='KeyM'){event.preventDefault();if(!event.repeat&&!busy){selectOfferChoice('multiplayer');chooseJoin();}return true;}
-    return false;
-  }
-  listen($('offer-join-multiplayer'),'click',event=>{event.stopPropagation();if(multiplayerOfferVisible()&&!offerConnecting&&!pairing)chooseJoin();});
-  listen($('offer-continue-solo'),'click',event=>{event.stopPropagation();if(multiplayerOfferVisible()&&!offerConnecting&&!pairing)chooseContinue();});
-  for(const id of ['offer-join-multiplayer','offer-continue-solo'])listen($(id),'pointerdown',event=>event.stopPropagation());
 
   function showVictoryScreen(){
     endingStage='victory';tribute.reset();outroFade=0;
@@ -1292,14 +1091,14 @@ export async function createGameApp() {
 
   function frame(dt, background) {
     if (disposed||mcpPanel.active) return;
-    updateArenaPresence();
+    multiplayerOffer.update();
     const controllerPlaying=mode==='running'&&!controlsHelpOpen&&!exitConfirm.open&&!cycleTuning?.open&&!view.cameraRig.freeCamera.active;
     const controller=gamepadController.poll(navigator.getGamepads?.()??[],{active:windowFocused&&!document.hidden,cycle:run.playerVehicle==='cycle',playing:controllerPlaying});
     inputController.gamepadKeys=controllerPlaying?controller.held:new Set();
     inputController.gamepadAxes=controllerPlaying?controller.axes:{};
     if(controller.active)idleTime=0;
     for(const code of controller.pressed){
-      if(controllerPlaying&&code.startsWith('Arrow')&&!run.cycleSpectating&&!(multiplayerOfferVisible()&&['ArrowUp','ArrowDown'].includes(code))){
+      if(controllerPlaying&&code.startsWith('Arrow')&&!run.cycleSpectating&&!(multiplayerOffer.visible()&&['ArrowUp','ArrowDown'].includes(code))){
         if(run.arenaWaiting||view.cameraRig.cycleOpening!==null)continue;
         if(run.playerVehicle==='cycle'&&['ArrowLeft','ArrowRight'].includes(code)&&!cycleSidestep.active)inputController.queueCycleTurn(code==='ArrowLeft'?-1:1,run.cycleRace?.pendingTurns.length??0);
         if(code==='ArrowUp')run.cruiseThrottle=false;
@@ -1461,7 +1260,7 @@ export async function createGameApp() {
         antialias: true,
         powerPreference: 'high-performance',
       })||$('game').getContext('webgl2',{stencil:true}));
-      const graphicsRetry=context?null:retryGraphicsAfterReload();
+      const graphicsRetry=context?null:graphicsRestore.retryAfterReload();
       if(graphicsRetry==='retrying')return;
       if(graphicsRetry==='exhausted')throw new Error(GRAPHICS_RESTORE.blockedMessage);
       if (!context)throw new Error(webglUnavailableMessage());
@@ -1520,8 +1319,7 @@ export async function createGameApp() {
       $('start-credits').disabled = false;
       $('start-feedback').disabled = false;
       terminal.finish();
-      try{sessionStorage.removeItem(GRAPHICS_RESTORE.retryKey);}catch{}
-      const reloadGame=takeGraphicsReloadGame();
+      const reloadGame=graphicsRestore.recovered();
       if(reloadGame&&gameChoices.some(button=>button.dataset.game===reloadGame))selectGame(reloadGame);
       setMode('ready');
       loadingTimings.checkpoint('Opening terminal ready');
@@ -1540,145 +1338,7 @@ export async function createGameApp() {
   }
 
   if (import.meta.env.DEV) {
-    listen($('close-tuning'),'click',()=>{$('tuning').hidden=true;});
-    $('enemy-ai').value = config.aiMode;
-    $('ai-small-encounter').checked = config.aiSmallEncounter;
-    listen($('apply-ai'), 'click', () => {
-      config.aiMode = $('enemy-ai').value;
-      config.aiSmallEncounter = $('ai-small-encounter').checked;
-      try {
-        localStorage.setItem(
-          'tron-enemy-ai',
-          JSON.stringify({
-            version: AI_PREFERENCE_VERSION,
-            mode: config.aiMode,
-            small: config.aiSmallEncounter,
-          }),
-        );
-      } catch {}
-      session.configure('vehicle', {
-        aiMode: config.aiMode,
-        aiSmallEncounter: config.aiSmallEncounter,
-      });
-      jev.resetScheduling();
-      start();
-    });
-    const ranges = {
-      aiConfidence: [0, 1, 0.05],
-      acceleration: [4, 20, 0.5],
-      braking: [8, 35, 1],
-      maxSpeed: [15, 40, 1],
-      steering: [0.4, 2.5, 0.05],
-      cameraDistance: [10, 30, 1],
-      cameraHeight: [4, 14, 0.5],
-      cameraLag: [2, 15, 0.5],
-      fov: [45, 85, 1],
-      enemySpeed: [10, 45, 1],
-      bloom: [0, 1, 0.05],
-      fog: [0.001, 0.009, 0.0002],
-      renderScale: [0.5, 1, 0.1],
-      targetFps: [30,120,10],
-    };
-    const flightRanges = {
-      turnRate: [0.1, 3, 0.02, 'rad/s'],
-      turnAcceleration: [0.1, 6, 0.05, 'rad/s²'],
-      maneuverSpeedMetersPerSecond: [1, 6, 0.25, 'm/s'],
-      sidewaysSpeedRatio: [0.1, 1, 0.05, '×'],
-      reverseSpeedRatio: [0.1, 1, 0.05, '×'],
-      liftAcceleration: [2, 30, 1, 'm/s²'],
-      liftSpeed: [5, 35, 1, 'm/s'],
-    };
-    const hearingRanges = {
-      engineMovingRangeMeters: [40, 200, 5],
-      cannonRangeMeters: [200, 1200, 25],
-      explosionRangeMeters: [300, 1600, 25],
-    };
-    const tuningFields = [
-      ...Object.entries({ altitudeMeters: [400, 1200, 20], speedMetersPerSecond: [100, 440, 5], periodSeconds: [150, 360, 10], scale: [1, 5, 0.25] }).map(([key, range]) => ({ key, range, target: SOLAR_SAILER, title: `Solar Sailer ${key}` })),
-      ...Object.entries(hearingRanges).map(([key, range]) => ({
-        key,
-        range,
-        target: HEARING,
-        title: `Hearing ${key} (m)`,
-      })),
-      ...Object.entries(ranges).map(([key, range]) => ({ key, range, target: config, title: key })),
-      ...Object.entries(flightRanges).map(([key, range]) => ({
-        key,
-        range,
-        target: FLIGHT,
-        title: `Recognizer ${key} (${range[3]})`,
-      })),
-    ];
-    for (const {
-      key,
-      range: [min, max, stepSize],
-      target,
-      title,
-    } of tuningFields) {
-      const label = document.createElement('label');
-      label.innerHTML = `<span>${title}</span><output>${target[key]}</output><input type="range" min="${min}" max="${max}" step="${stepSize}" value="${target[key]}">`;
-      listen(label.querySelector('input'), 'input', (e) => {
-        target[key] = Number(e.target.value);
-        if (target !== SOLAR_SAILER) session.configure(
-          target === config ? 'vehicle' : target === FLIGHT ? 'flight' : 'hearing',
-          { [key]: target[key] },
-        );
-        label.querySelector('output').value = target[key];
-        if (key === 'renderScale') view.resize();
-      });
-      $('sliders').append(label);
-    }
-    const aaControl=document.createElement('label');
-    aaControl.innerHTML='<span>Adaptive antialiasing</span><input type="checkbox" checked>';
-    listen(aaControl.querySelector('input'),'change',e=>{config.adaptiveAntialiasing=e.target.checked;view.adaptiveAA.clear();});
-    $('sliders').append(aaControl);
-    const shadowControls=[];
-    for(const [key,title] of [['diffuseGroundShadows','Diffuse wall shadows (floor + vehicles)'],['autoGroundShadowFallback','Automatic shadow performance fallback']]){
-      const label=document.createElement('label');label.innerHTML=`<span>${title}</span><input type="checkbox">`;
-      const input=label.querySelector('input');input.checked=config[key];
-      listen(input,'change',()=>{config[key]=input.checked;});$('sliders').append(label);shadowControls.push({input,key});
-    }
-    const tintFields=document.createElement('fieldset');
-    tintFields.innerHTML='<legend>Recognizer face tints</legend>';
-    const tintInputs=[];
-    for(const [key,title] of [['recognizerTintColor','Default'],['arenaPatrolTintColor','Arena patrol']]){
-      const label=document.createElement('label');
-      label.innerHTML=`<span>${title}</span><input type="color" aria-label="${title} face tint"><select aria-label="${title} tint preset">${Object.keys(RECOGNIZER_TINTS).map(name=>`<option>${name}</option>`).join('')}</select>`;
-      const input=label.querySelector('input'),select=label.querySelector('select');
-      const sync=()=>{input.value='#'+config[key].toString(16).padStart(6,'0');select.value=Object.keys(RECOGNIZER_TINTS).find(name=>RECOGNIZER_TINTS[name]===config[key])??'';};
-      const change=color=>{config[key]=color;session.configure('vehicle',{[key]:color});sync();};
-      listen(input,'input',()=>change(parseInt(input.value.slice(1),16)));
-      listen(select,'change',()=>change(RECOGNIZER_TINTS[select.value]));
-      sync();tintInputs.push(sync);tintFields.append(label);
-    }
-    $('sliders').after(tintFields);
-    listen($('reset-tuning'), 'click', () => {
-      Object.assign(config, defaults, {
-        aiMode: config.aiMode,
-        aiSmallEncounter: config.aiSmallEncounter,
-      });
-      tintInputs.forEach(sync=>sync());
-      Object.assign(SOLAR_SAILER, SOLAR_SAILER_DEFAULTS);
-      Object.assign(FLIGHT, FLIGHT_DEFAULTS);
-      Object.assign(HEARING, HEARING_DEFAULTS);
-      session.configure('vehicle', config);
-      session.configure('flight', FLIGHT);
-      session.configure('hearing', HEARING);
-      view.resize();
-      aaControl.querySelector('input').checked=config.adaptiveAntialiasing;
-      for(const {input,key} of shadowControls)input.checked=config[key];
-      [...$('sliders').children].slice(0,tuningFields.length).forEach((label, i) => {
-        const { target, key } = tuningFields[i],
-          v = target[key];
-        label.querySelector('input').value = v;
-        label.querySelector('output').value = v;
-      });
-    });
-    listen($('export-tuning'), 'click', () =>
-      navigator.clipboard.writeText(
-        JSON.stringify({ ...config, recognizerFlight: FLIGHT, solarSailer: SOLAR_SAILER }, null, 2),
-      ),
-    );
+    setupDevelopmentTuningPanel({$,listen,session,getView:()=>view,jev,start});
     // Development-only observability/scenario placement; outcomes still run through step().
     window.__tron = createDevelopmentTools({
       session,
@@ -1693,12 +1353,12 @@ export async function createGameApp() {
   }
 
   function dispose() {
-    multiplayer?.close();arenaPresence.stop();
+    multiplayer?.close();multiplayerOffer.stop();
     mcpPanel.dispose();
     homeTransition.clear();
     if (disposed) return;
     disposed = true;
-    clearTimeout(graphicsRestoreTimer);
+    graphicsRestore.dispose();
     carrierDiagnostics?.dispose();
     tribute.preview.dispose();
     cycleTuning?.dispose();

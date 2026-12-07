@@ -52,9 +52,9 @@ export class MenuWarmup{
     // First visit: after the shaders (or with Clu's game selected), time the scene at a
     // few quality levels so the first game starts near the right one
     // (src/rendering/quality-memory.js). One level per frame, only while idle.
-    if((this.done||!this.getCycleGame())&&view?.qualityBenchmarkNeeded){
-      try{if(view.benchmarkQualityStep())this.stats.benchmark=view.benchmarkSummary;}
-      catch(error){console.warn('Quality benchmark stopped:',error);this.stats.benchmark={error:String(error?.message??error)};view.qualityBenchmarkFailed=true;}
+    if((this.done||!this.getCycleGame())&&view?.quality?.benchmarkNeeded){
+      try{if(view.quality.benchmarkStep())this.stats.benchmark=view.quality.summary;}
+      catch(error){console.warn('Quality benchmark stopped:',error);this.stats.benchmark={error:String(error?.message??error)};view.quality.failed=true;}
       return;
     }
     if(this.done||!this.getCycleGame()||!view?.arena)return;
