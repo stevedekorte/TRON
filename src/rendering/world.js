@@ -116,14 +116,16 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   const slabs=new THREE.Mesh(geometry,slabMaterial);slabs.userData.damageFaces=damageFaces;slabs.userData.reliefPatches=reliefPatches;slabs.userData.shadowPositions=shadowPositions;slabs.userData.shadowIds=casterShadowIds;scene.add(slabs);
   const aerialView={value:0};
   const arenaFootprint={value:new THREE.Vector3(arena?.position.x??0,arena?.position.z??0,arena?466:0)};
+  // Optional extra rectangles (centre x/z, half extents) for development studies.
+  const studyFootprint={value:[new THREE.Vector4(0,0,0,0),new THREE.Vector4(0,0,0,0)]};
   const floorMaterial=new THREE.MeshBasicMaterial({color:0x2b4362});
   floorMaterial.onBeforeCompile=shader=>{
     distantFog(shader);
     shader.uniforms.aerialView=aerialView;
     {
-      shader.uniforms.arenaFootprint=arenaFootprint;
-      shader.fragmentShader='uniform vec3 arenaFootprint;\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))) discard;');
+      shader.uniforms.arenaFootprint=arenaFootprint;shader.uniforms.studyFootprint=studyFootprint;
+      shader.fragmentShader='uniform vec3 arenaFootprint;\nuniform vec4 studyFootprint[2];\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))||all(lessThan(abs(vGround.xz-studyFootprint[0].xy),studyFootprint[0].zw))||all(lessThan(abs(vGround.xz-studyFootprint[1].xy),studyFootprint[1].zw))) discard;');
     }
     shader.uniforms.floorHighTint={value:new THREE.Color(0x233560)};
     shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader;
@@ -148,6 +150,6 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
       float gridFade=1.-smoothstep(mix(160.,1800.,aerialView),mix(650.,3000.,aerialView),length(cameraPosition-vGround));
       diffuseColor.rgb=mix(diffuseColor.rgb*wash*visibility,vec3(.65,.76,.95),grid*outside*mix(.95,.045,aerialView)*gridFade);`);
   };
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000),floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.renderOrder=-2;floor.userData.arenaFootprint=arenaFootprint;scene.add(floor);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000),floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.renderOrder=-2;floor.userData.arenaFootprint=arenaFootprint;floor.userData.studyFootprint=studyFootprint;scene.add(floor);
   return {floor,slabs,seams,aerialView,canyonEnclosure};
 }

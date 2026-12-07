@@ -82,10 +82,22 @@ export function arenaCameraIntersection(race,a,b,radius=0){
  }
  return nearest;
 }
+// The exit route's boxes (shared/simulation/outside-route.js), installed only while the
+// route is switched on (src/game/exit-route.js).
+let routeBoxes=[];
+export function installOutsideRouteCamera(boxes){routeBoxes=boxes.map(b=>box(new Vector3(b.min.x,b.min.y,b.min.z),new Vector3(b.max.x,b.max.y,b.max.z)));}
+// The exit route (src/game/exit-route.js): tunnel block, roof and pit floor walls.
+export function outsideRouteCameraIntersection(race,a,b,radius=0){
+ if(!race?.outsideRoute||!race.site)return null;
+ const local=p=>new Vector3(p.x-race.site.x,p.y,-p.s+race.site.s);
+ const start=local(a),end=local(b);let nearest=null;
+ for(const planes of routeBoxes){const hit=interval(start,end,planes,radius);if(hit&&(nearest===null||hit[0]<nearest))nearest=hit[0];}
+ return nearest;
+}
 export function cycleCameraWorld(world,race){return {
  WALL_HEIGHT:Math.max(world.WALL_HEIGHT??0,ARENA_CAMERA_WALL_HEIGHT),
  wallIntersection(a,b,radius=0){
-  const maze=world.wallIntersection?.(a,b,radius)??null,arena=arenaCameraIntersection(race,a,b,radius);
-  return maze===null?arena:arena===null?maze:Math.min(maze,arena);
+  const hits=[world.wallIntersection?.(a,b,radius)??null,arenaCameraIntersection(race,a,b,radius),outsideRouteCameraIntersection(race,a,b,radius)].filter(t=>t!==null);
+  return hits.length?Math.min(...hits):null;
  },
 };}

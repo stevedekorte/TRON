@@ -4,7 +4,7 @@
 //  multiplayer: the multiplayer arena; board: the Board console; mobile: a touch terminal.
 export function controlsHelpGroups({cycle,road=false,multiplayer=false,board=false,mobile=false}){
   const groups=cycle?[
-    ['DRIVING',...(road?['W OR UP / ACCELERATE + TURBO','A/D OR ARROWS / STEER','S OR DOWN / BRAKE / REVERSE']:['A/D OR LEFT/RIGHT / TURN','HOLD Q/E / SIDESTEP LEFT/RIGHT','W OR UP / TURBO','S OR DOWN / BRAKE'])],
+    ['DRIVING',...(road?['W OR UP / ACCELERATE + TURBO','SHIFT / HOLD TURBO','A/D OR ARROWS / STEER','S OR DOWN / BRAKE / REVERSE']:['A/D OR LEFT/RIGHT / TURN','HOLD Q/E / SIDESTEP LEFT/RIGHT','W OR UP / TURBO','S OR DOWN / BRAKE'])],
     ['CAMERA','P / FIRST PERSON','J/L / GLANCE','U/O / HALF GLANCE','I/K / ZOOM','V / AERIAL'],
     ['AFTER DEATH','LEFT/RIGHT / FOLLOW CYCLES','ENTER / RESTART'],
     ['RENDERING','SHIFT-R / NORMAL OR POV-RAY CYCLES'],

@@ -13,6 +13,10 @@ import {ARENA_WALL,arenaWallBlocked,wallImpact,breachContains} from './config/ar
 import { LIGHT_CYCLES as C, CYCLE_JEV, CYCLE_TESTING, CYCLE_DIRECTIONS as DIR, cycleTrailState, cycleFraction } from './config/light-cycles.js';
 import { arenaSite } from './levels/arena.js';
 const raceWorlds=new WeakMap();
+// The exit route's collision (outside-route.js), installed only while the route is
+// switched on (src/game/exit-route.js), so the simulation never loads it otherwise.
+let outsideRouteContact=null;
+export const installOutsideRouteContact=contact=>{outsideRouteContact=contact;};
 export const attachCycleWorld=(race,world)=>raceWorlds.set(race,world);
 const side=C.halfCells*2+1;
 const cell=(x,z)=>(Math.round(z)+C.halfCells)*side+Math.round(x)+C.halfCells;
@@ -330,6 +334,8 @@ function updateEscapedCycles(r,dt,input,playerOnly=false){
  const clear=(b,to)=>{
   const from={x:r.site.x+b.x*C.cellMeters,s:r.site.s-b.z*C.cellMeters,y:1};
   const end={x:r.site.x+to.x*C.cellMeters,s:r.site.s-to.z*C.cellMeters,y:1};
+  // Development review route (tunnel block, study wall, apron pits).
+  if(r.outsideRoute&&outsideRouteContact){const contact=outsideRouteContact({x:b.x*C.cellMeters,z:b.z*C.cellMeters},{x:to.x*C.cellMeters,z:to.z*C.cellMeters},ARENA_WALL.cycleRadiusMeters);if(contact)return contact;}
   const wallContact=world&&cycleWallContact(world,from,end,ARENA_WALL.cycleRadiusMeters);
   if(wallContact)return wallContact;
   const n=Math.max(1,Math.ceil(Math.hypot(to.x-b.x,to.z-b.z)*C.cellMeters/ARENA_WALL.cycleRadiusMeters));
@@ -370,7 +376,7 @@ function updateEscapedCycles(r,dt,input,playerOnly=false){
    }
    let trailHit=null;
    const actualClear=(bike,to)=>{const contact=clear(bike,to);trailHit=contact?.trailHit??null;return contact;};
-   if(!advanceRoadCycle(b,step,control,actualClear,r.roadConfig))r.crashes.push({id:b.id,x:b.x,z:b.z,team:b.team,dir:b.dir,time:r.time});
+   if(!advanceRoadCycle(b,step,control,actualClear,r.roadConfig))r.crashes.push({id:b.id,x:b.x,z:b.z,...(b.fallY?{y:b.fallY}:{}),team:b.team,dir:b.dir,time:r.time});
    if(trailHit){if(!b.alive)rewardCycleWallOwner(r,trailHit.owner,b);damageCycleTrail(r,trailHit.owner,trailHit.x,trailHit.z);}
    if(`${Math.round(b.x)},${Math.round(b.z)}`!==b.roadEntryCell)b.roadEntryCell=null;
    if(b.alive)reenterArena(r,b,clear);

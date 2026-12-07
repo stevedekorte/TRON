@@ -19,6 +19,7 @@ export class GameSession {
     this.settings = {
       roadCycle: validateRoadCycle({...ROAD_CYCLE,...settings?.roadCycle}),
       cycleEndings: settings?.cycleEndings ?? CYCLE_TESTING.endingsEnabled,
+      outsideRoute: !!settings?.outsideRoute, // development review route collision
       vehicle: { ...config, ...settings?.vehicle },
       flight: { ...FLIGHT, ...settings?.flight },
       hearing: { ...HEARING, ...settings?.hearing },
@@ -40,7 +41,7 @@ export class GameSession {
     const breaches=this.run?.cycleRace?.breaches??[];const breachRounds=this.run?.cycleRace?.breachRounds??0;
     this.run = initialRun ?? createRun(seed, this.world, this.settings);
     this.run.cycleRace = createCycleRace(this.world, this.run.seed);
-    if(this.run.cycleRace){this.run.cycleRace.roadConfig=this.settings.roadCycle;this.run.cycleRace.breaches=breaches;this.run.cycleRace.breachRounds=breachRounds;}
+    if(this.run.cycleRace){this.run.cycleRace.roadConfig=this.settings.roadCycle;this.run.cycleRace.outsideRoute=this.settings.outsideRoute;this.run.cycleRace.breaches=breaches;this.run.cycleRace.breachRounds=breachRounds;}
     if(this.run.cycleRace)this.run.cycleRace.phase='idle';
     this.previous = { ...this.run };
     return this.run;
@@ -140,7 +141,7 @@ export class GameSession {
   place(data) {
     if ('yaw' in data || 'turretYaw' in data) this.run.turretHeading = null;
     Object.assign(this.run, structuredClone(data));
-    if(this.run.cycleRace){attachCycleWorld(this.run.cycleRace,this.world);this.run.cycleRace.roadConfig=this.settings.roadCycle;}
+    if(this.run.cycleRace){attachCycleWorld(this.run.cycleRace,this.world);this.run.cycleRace.roadConfig=this.settings.roadCycle;this.run.cycleRace.outsideRoute=this.settings.outsideRoute;}
     for (const e of [...this.run.recognizers, ...this.run.enemyTanks]) {
       attachWorld(e, this.world);
       attachSettings(e, this.settings);

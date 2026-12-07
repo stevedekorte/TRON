@@ -47,7 +47,7 @@ export class CycleExplosions {
       const frame=explosionFrame(age);effect.group.visible=frame>=0&&frame<E.lifetimeFrames;
       if(!effect.group.visible)continue;
       const t=frame/E.framesPerSecond,id=effect.id;
-      effect.group.position.set(crash.x*C.cellMeters,E.originHeightMeters,crash.z*C.cellMeters);
+      effect.group.position.set(crash.x*C.cellMeters,E.originHeightMeters+(crash.y??0),crash.z*C.cellMeters); // y: depth fallen into a pit
       effect.group.rotation.y=-(crash.dir??0)*Math.PI/2;
       effect.rays.visible=frame<E.rayFrames;
       if(effect.rays.visible){

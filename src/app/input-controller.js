@@ -40,7 +40,7 @@ export class InputController {
     const road=run.playerVehicle==='cycle'&&run.cycleRace?.cycles[run.cycleRace.playerId]?.escaped;
     return {
       cycleTurn:this.cycleTurns[0]??0,
-      cycleRoad:road?{cruise:true,speedAdjust:Number(held('KeyW','ArrowUp')),reverse:this.cycleReverseQueued,turbo:held('KeyW','ArrowUp')&&!held('KeyS','ArrowDown'),brake:held('KeyS','ArrowDown'),steer:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))}:{},
+      cycleRoad:road?{cruise:true,speedAdjust:Number(held('KeyW','ArrowUp')),reverse:this.cycleReverseQueued,turbo:(held('KeyW','ArrowUp')||held('ShiftLeft','ShiftRight'))&&!held('KeyS','ArrowDown'),brake:held('KeyS','ArrowDown'),steer:Number(held('KeyD','ArrowRight'))-Number(held('KeyA','ArrowLeft'))}:{},
       cycleTurbo:run.playerVehicle==='cycle'&&held('KeyW','ArrowUp')&&!held('KeyS','ArrowDown'),
       cycleSlow:run.playerVehicle==='cycle'&&held('KeyS','ArrowDown'),
       throttle: held('KeyS', 'ArrowDown')

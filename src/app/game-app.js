@@ -1,5 +1,6 @@
 import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
+import {loadExitRoute} from '../game/exit-route.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
 import {markPlay} from '../analytics/mark-play.js';
@@ -112,11 +113,13 @@ export async function createGameApp() {
   const autoplay = new Autoplay({available:CLU_AUTOPLAY_ENABLED});
   const systemWarnings = new SystemWarnings($('system-warnings'));
   loadAiPreference(config);
+  // The exit route out of the arena is off unless switched on (src/game/exit-route.js).
+  const exitRoute=await loadExitRoute();
 
   performance.mark('tron:simulation-start');
   const startupSeed=browserRunSeed(location);
   loadingTimings.seeds={layoutSeed:scenario.spec.layoutSeed,runSeed:startupSeed};
-  const session = await loadingTimings.async('Initial simulation / enemy placement',()=>GameSession.create({ world: map, seed:startupSeed },yieldStartup));
+  const session = await loadingTimings.async('Initial simulation / enemy placement',()=>GameSession.create({ world: map, seed:startupSeed, settings:{...map.spec.configuration,outsideRoute:exitRoute} },yieldStartup));
   performance.mark('tron:simulation-ready');
   const terminal = new Terminal($('terminal-text'), $('terminal-actions'));
   const tribute = new TerminalTribute($('end-tribute'), creditsText, extendedCreditsText);

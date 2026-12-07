@@ -5,6 +5,9 @@ export const CYCLE_SOUND = Object.freeze({
   referenceDistanceMeters: 14, maximumDistanceMeters: 1400,
   driveGain: .22, startupGain: .35, launchGain: .45,
   turnGain: .32, explosionGain: .8, wallGain: .4, turboPitch: 1.28, slowPitch: .85,
+  // Road riding outside the arena: the engine follows actual speed, falling to
+  // idlePitch and silence at a standstill, full level by fullGainSpeedRatio of grid speed.
+  roadIdlePitch: .5, roadFullGainSpeedRatio: .3, gainResponseSeconds: .08,
 });
 export function cycleDoppler(r, bike, position, ear) {
   if(!ear||bike?.id===r.playerId)return 1;
@@ -93,7 +96,10 @@ export class CycleVoices {
       if(voice.bike)voice.position(this.position(r,voice.bike));
       const speed=voice.bike?.speedMultiplier??1;
       const drivePitch=speed>=1?1+(CYCLE_SOUND.turboPitch-1)*(speed-1)/(C.turboSpeedMultiplier-1):1-(1-CYCLE_SOUND.slowPitch)*(1-speed)/(1-C.slowSpeedMultiplier);
-      const pitch=(voice.source.loop?drivePitch:1)*cycleDoppler(r,voice.bike,voice.positionWorld,ear);
+      const road=voice.source.loop&&voice.bike?.escaped,ratio=Math.max(0,speed);
+      const enginePitch=road&&ratio<1?CYCLE_SOUND.roadIdlePitch+(1-CYCLE_SOUND.roadIdlePitch)*ratio:drivePitch;
+      if(road)voice.emitter?.gain.gain.setTargetAtTime(CYCLE_SOUND.driveGain*Math.min(1,ratio/CYCLE_SOUND.roadFullGainSpeedRatio),this.context.currentTime,CYCLE_SOUND.gainResponseSeconds);
+      const pitch=(voice.source.loop?enginePitch:1)*Math.max(.01,cycleDoppler(r,voice.bike,voice.positionWorld,ear));
       voice.source.playbackRate.setTargetAtTime(pitch,this.context.currentTime,CYCLE_SOUND.pitchResponseSeconds);
     }
   }
