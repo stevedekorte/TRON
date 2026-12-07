@@ -2,6 +2,11 @@
 // load, then retry cautiously after headroom returns; transient stalls must not
 // permanently lower scene quality for the rest of the session.
 export const ADAPTIVE_AA={targetFps:60,windowSeconds:2,settleSeconds:3,upgradeSeconds:24,slowFrameRatio:1.2,slowFraction:.2,upgradeFrameRatio:1.06,maxFrameSeconds:.25,maxPixelRatio:2,pixelBudget:6000000,retrySeconds:60,maxRetrySeconds:300};
+// Integrated laptop GPUs (Intel Iris/UHD, AMD APUs) start at one render pixel per CSS
+// pixel without MSAA: from the default 1.5x/4x an Iris Xe ran Clu's tank at 17 fps
+// for several seconds before the ladder stepped down (performance report #69,
+// December 2026). Faster machines climb back as usual.
+export const INTEGRATED_GPU_START=Object.freeze({ratio:1,samples:0});
 export function supportedSamples(gl){
  const color=Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES)||[]);
  const depth=Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER,gl.DEPTH24_STENCIL8,gl.SAMPLES)||[]);
@@ -39,6 +44,8 @@ export class AdaptiveAA{
   const allowed=this.levels.filter(l=>l.ratio<=maxRatio&&l.samples<=maxSamples&&!l.pov);
   // Optional finer resolution steps without MSAA, then the allowed MSAA levels at the top ratio.
   this.levels=ratios?[...ratios.filter(r=>r<=maxRatio).map(ratio=>({ratio,samples:0,pov:false})),...allowed.filter(l=>l.ratio===maxRatio&&l.samples>0)]:allowed;this.startRatio=startRatio;this.startSamples=startSamples;this.targetFps=targetFps;this.reset();}
+ /** Starts (and restarts) at the highest level within this ratio and sample count. */
+ startAt({ratio,samples}){this.startRatio=ratio;this.startSamples=samples;this.reset();}
  reset(){this.index=Math.max(0,this.levels.findLastIndex(l=>l.ratio<=(this.startRatio??1.5)&&l.samples<=(this.startSamples??4)));this.clock=0;this.retries=new Map();this.reason='initial';this.clear();}
  get ceiling(){const blocked=[...this.retries].filter(([index,retry])=>index>this.index&&retry.at>this.clock).map(([index])=>index-1);return Math.min(this.levels.length-1,...blocked);}
  clear(){this.elapsed=0;this.frames=0;this.slow=0;this.stable=0;this.settle=this.options.settleSeconds;}

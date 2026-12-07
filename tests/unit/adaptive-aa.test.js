@@ -57,3 +57,12 @@ test('unstable frame pacing prevents speculative upgrades',()=>{
 test('initial quality restores aircraft supersampling without requiring 8x MSAA',()=>{
  for(const samples of [[0],[0,4],[0,2,4,8]]){const aa=new AdaptiveAA(samples);assert.equal(aa.quality.ratio,1.5);assert(aa.quality.samples<=4);}
 });
+
+test('integrated GPUs start at one pixel per CSS pixel without MSAA, and keep that start on reset',async()=>{
+ const {INTEGRATED_GPU_START}=await import('../../src/rendering/adaptive-aa.js');
+ const {classifyGpu}=await import('../../src/analytics/performance-monitor.js');
+ assert.equal(classifyGpu('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)'),'integrated');
+ const aa=new AdaptiveAA([0,2,4]);aa.startAt(INTEGRATED_GPU_START);
+ assert.deepEqual({ratio:aa.quality.ratio,samples:aa.quality.samples,pov:aa.quality.pov},{ratio:1,samples:0,pov:false});
+ aa.index=aa.levels.length-1;aa.reset();assert.equal(aa.quality.ratio,1);assert.equal(aa.quality.samples,0);
+});

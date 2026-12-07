@@ -175,17 +175,28 @@ export function povSingleTrace(renderer,search=globalThis.location?.search??''){
  if(forced==='single'||forced==='double')return forced==='single';
  return /\bApple\b/.test(rendererName(renderer.getContext())??'');
 }
-function rendererName(gl){const info=gl.getExtension('WEBGL_debug_renderer_info');return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}
-export function selfTestPovCycle(renderer,geometry=createPovCycleGeometry(),options=POV_SELF_TEST){
+// Asked once per context: gl.getParameter waits for the GPU to finish queued work, and
+// onBeforeCompile runs on every cycle material's first draw, so an uncached query froze
+// the countdown for 0.1-1 s each time (performance reports, December 2026).
+const rendererNames=new WeakMap();
+function rendererName(gl){
+ if(!rendererNames.has(gl)){const info=gl.getExtension('WEBGL_debug_renderer_info');rendererNames.set(gl,info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER));}
+ return rendererNames.get(gl);
+}
+export async function selfTestPovCycle(renderer,geometry=createPovCycleGeometry(),options=POV_SELF_TEST){
  const size=options.sizePixels,floats=renderer.extensions.has('EXT_color_buffer_float');
  const target=new T.WebGLRenderTarget(size,size,{type:floats?T.FloatType:T.UnsignedByteType});
  const scene=new T.Scene(),mesh=createPovCycleMesh(COLORS[0],geometry);mesh.visible=true;mesh.frustumCulled=false;scene.add(mesh);
  const camera=new T.PerspectiveCamera(options.fovDegrees,1,.05,100);camera.position.set(...options.cameraMeters);camera.lookAt(...options.targetMeters);
- const uniforms=mesh.material.uniforms,previous=renderer.getRenderTarget(),clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha(),autoClear=renderer.autoClear;
+ const uniforms=mesh.material.uniforms;
  const pixels=floats?new Float32Array(size*size*4):new Uint8Array(size*size*4),scale=floats?1:1/255;
- const measure=()=>{
-  renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);
-  renderer.readRenderTargetPixels(target,0,0,size,size,pixels);
+ // Draws synchronously, leaving the renderer as it was, then reads back without
+ // stalling: a blocking readPixels waited 0.1-0.2 s for the ray-cast shader at race start.
+ const measure=async()=>{
+  const previous=renderer.getRenderTarget(),clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha(),autoClear=renderer.autoClear;
+  try{renderer.setClearColor(0,0);renderer.autoClear=true;renderer.setRenderTarget(target);renderer.clear();renderer.render(scene,camera);}
+  finally{renderer.setRenderTarget(previous);renderer.setClearColor(clear,alpha);renderer.autoClear=autoClear;}
+  await renderer.readRenderTargetPixelsAsync(target,0,0,size,size,pixels);
   let drawn=0,lit=0,nonFinite=0;
   for(let i=0;i<pixels.length;i+=4){
    const [r,g,b,a]=[pixels[i],pixels[i+1],pixels[i+2],pixels[i+3]];
@@ -196,19 +207,17 @@ export function selfTestPovCycle(renderer,geometry=createPovCycleGeometry(),opti
   const total=size*size;return {drawnFraction:drawn/total,litFraction:lit/total,nonFinite};
  };
  try{
-  renderer.setClearColor(0,0);renderer.autoClear=true;
   uniforms.rezSolid.value=1;uniforms.rezSweep.value=1;uniforms.rezGrid.value=1;uniforms.rezGlow.value=0;
-  const solid=measure();
+  const solid=await measure();
   // Mid-formation: wire-only output exercises the transparent-stage math.
   uniforms.rezSolid.value=0;uniforms.rezGlow.value=.5;
-  const forming=measure();
+  const forming=await measure();
   const result={renderer:rendererName(renderer.getContext()),floatReadback:floats,solid,forming,debug:povDebugMode()};
   result.reason=solid.drawnFraction===0?'no CSG hits':solid.nonFinite||forming.nonFinite?'non-finite output':solid.litFraction<options.minLitFraction?'unlit/black output':null;
   result.ok=!result.reason;
   console.info('POV-Ray cycle self-test',result);
   return result;
  }finally{
-  renderer.setRenderTarget(previous);renderer.setClearColor(clear,alpha);renderer.autoClear=autoClear;
   target.dispose();mesh.material.dispose();
  }
 }
@@ -241,7 +250,7 @@ export class PovCycles {
    renderer.setRenderTarget(previous);target.dispose();
    material.transparent=transparent;material.depthWrite=depthWrite;material.needsUpdate=true;
   }
-  const result=selfTestPovCycle(renderer,this.geometry);
+  const result=await selfTestPovCycle(renderer,this.geometry);
   if(!result.ok){const error=Error(`POV-Ray cycle self-test failed (${result.reason})`);error.selfTest=result;throw error;}
   return result;
  }

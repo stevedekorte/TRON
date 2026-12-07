@@ -77,3 +77,15 @@ test('report-only origins (the Board console) may send reports and nothing else'
   assert.equal((await worker.fetch(new Request('https://relay.example'+path,{headers:{Origin:BOARD}}),boardEnv,ctx)).status,403,path);
  assert.equal((await worker.fetch(post(report(),{origin:BOARD}),env(binding),ctx)).status,403,'not configured: rejected');
 });
+
+test('errors from browser- and extension-injected scripts are dropped',async()=>{
+ const {injectedScriptError}=await import('../../shared/error-noise.js');
+ assert(injectedScriptError("ReferenceError: Can't find variable: __firefox__"));
+ assert(injectedScriptError("TypeError: undefined is not an object (evaluating 'window.__firefox__.reader')"));
+ assert(injectedScriptError("ReferenceError: Can't find variable: DarkReader"));
+ assert(!injectedScriptError('TypeError: x is undefined','at f (game.js:1:2)'));
+ const db=d1(),worker=createWorker();
+ const res=await worker.fetch(post(report({message:"ReferenceError: Can't find variable: DarkReader"})),env(db),ctx);
+ assert.equal(res.status,202,'accepted so old clients do not retry');
+ assert.equal(db.db.prepare('SELECT COUNT(*) AS n FROM error_reports').get().n,0,'not stored');
+});

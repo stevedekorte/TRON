@@ -7,6 +7,8 @@
   const cooldownMs = 10 * 60 * 1000;
   const moduleFailure = /importing a module script failed|failed to fetch dynamically imported module|failed to load module script|loading chunk|module script|preload.*(?:css|module)/i;
   let recovering = false;
+  // The error reporter skips failures this recovery is already repairing.
+  window.tronRecoveryActive = () => recovering;
   function status(text) {
     const loading = document.querySelector('#loading');
     if (loading) loading.hidden = false;
@@ -74,7 +76,8 @@
     return true;
   };
   addEventListener('unhandledrejection', event => window.tronRecoverModuleFailure(event.reason));
-  addEventListener('vite:preloadError', event => window.tronRecoverModuleFailure(event.payload));
+  // Handled preload failures are not rethrown by Vite, so they don't surface as uncaught errors.
+  addEventListener('vite:preloadError', event => { if (window.tronRecoverModuleFailure(event.payload)) event.preventDefault(); });
   addEventListener('error', event => {
     const target = event.target;
     const source = target?.tagName === 'SCRIPT' ? target.src : target?.tagName === 'LINK' && ['stylesheet', 'modulepreload'].includes(target.rel) ? target.href : null;

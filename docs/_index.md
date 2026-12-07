@@ -3364,3 +3364,11 @@ ENCOM Terminal is published to the user's Board Library through the Developer Po
 
 - [x] Multiplayer: once a match is decided, a surviving player may press Return (or START, or touch NEW MATCH) to start the next match at once, skipping the 10 s result pause. `restartAllowed` in `shared/multiplayer/room.js` is shared by the server and the client prompt. Mid-match, surviving still doesn't allow a restart, and dead players can't cut the winner's pause short.
 - [x] Gamepad, Clu's tank: the right stick drives and steers; the left stick turns the turret and aims in gunner view (`src/app/gamepad-controller.js`). The cycle and the menus keep the left stick. The D-pad still drives. Controls help updated.
+
+## Countdown freezes, laptop GPU start, quieter error reports — December 7
+
+From the December 4–7 error and performance reports:
+- [x] Freezes of 0.3–1 s during the cycle countdown (Macs, Linux Radeon): every cycle material's first draw asked the GPU for its name in `onBeforeCompile`, and `gl.getParameter` waits for queued GPU work. `src/rendering/pov-cycles.js` now asks once per context. In Chrome on an M5 Max, the 383 and 333 ms countdown frames are gone (no frame over 120 ms).
+- [x] The POV-Ray cycle self-test reads its pixels back with `readRenderTargetPixelsAsync` instead of a blocking `readPixels`.
+- [x] Integrated GPUs (Intel Iris/UHD, AMD APUs; `classifyGpu`) start the quality ladder at 1× without MSAA (`INTEGRATED_GPU_START`); an Iris Xe had run Clu's tank at 17 fps from the default 1.5×/4× start. Faster machines climb as before.
+- [x] Error reports: errors from browser- and extension-injected scripts (`__firefox__`, Dark Reader, …; `shared/error-noise.js`) are neither sent nor stored. Module failures that PWA recovery is already repairing are not reported, and handled `vite:preloadError`s are no longer rethrown.

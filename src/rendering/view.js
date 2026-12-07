@@ -2,7 +2,8 @@ import {CluCannonBolts} from './clu-cannon-bolts.js';
 import {CluHaze,CLU_HAZE} from './clu-haze.js';
 import {recognizerPose} from './recognizer-pose.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
-import {AdaptiveAA,ADAPTIVE_AA,supportedSamples} from './adaptive-aa.js';
+import {AdaptiveAA,ADAPTIVE_AA,INTEGRATED_GPU_START,supportedSamples} from './adaptive-aa.js';
+import {classifyGpu} from '../analytics/performance-monitor.js';
 import {LOW_POWER,lowPowerDevice,applyLowPowerSettings} from './low-power.js';
 import {installShaderLogFilter} from './shader-log-filter.js';
 import {MazeWallDamage} from './maze-wall-damage.js';
@@ -51,6 +52,8 @@ import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
 
 const AIRCRAFT_SHADOWS = Object.freeze({ maxCasters: 12, arenaWallDarkness: .88 });
+function gpuName(gl){try{const info=gl.getExtension('WEBGL_debug_renderer_info');return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch{return '';}}
+
 export class View {
   // The adaptive ladder decides whether POV-Ray cycles draw: under load they are
   // suspended (compiled shader kept) and resume when headroom returns.
@@ -247,6 +250,7 @@ export class View {
     await yieldToBrowser();
     this.adaptiveAA=new AdaptiveAA(supportedSamples(this.renderer.getContext()));
     if(lowPowerDevice())this.adaptiveAA.limit(LOW_POWER);
+    else if(classifyGpu(gpuName(this.renderer.getContext()),navigator.userAgent,navigator.maxTouchPoints)==='integrated')this.adaptiveAA.startAt(INTEGRATED_GPU_START);
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 0,

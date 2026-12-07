@@ -1,5 +1,7 @@
 // POST /api/errors: store small, anonymous client crash reports in D1, and
 // performance reports the player chose to send (kind 'performance', metrics JSON).
+import {injectedScriptError} from '../../shared/error-noise.js';
+
 export const ERROR_REPORT_LIMITS=Object.freeze({
   bodyBytes:12000,            // bytes per report
   clientPerHour:20,           // reports per rotating client hash
@@ -35,6 +37,8 @@ export async function errorRoute(request,env,ctx,{send,clientHash,now=Date.now()
  let report;
  try{report=cleanErrorReport(await readBounded(request));}
  catch(error){return send(error.message==='size'?413:400,{error:'Invalid or oversized error report'});}
+ // Older clients still send browser/extension script errors: accept and drop them.
+ if(injectedScriptError(report.message,report.stack))return send(202,{ok:true,ignored:true});
  const client=await clientHash(ip,env.ERROR_REPORT_SALT||env.TYPESAFE_API_KEY||'tron-error-reports');
  const recent=await db.prepare('SELECT COUNT(*) AS n FROM error_reports WHERE client=? AND received_at>?').bind(client,now-HOUR).first();
  if((recent?.n??0)>=ERROR_REPORT_LIMITS.clientPerHour)return send(429,{error:'Too many error reports',retryAfter:3600},{'Retry-After':'3600'});

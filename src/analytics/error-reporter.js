@@ -10,6 +10,8 @@ export const ERROR_REPORTING=Object.freeze({
   maxMetricsChars:4000,     // characters of performance metrics JSON
   path:'/api/errors',
 });
+import {injectedScriptError} from '../../shared/error-noise.js';
+
 const KINDS=new Set(['error','rejection','failure','context-lost','performance']);
 const sent=new Set();
 let count=0,contextProvider=null,installed=false,gpu;
@@ -64,6 +66,10 @@ export function reportError(kind,error,extra){
     if(!import.meta.env?.PROD||optedOut())return;
     const url=endpoint();if(!url||count>=ERROR_REPORTING.maxReportsPerPage)return;
     const report=buildErrorReport(kind,error,extra);
+    // Browser/extension scripts' own errors, and module failures PWA recovery is
+    // already repairing (src/pwa/recover.js reloads into the current build).
+    if(injectedScriptError(report.message,report.stack))return;
+    if((kind==='error'||kind==='rejection')&&globalThis.tronRecoveryActive?.())return;
     const signature=report.kind+'|'+report.message+'|'+report.source;
     if(sent.has(signature))return;
     sent.add(signature);count++;
