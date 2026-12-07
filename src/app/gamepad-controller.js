@@ -9,9 +9,11 @@ export class GamepadController {
   this.index=pad.index;
   const down=i=>(pad.buttons[i]?.value??0)>GAMEPAD.triggerThreshold||pad.buttons[i]?.pressed;
   const x=gamepadAxis(pad.axes[0]),y=gamepadAxis(pad.axes[1]),rx=gamepadAxis(pad.axes[2]),ry=gamepadAxis(pad.axes[3]);
+  // Clu's tank drives with the right stick and aims with the left; menus and the cycle drive with the left.
+  const tank=playing&&!cycle,[dx,dy,ax,ay]=tank?[rx,ry,x,y]:[x,y,rx,ry];
   const held=new Set(),add=(key,on)=>{if(on)held.add(key);};
-  add('ArrowLeft',down(14)||x<-GAMEPAD.turnThreshold);add('ArrowRight',down(15)||x>GAMEPAD.turnThreshold);
-  add('ArrowUp',down(12)||y<-GAMEPAD.turnThreshold);add('ArrowDown',down(13)||y>GAMEPAD.turnThreshold);
+  add('ArrowLeft',down(14)||dx<-GAMEPAD.turnThreshold);add('ArrowRight',down(15)||dx>GAMEPAD.turnThreshold);
+  add('ArrowUp',down(12)||dy<-GAMEPAD.turnThreshold);add('ArrowDown',down(13)||dy>GAMEPAD.turnThreshold);
   if(playing){
    if(cycle){add('KeyW',down(7));add('KeyS',down(6));add('KeyQ',down(4));add('KeyE',down(5));}
    else {add('Space',down(7)||down(0));add('ShiftLeft',down(4)||down(6));} // Clu: LB or LT holds turbo
@@ -27,6 +29,6 @@ export class GamepadController {
   if(!active)this.blocked=true;
   if(this.blocked){this.previous=all;if(!pad.buttons.some((_,i)=>down(i))&&!x&&!y&&!rx&&!ry)this.blocked=false;return {held:new Set(),pressed:[],axes:{},active:false};}
   const pressed=[...actions].filter(key=>!this.previous.has(key));this.previous=all;
-  return {held,pressed,axes:{steer:x,throttle:-y,turret:rx,aimPitch:-ry},active:all.size>0||!!(x||y||rx||ry)};
+  return {held,pressed,axes:{steer:dx,throttle:-dy,turret:ax,aimPitch:-ay},active:all.size>0||!!(x||y||rx||ry)};
  }
 }

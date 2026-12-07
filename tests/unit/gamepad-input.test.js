@@ -4,9 +4,13 @@ import {GamepadController,gamepadAxis} from '../../src/app/gamepad-controller.js
 import {InputController} from '../../src/app/input-controller.js';
 const pad=()=>({index:0,connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))});
 test('dead zone and proportional axes; tank fire and cycle pedals reach shared command',()=>{
- const p=pad(),g=new GamepadController();g.poll([p]);p.axes=[.5,-.5,.6,-.4];p.buttons[7].value=1;
+ const p=pad(),g=new GamepadController();g.poll([p]);p.axes=[.6,-.4,.5,-.5];p.buttons[7].value=1;
  const result=g.poll([p],{playing:true}),input=new InputController();input.gamepadKeys=result.held;input.gamepadAxes=result.axes;
  const cmd=input.command({playerVehicle:'tank',gunner:true});assert.equal(cmd.throttle,gamepadAxis(.5));assert.equal(cmd.steer,gamepadAxis(.5));assert(cmd.fire&&cmd.turret>0&&cmd.aimPitch>0);assert.equal(gamepadAxis(.1),0);
+ // Clu drives with the right stick and aims with the left.
+ p.axes=[-.7,.6,.5,-.5];const tank=g.poll([p],{playing:true}).axes;
+ assert.equal(tank.steer,gamepadAxis(.5));assert.equal(tank.throttle,gamepadAxis(.5));assert.equal(tank.turret,gamepadAxis(-.7));assert.equal(tank.aimPitch,gamepadAxis(-.6));
+ const cycleAxes=g.poll([p],{playing:true,cycle:true}).axes;assert.equal(cycleAxes.steer,gamepadAxis(-.7));assert.equal(cycleAxes.turret,gamepadAxis(.5));
  input.gamepadKeys=g.poll([p],{playing:true,cycle:true}).held;
  assert(input.command({playerVehicle:'cycle'}).cycleTurbo);p.buttons[6].value=1;input.gamepadKeys=g.poll([p],{playing:true,cycle:true}).held;assert(!input.command({playerVehicle:'cycle'}).cycleTurbo);assert(input.command({playerVehicle:'cycle'}).cycleSlow);
 });

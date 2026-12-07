@@ -4,12 +4,16 @@ import {resetCycleRound,updateCycleRace} from '../simulation/light-cycles.js';
 /**
  * Whether connected human `id` may start a new match. A sole connected human
  * always may. Otherwise any connected human (seated or waiting) may once no
- * seated human's cycle is alive, so nobody's live run is reset. Shared by the
- * server authority and client prompts. `clients`: [{id,seat}].
+ * seated human's cycle is alive, so nobody's live run is reset. Once the match
+ * is decided (result phase), a surviving seated human may also start the next one
+ * at once, skipping the victory pause. Shared by the server authority and client
+ * prompts. `clients`: [{id,seat}].
  */
 export function restartAllowed(race,clients,id){
- if(!race?.cycles||!clients.some(c=>c.id===id))return false;
+ const me=clients.find(c=>c.id===id);
+ if(!race?.cycles||!me)return false;
  if(clients.filter(c=>!c.disconnected).length===1)return true;
+ if(race.phase==='result'&&!me.disconnected&&me.seat!==null&&me.seat!==undefined&&race.cycles[me.seat]?.alive)return true;
  // A disconnected rider's cycle runs on unattended and never blocks a restart.
  return !clients.some(c=>!c.disconnected&&c.seat!==null&&c.seat!==undefined&&race.cycles[c.seat]?.alive);
 }

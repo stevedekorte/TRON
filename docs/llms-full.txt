@@ -3375,6 +3375,11 @@ ENCOM Terminal is published to the user's Board Library through the Developer Po
 - Store title card: `board/store/title-card.jpeg` (2752×1536), submitted separately in the portal.
 - Validation: headless Chrome with the Board's settings, menu and a race on the trimmed build: no missing files, no page errors. Unit suite 812/812.
 
+## Skip the victory pause; tank sticks swapped — December 6
+
+- [x] Multiplayer: once a match is decided, a surviving player may press Return (or START, or touch NEW MATCH) to start the next match at once, skipping the 10 s result pause. `restartAllowed` in `shared/multiplayer/room.js` is shared by the server and the client prompt. Mid-match, surviving still doesn't allow a restart, and dead players can't cut the winner's pause short.
+- [x] Gamepad, Clu's tank: the right stick drives and steers; the left stick turns the turret and aims in gunner view (`src/app/gamepad-controller.js`). The cycle and the menus keep the left stick. The D-pad still drives. Controls help updated.
+
 
 ---
 

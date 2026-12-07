@@ -98,6 +98,11 @@ test('client and server share the restart rule over snapshot state',()=>{
  assert.equal(restartAllowed(race,[{id:'a',seat:1},{id:'b',seat:0}],'a'),false,'another human is alive (AI seat 2 is irrelevant)');
  assert.equal(restartAllowed(race,[{id:'a',seat:1},{id:'b',seat:null}],'b'),true,'dead and waiting humans');
  assert.equal(restartAllowed(race,[{id:'a',seat:1}],'x'),false);
+ // After a win, a survivor may skip the victory pause; a dead human still may not while one lives.
+ const decided={...race,phase:'result'},humans=[{id:'a',seat:1},{id:'b',seat:0}];
+ assert.equal(restartAllowed(decided,humans,'b'),true,'the surviving human skips the victory pause');
+ assert.equal(restartAllowed(decided,humans,'a'),false,'a dead human cannot cut the survivor\'s pause short');
+ assert.equal(restartAllowed(race,humans,'b'),false,'mid-match, surviving does not allow a restart');
 });
 
 test('humans are grouped onto as few teams as possible, every round',()=>{
