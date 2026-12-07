@@ -375,6 +375,8 @@ export async function createGameApp() {
     run.cruiseThrottle = true;
     session.previous = { ...run };
     if(!freshHomeRun)view.reset();
+    // Begin at the quality this device settled at last time (src/rendering/quality-memory.js).
+    view.startQuality(selectedGame==='space'?'tank':'cycles');
     sound.reset();
     if(opening)sound.prepareMusic();
     view.cameraRig.aerial = false;

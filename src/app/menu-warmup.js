@@ -42,14 +42,22 @@ export class MenuWarmup{
   }
   /** Once per frame; gamepadActive counts gamepad use as menu input. */
   update(gamepadActive=false){
-    if(this.done||this.busy)return;
+    if(this.busy)return;
     const view=this.getView();
     if(this.getMode()!=='ready'){this.readyAt=null;return;}
-    if(!this.getCycleGame()||!view?.arena)return;
     if(gamepadActive)this.onInput();
     // Idle counts from the menu appearing as well as from the last input.
     const now=performance.now();this.readyAt??=now;
     if((now-Math.max(this.lastInput,this.readyAt))/1000<MENU_WARMUP.idleSeconds)return;
+    // First visit: after the shaders (or with Clu's game selected), time the scene at a
+    // few quality levels so the first game starts near the right one
+    // (src/rendering/quality-memory.js). One level per frame, only while idle.
+    if((this.done||!this.getCycleGame())&&view?.qualityBenchmarkNeeded){
+      try{if(view.benchmarkQualityStep())this.stats.benchmark=view.benchmarkSummary;}
+      catch(error){console.warn('Quality benchmark stopped:',error);this.stats.benchmark={error:String(error?.message??error)};view.qualityBenchmarkFailed=true;}
+      return;
+    }
+    if(this.done||!this.getCycleGame()||!view?.arena)return;
     this.busy=true;
     void this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
   }

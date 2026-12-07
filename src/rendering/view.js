@@ -4,6 +4,7 @@ import {recognizerPose} from './recognizer-pose.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {AdaptiveAA,ADAPTIVE_AA,INTEGRATED_GPU_START,supportedSamples} from './adaptive-aa.js';
 import {classifyGpu} from '../analytics/performance-monitor.js';
+import {QualityMemory,qualitySignature,chooseBenchmarkLevel,QUALITY_MEMORY} from './quality-memory.js';
 import {LOW_POWER,lowPowerDevice,applyLowPowerSettings} from './low-power.js';
 import {installShaderLogFilter} from './shader-log-filter.js';
 import {MazeWallDamage} from './maze-wall-damage.js';
@@ -250,7 +251,15 @@ export class View {
     await yieldToBrowser();
     this.adaptiveAA=new AdaptiveAA(supportedSamples(this.renderer.getContext()));
     if(lowPowerDevice())this.adaptiveAA.limit(LOW_POWER);
-    else if(classifyGpu(gpuName(this.renderer.getContext()),navigator.userAgent,navigator.maxTouchPoints)==='integrated')this.adaptiveAA.startAt(INTEGRATED_GPU_START);
+    else{
+      // Start where this device settled last time, or where the menu benchmark put it
+      // (src/rendering/quality-memory.js); the GPU class is the fallback.
+      const gpu=gpuName(this.renderer.getContext());
+      this.defaultQualityStart=classifyGpu(gpu,navigator.userAgent,navigator.maxTouchPoints)==='integrated'?INTEGRATED_GPU_START:{ratio:1.5,samples:4};
+      this.adaptiveAA.startAt(this.defaultQualityStart);
+      this.qualityMemory=new QualityMemory({signature:qualitySignature(gpu,navigator.userAgent,{width:screen.width,height:screen.height,devicePixelRatio:devicePixelRatio})});
+      this.qualityStart={...this.defaultQualityStart,source:'gpu class'};
+    }
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 0,
@@ -304,7 +313,48 @@ export class View {
       if(this.requestedGroundShadowMode!==requested){shadows.setGroundShadowMode(requested);this.requestedGroundShadowMode=requested;}
       shadows.monitorGroundShadows(dt,active,config.autoGroundShadowFallback,config.targetFps);
     }
-    if(this.adaptiveAA.sample(dt,active&&!this.lowQuality&&config.adaptiveAntialiasing,config.targetFps))this.resize();
+    const adapting=active&&!this.lowQuality&&config.adaptiveAntialiasing;
+    if(this.adaptiveAA.sample(dt,adapting,config.targetFps))this.resize();
+    this.qualityMemory?.sample(dt,adapting,this.adaptiveAA.quality);
+  }
+
+  /** At the start of a game ('cycles' or 'tank'): begin at the remembered or benchmarked level. */
+  startQuality(game){
+    if(!this.qualityMemory)return;
+    this.qualityMemory.save(); // the previous game's play, if any
+    const start=this.qualityMemory.start(game)??{...this.defaultQualityStart,source:'gpu class'};
+    this.qualityStart=start;this.adaptiveAA.startAt(start);this.qualityMemory.begin(game);this.resize();
+  }
+  saveQuality(){this.qualityMemory?.save();}
+  get qualityBenchmarkNeeded(){return !!this.qualityMemory&&!this.qualityBenchmarkFailed&&!this.qualityMemory.benchmarked;}
+
+  /** One benchmark step on the idle menu: draws the current scene a few times at the
+   *  next candidate level and times it to the GPU's completion. Returns true when done. */
+  benchmarkQualityStep(){
+    const memory=this.qualityMemory;if(!memory)return true;
+    this.benchmark??={results:[],next:0,started:performance.now()};
+    const bench=this.benchmark,candidate=QUALITY_MEMORY.candidates[bench.next++];
+    const aa=this.adaptiveAA,index=aa.index,gl=this.renderer.getContext(),pixel=new Uint8Array(4);
+    const level=aa.levels.findLastIndex(l=>l.ratio<=candidate.ratio&&l.samples<=candidate.samples&&!l.pov);
+    let ms=Infinity;
+    try{
+      aa.index=Math.max(0,level);this.resize();
+      const finish=()=>{this.renderer.setRenderTarget(null);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);};
+      this.composer.render(0);finish(); // untimed: buffers resized, first draw
+      const started=performance.now();
+      for(let i=0;i<QUALITY_MEMORY.benchmarkFrames;i++)this.composer.render(0);
+      finish();ms=(performance.now()-started)/QUALITY_MEMORY.benchmarkFrames;
+    }finally{aa.index=index;this.resize();}
+    bench.results.push({...candidate,ms:Math.round(ms*10)/10});
+    const limit=1000/config.targetFps*QUALITY_MEMORY.benchmarkBudgetFraction;
+    // Highest first: stop at the first level that fits, or after the last candidate.
+    if(ms<=limit||bench.next>=QUALITY_MEMORY.candidates.length){
+      const chosen=chooseBenchmarkLevel(bench.results,config.targetFps);
+      memory.saveBenchmark(chosen,{results:bench.results,ms:Math.round(performance.now()-bench.started)});
+      this.benchmarkSummary={chosen,results:bench.results};this.benchmark=null;
+      return true;
+    }
+    return false;
   }
 
   reset() {

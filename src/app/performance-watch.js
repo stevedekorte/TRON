@@ -60,7 +60,7 @@ export class PerformanceWatch{
       screen:{width:screen.width,height:screen.height,devicePixelRatio:devicePixelRatio},
       viewport:{width:innerWidth,height:innerHeight},
       drawingBuffer:gl?{width:gl.drawingBufferWidth,height:gl.drawingBufferHeight}:null,
-      quality:quality?{...quality,level:view.adaptiveAA.index,levels:view.adaptiveAA.levels.length,reason:view.adaptiveAA.reason}:null,
+      quality:quality?{...quality,level:view.adaptiveAA.index,levels:view.adaptiveAA.levels.length,reason:view.adaptiveAA.reason,start:view.qualityStart??null}:null,
       cycleRenderer:view?{mode:view.cycleRendererMode,reason:view.cycleRendererReason}:null,povPrepare:this.povPrepare,menuWarmup:this.getWarmup?.()?.summary()??null,
       shaderPrograms:view?.renderer?.info?.programs?.length??0,parallelShaderCompile:parallel,
       maxTextureSize:view?.renderer?.capabilities?.maxTextureSize,cpuCores:navigator.hardwareConcurrency??null,deviceMemoryGB:navigator.deviceMemory??null};

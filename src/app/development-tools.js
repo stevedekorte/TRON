@@ -106,7 +106,7 @@ export function createDevelopmentTools({
         })),
         renderer: {
           pixelRatio: view.renderer.getPixelRatio(),
-          adaptiveAA:{level:view.adaptiveAA.index,ceiling:view.adaptiveAA.ceiling,targetFps:config.targetFps,reason:view.adaptiveAA.reason},
+          adaptiveAA:{level:view.adaptiveAA.index,ceiling:view.adaptiveAA.ceiling,targetFps:config.targetFps,reason:view.adaptiveAA.reason,quality:{...view.adaptiveAA.quality},start:view.qualityStart??null},
           smaa: view.smaa.enabled,
           samples: view.scenePass.target.samples,
           ...view.renderer.info.memory,

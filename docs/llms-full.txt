@@ -3388,6 +3388,16 @@ From the December 4–7 error and performance reports:
 - [x] Integrated GPUs (Intel Iris/UHD, AMD APUs; `classifyGpu`) start the quality ladder at 1× without MSAA (`INTEGRATED_GPU_START`); an Iris Xe had run Clu's tank at 17 fps from the default 1.5×/4× start. Faster machines climb as before.
 - [x] Error reports: errors from browser- and extension-injected scripts (`__firefox__`, Dark Reader, …; `shared/error-noise.js`) are neither sent nor stored. Module failures that PWA recovery is already repairing are not reported, and handled `vite:preloadError`s are no longer rethrown.
 
+## Quality starts near what the machine sustains — December 7
+
+So a session no longer steps far up or down in its first minute (`src/rendering/quality-memory.js`):
+- [x] Saved levels: after 20 s of active play, the quality level the session spent the most time at is saved, then updated every 10 s of play. Kept separately for the light cycles and Clu's tank game, and per device (GPU name, browser family, screen size and pixel ratio); expires after 30 days. The next game of that kind starts there (`View.startQuality`).
+- [x] First-visit benchmark: on the idle menu, after the shader warm-up (or straight away with Clu's game selected), `View.benchmarkQualityStep` draws the hidden menu scene at up to six levels from 1.5×/4× down to 0.7× without MSAA, one level per frame, highest first, and stops at the first that fits. Any menu input pauses it. On an M5 Max it finished after about 7 s idle, in 33 ms.
+- [x] A menu frame costs less than play (M5 Max at 1.5×/4×: menu 2.2 ms, tank play 6.1 ms, cycle race 3.8 ms), so a level passes only if its menu frame takes at most 35% of the frame budget (`benchmarkBudgetFraction`). Calibrated on one machine only; the ladder still adapts during play.
+- [x] Order of trust: saved level, then benchmark, then GPU class (integrated GPUs at 1× without MSAA). Performance reports and `__tron` diagnostics include the start and its source.
+- [x] The Board keeps its fixed low-power settings.
+- [x] Checks: unit tests `tests/unit/quality-memory.test.js`; in Chrome, first visit started from the benchmark, 27 s of tank play saved the level, and a reload started from the saved level, with no page errors.
+
 
 ---
 
