@@ -1,3 +1,4 @@
+import {KeyTranslator} from './key-bindings.js';
 /** Held manual channels and owned browser listeners. Application actions remain callbacks. */
 export class InputController {
   constructor() {
@@ -5,6 +6,8 @@ export class InputController {
     this.touchKeys = new Set();
     this.gamepadKeys = new Set();
     this.gamepadAxes = {};
+    // Physical key → the canonical code it was translated to (custom bindings).
+    this.translator = new KeyTranslator();
     this.cleanups = [];
     this.clear();
   }
@@ -12,7 +15,7 @@ export class InputController {
     object.addEventListener(event, handler, options);
     this.cleanups.push(() => object.removeEventListener(event, handler, options));
   }
-  clearKeys(){this.keys.clear();this.touchKeys.clear();this.gamepadKeys.clear();this.gamepadAxes={};this.touchAxes={};this.turretCenterChord=false;}
+  clearKeys(){this.keys.clear();this.translator?.clear();this.touchKeys.clear();this.gamepadKeys.clear();this.gamepadAxes={};this.touchAxes={};this.turretCenterChord=false;}
   clear() {
     this.clearKeys();
     this.mouseFire = false;

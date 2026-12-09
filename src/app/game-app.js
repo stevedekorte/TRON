@@ -1,5 +1,6 @@
 import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
+import { vrMode } from '../xr/vr-mode.js';
 import {loadExitRoute} from '../game/exit-route.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
@@ -13,6 +14,9 @@ import {createFeedback} from './feedback.js';
 import {setupErrorChoices} from '../ui/error-choices.js';
 import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
 import {controlsHelpGroups,controlsHelpText} from '../ui/controls-help.js';
+import {KeyBindings,KeyTranslator,canonicalKeyEvent} from './key-bindings.js';
+import {KeyBindingsDialog} from '../ui/key-bindings-dialog.js';
+import {touchCapable,loadTouchPreference,saveTouchPreference,largeTouchScreen} from './touch-preference.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
 import {isMobileTerminal} from '../ui/mobile-terminal.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
@@ -164,6 +168,23 @@ export async function createGameApp() {
   // Ending screens (credits, Clu's death) are not the idle menu: no compiling there.
   const menuWarmup=new MenuWarmup({getView:()=>view,getMode:()=>endingStage?'ending':mode,getCycleGame:()=>cycleGame(),getRendererControl:()=>cycleRendererControl});
   const feedback=createFeedback({label:$('start-feedback').lastElementChild,getView:()=>view,menuWarmup,performanceWatch});
+  // CONTROLS: custom key and controller bindings, one set per vehicle and place
+  // (src/app/key-bindings.js). Not offered on the Board or touch terminals (no keyboard).
+  const keyBindings=new KeyBindings();
+  const bindingSet=()=>run.playerVehicle!=='cycle'?'tank':run.cycleRace?.cycles[run.cycleRace.playerId]?.escaped?'road':'arena';
+  const translateKey=code=>keyBindings.translate(bindingSet(),code);
+  const keyboardBindings=!boardDevice&&!mobileTerminal;
+  let bindingsFromHelp=false;
+  const keyBindingsDialog=new KeyBindingsDialog({bindings:keyBindings,
+    touch:keyboardBindings&&touchCapable()?{get:()=>touchPreferred,set:on=>{touchPreferred=on;saveTouchPreference(on);syncTouchControls();}}:null,
+    onOpen:()=>{inputController.clear();releaseMouse();},
+    onClose:()=>{
+      inputController.clear();if(disposed)return;
+      if(bindingsFromHelp){bindingsFromHelp=false;showControlsHelp();}
+      else if(mode==='ready')$('start-controls').focus({preventScroll:true});
+    },
+  });
+  $('start-controls').hidden=$('controls-customize').hidden=!keyboardBindings;
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
@@ -261,6 +282,7 @@ export async function createGameApp() {
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){feedback.send();return;}
+    if(mode==='ready'&&!endingStage&&selectedGame==='controls'){keyBindingsDialog.show(run.playerVehicle==='cycle'?'arena':'tank');return;}
     const homeSelection=mode==='ready'&&!endingStage;
     if(homeSelection){
       void sound.unlock().catch(e=>console.warn('Audio unavailable; continuing silently.',e.message));
@@ -401,22 +423,38 @@ export async function createGameApp() {
     onConfirm:()=>{setAutoplay(false);returnToProgramSelection();},
     onCancel:()=>{void resume();},
   });
-  const touchControls=mobileTerminal?new CycleTouchControls({
+  // Touch controls: always on phones/tablets (cycle) and the Board (Clu); on other touch
+  // displays only when turned on in CONTROLS (src/app/touch-preference.js).
+  let touchPreferred=keyboardBindings&&touchCapable()&&loadTouchPreference();
+  let touchControls=null,tankTouchControls=null;
+  const cycleTouchWanted=()=>mobileTerminal||touchPreferred,tankTouchWanted=()=>boardDevice||touchPreferred;
+  function syncTouchControls(){
+    if(cycleTouchWanted()&&!touchControls)touchControls=createCycleTouchControls();
+    else if(!cycleTouchWanted()&&touchControls){touchControls.dispose();touchControls=null;}
+    if(tankTouchWanted()&&!tankTouchControls)tankTouchControls=createTankTouchControls();
+    else if(!tankTouchWanted()&&tankTouchControls){tankTouchControls.dispose();tankTouchControls=null;}
+    inputController.touchKeys.clear();inputController.touchAxes={};
+    // Tablets and touch laptops/desktops get the Board's button row, not the phone's edge zones.
+    document.documentElement.classList.toggle('touch-buttons',touchButtons());
+  }
+  const touchButtons=()=>boardDevice||(mobileTerminal?largeTouchScreen():touchPreferred);
+  const createCycleTouchControls=()=>new CycleTouchControls({
     onTurn:direction=>{idleTime=0;if(run.cycleSpectating)followCycle(direction);else if(!cycleSidestep.active)inputController.queueCycleTurn(direction,run.cycleRace?.pendingTurns.length??0);},
     onHeld:(turbo,brake)=>{for(const [key,held] of [['KeyW',turbo],['KeyS',brake]])held?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);},
     onMenu:()=>{pause();$('paused').hidden=true;exitConfirm.show();},
     onHelp:()=>showControlsHelp(),
     onRestart:()=>{if(multiplayer){if(multiplayer.restart())inputController.clear();}else if(!(mode==='running'&&multiplayerOffer.request()))restartSoloMatch();},
-  }):null;
-  const tankTouchControls=boardDevice?new TankTouchControls({
+  });
+  const createTankTouchControls=()=>new TankTouchControls({
     onHeld:(held,forward)=>{idleTime=0;for(const key of ['KeyW','KeyS','KeyA','KeyD','Space'])held.has(key)?inputController.touchKeys.add(key):inputController.touchKeys.delete(key);if(forward)run.cruiseThrottle=false;},
     onTurbo:on=>{if(run.playerVehicle==='cycle')return;if(on)boostTank(run);else stopTankTurbo(run);},
     // Gunner view only while the crosshairs are held: P toggles it, so press P only on a change.
-    onGunner:on=>{if(!!run.gunner!==on){window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyP',bubbles:true}));}},
+    onGunner:on=>{if(!!run.gunner!==on){window.dispatchEvent(canonicalKeyEvent('keydown','KeyP'));window.dispatchEvent(canonicalKeyEvent('keyup','KeyP'));}},
     onAim:(turret,aimPitch)=>{idleTime=0;inputController.touchAxes={turret,aimPitch};},
     onMenu:()=>{pause();$('paused').hidden=true;exitConfirm.show();},
     onHelp:()=>showControlsHelp(),
-  }):null;
+  });
+  syncTouchControls();
   const gameChoices=[...document.querySelectorAll('#game-menu .game-choice')];
   function selectGame(game,{focus=false}={}){
     if(homeTransition.active||mobileBlocked(game))return;
@@ -446,7 +484,7 @@ export async function createGameApp() {
   const dismissedHelpKeys=new Set();
   function showControlsHelp(){
     const cycle=run.playerVehicle==='cycle',road=cycle&&run.cycleRace.cycles[run.cycleRace.playerId].escaped;
-    $('controls-help-text').textContent=controlsHelpText(controlsHelpGroups({cycle,road,multiplayer:selectedGame==='multiplayer',board:boardDevice,mobile:mobileTerminal}));
+    $('controls-help-text').textContent=controlsHelpText(controlsHelpGroups({cycle,road,multiplayer:selectedGame==='multiplayer',board:boardDevice,mobile:mobileTerminal,touch:touchPreferred,buttons:touchButtons(),bindings:keyBindings.effective}));
     pause();inputController.clear();releaseMouse();
     controlsHelpOpen=true;$('paused').hidden=true;$('controls-help').hidden=false;
   }
@@ -457,6 +495,11 @@ export async function createGameApp() {
     if(type==='pointerdown'&&!controlsHelpOpen)suppressHelpClickUntil=0;
     if(type==='click'&&performance.now()<suppressHelpClickUntil){event.preventDefault();event.stopImmediatePropagation();return;}
     if(!controlsHelpOpen)return;
+    // CHANGE KEYS: the help panel comes back, with the new keys, when CONTROLS closes.
+    if(event.target.closest?.('#controls-customize')){
+      if(type==='click'){controlsHelpOpen=false;$('controls-help').hidden=true;bindingsFromHelp=true;keyBindingsDialog.show(bindingSet());}
+      return;
+    }
     event.preventDefault();event.stopImmediatePropagation();
     if(type==='pointerdown')suppressHelpClickUntil=performance.now()+500;
     dismissControlsHelp();
@@ -464,6 +507,7 @@ export async function createGameApp() {
   listen(window,'keyup',event=>dismissedHelpKeys.delete(event.code));
   listen($('game'),'contextmenu',event=>{if(['running','entering'].includes(mode))event.preventDefault();});
   listen(window, 'keydown', (event) => {
+    if(keyBindingsDialog.open)return;
     if(guardGameKey(event,['running','entering'].includes(mode))){inputController.clearKeys();if(run.playerVehicle!=='cycle')stopTankTurbo(run);return;}
     if(homeTransition.active){event.preventDefault();return;}
     idleTime = 0;
@@ -477,7 +521,7 @@ export async function createGameApp() {
       event.preventDefault();if(!event.repeat)showControlsHelp();return;
     }
     // A key that does nothing in this game: remind the player where the controls are.
-    if(mode==='running'&&!event.repeat&&!exitConfirm.open&&!cycleTuning?.open&&!view?.cameraRig.freeCamera.active&&!(event.target instanceof HTMLInputElement)&&unwiredKey(event,run.playerVehicle))hud.showControlsHint(CONTROLS_HINT.seconds);
+    if(mode==='running'&&!event.repeat&&!exitConfirm.open&&!cycleTuning?.open&&!view?.cameraRig.freeCamera.active&&!(event.target instanceof HTMLInputElement)&&!KeyTranslator.canonical(event)&&unwiredKey(event,bindingSet(),keyBindings))hud.showControlsHint(CONTROLS_HINT.seconds);
     if(event.code==='Escape'&&!$('tuning').hidden){event.preventDefault();$('tuning').hidden=true;return;}
     if(exitConfirm.open)return;
     if(event.code==='Escape'&&['running','entering','paused'].includes(mode)){
@@ -528,14 +572,19 @@ export async function createGameApp() {
       event.preventDefault();if(!event.repeat)followCycle(event.code==='ArrowLeft'?-1:1);return;
     }
     if(cycleTuning?.open)return;
+    // Custom bindings: during play a physical key becomes the original key of the action
+    // it is bound to (src/app/key-bindings.js). The free camera keeps the real keys.
+    const play=['running','entering','paused'].includes(mode);
+    const key=play?inputController.translator.down(event,view?.cameraRig.freeCamera.active?code=>code:translateKey):event.code;
     if(!multiplayer&&event.code==='Tab'&&cycleTuning&&run.playerVehicle==='cycle'&&['running','paused'].includes(mode)){
       event.preventDefault();if(!event.repeat)cycleTuning.show();return;
     }
-    if(multiplayer&&['Enter','NumpadEnter'].includes(event.code)&&mode==='running'){
+    const restartKey=['Enter','NumpadEnter'].includes(key);
+    if(multiplayer&&restartKey&&mode==='running'){
       event.preventDefault();if(!event.repeat&&multiplayer.restart())inputController.clear();return;
     }
-    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&mode==='running'&&multiplayerOffer.request()){event.preventDefault();return;}
-    if(!multiplayer&&event.code==='Enter'&&!event.repeat&&run.playerVehicle==='cycle'&&restartSoloMatch()){
+    if(!multiplayer&&restartKey&&!event.repeat&&mode==='running'&&multiplayerOffer.request()){event.preventDefault();return;}
+    if(!multiplayer&&restartKey&&!event.repeat&&run.playerVehicle==='cycle'&&restartSoloMatch()){
       event.preventDefault();
       if(mode==='paused')resume();return;
     }
@@ -600,7 +649,7 @@ export async function createGameApp() {
       if(multiplayer)return;
       if (!event.repeat) {
         resume();
-        if (['KeyW','ArrowUp'].includes(event.code)) run.cruiseThrottle = false;
+        if (['KeyW','ArrowUp'].includes(key)) run.cruiseThrottle = false;
         if (
           ['running', 'entering'].includes(mode) &&
           [
@@ -618,14 +667,14 @@ export async function createGameApp() {
             'KeyL',
             'KeyU',
             'KeyO',
-          ].includes(event.code)
+          ].includes(key)
         )
-          keys.add(event.code);
+          keys.add(key);
       }
       return;
     }
     if (event.target instanceof HTMLInputElement) return;
-    const key = event.code;
+    if (!key) return;
     if(run.playerVehicle==='cycle'&&!view.cameraRig.freeCamera.active&&['running','entering'].includes(mode)){
       if(['KeyW','ArrowUp','KeyS','ArrowDown'].includes(key)){
         event.preventDefault();keys.add(key);
@@ -718,14 +767,12 @@ export async function createGameApp() {
     if(['ShiftLeft','ShiftRight'].includes(key)&&run.playerVehicle!=='cycle'&&['running','entering'].includes(mode)){
       event.preventDefault();keys.add(key);boostTank(run);return;
     }
-    if (key === 'KeyT') {
-      if (event.shiftKey && developmentTuningEnabled) {
-        event.preventDefault();
-        if(!event.repeat)$('tuning').hidden = !$('tuning').hidden;
-        return;
-      }
+    if (event.code === 'KeyT' && event.shiftKey && developmentTuningEnabled) {
+      event.preventDefault();
+      if(!event.repeat)$('tuning').hidden = !$('tuning').hidden;
       return;
     }
+    if (key === 'KeyT') return;
     if (['running', 'entering'].includes(mode)) {
       if (key === 'Space') inputController.fireQueued = true;
       if (['KeyS', 'ArrowDown'].includes(key)) run.cruiseThrottle = false;
@@ -774,7 +821,7 @@ export async function createGameApp() {
       sound.fadeMusic(0);
       $('overlay').hidden = true;
       $('free-camera-help').hidden = false;
-      if(!run.cycleSpectating)$('free-camera-help').textContent='FREE CAMERA · WASD move · Q/E down/up · drag / arrows look · Shift fast · Home arena · Space run/pause · C / Esc return';
+      if(!run.cycleSpectating)$('free-camera-help').textContent='FREE CAMERA · WASD move · Q/E down/up · drag / arrows look · Shift fast · Home arena · Space run/pause · Esc return';
     }
   }
   function setJevEnabled(enabled) {
@@ -805,9 +852,12 @@ export async function createGameApp() {
   listen($('autoplay-toggle'), 'click', () => setAutoplay(!autoplay.enabled));
   listen(window, 'keyup', (e) => {
     idleTime = 0;
-    inputController.release(e.code);
-    if(run.playerVehicle!=='cycle'&&['ShiftLeft','ShiftRight'].includes(e.code)&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight'))stopTankTurbo(run);
-    if(run.playerVehicle!=='cycle'&&['KeyW','ArrowUp'].includes(e.code)&&!keys.has('KeyW')&&!keys.has('ArrowUp'))stopTankTurbo(run);
+    // Release what the key's press was translated to (custom bindings).
+    const code=inputController.translator.up(e,view?.cameraRig.freeCamera.active?key=>key:translateKey);
+    if(!code)return;
+    inputController.release(code);
+    if(run.playerVehicle!=='cycle'&&['ShiftLeft','ShiftRight'].includes(code)&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight'))stopTankTurbo(run);
+    if(run.playerVehicle!=='cycle'&&['KeyW','ArrowUp'].includes(code)&&!keys.has('KeyW')&&!keys.has('ArrowUp'))stopTankTurbo(run);
   });
   listen($('game'), 'pointerdown', (e) => {
     idleTime = 0;
@@ -823,9 +873,6 @@ export async function createGameApp() {
     }
   });
   listen(document, 'mousemove', (event) => {
-    if(run.cycleSpectating&&['ArrowLeft','ArrowRight'].includes(event.code)){
-      event.preventDefault();if(!event.repeat)followCycle(event.code==='ArrowLeft'?-1:1);return;
-    }
     if(cycleTuning?.open)return;
     if (view?.cameraRig.freeCamera.active) {
       if (event.buttons === 1) view.cameraRig.freeCamera.look(event.movementX, event.movementY);
@@ -910,7 +957,7 @@ export async function createGameApp() {
     inputController.mouseFire = false;
     inputController.fireQueued = false;
     clearMouseAim();
-    if (!autoplay.enabled&&!multiplayer) pause();
+    if (!autoplay.enabled&&!multiplayer&&!vrMode.active) pause();
   });
   listen(window, 'focus', () => {
     windowFocused = true;
@@ -922,7 +969,7 @@ export async function createGameApp() {
       inputController.mouseFire = false;
       inputController.fireQueued = false;
       clearMouseAim();
-      if (!autoplay.enabled&&!multiplayer) pause();
+      if (!autoplay.enabled&&!multiplayer&&!vrMode.active) pause();
     }
     if (view && !disposed) {
       loop.reschedule();
@@ -1077,7 +1124,8 @@ export async function createGameApp() {
     if (disposed||mcpPanel.active) return;
     multiplayerOffer.update();
     const controllerPlaying=mode==='running'&&!controlsHelpOpen&&!exitConfirm.open&&!cycleTuning?.open&&!view.cameraRig.freeCamera.active;
-    const controller=gamepadController.poll(navigator.getGamepads?.()??[],{active:windowFocused&&!document.hidden,cycle:run.playerVehicle==='cycle',playing:controllerPlaying});
+    // In VR the page may lose focus; the headset's controllers arrive as one more gamepad.
+    const controller=gamepadController.poll(vrMode.gamepads(),{active:vrMode.active||windowFocused&&!document.hidden,cycle:run.playerVehicle==='cycle',playing:controllerPlaying,padBindings:keyBindings.padTable(bindingSet())});
     inputController.gamepadKeys=controllerPlaying?controller.held:new Set();
     inputController.gamepadAxes=controllerPlaying?controller.axes:{};
     if(controller.active)idleTime=0;
@@ -1086,7 +1134,7 @@ export async function createGameApp() {
         if(run.arenaWaiting||view.cameraRig.cycleOpening!==null)continue;
         if(run.playerVehicle==='cycle'&&['ArrowLeft','ArrowRight'].includes(code)&&!cycleSidestep.active)inputController.queueCycleTurn(code==='ArrowLeft'?-1:1,run.cycleRace?.pendingTurns.length??0);
         if(code==='ArrowUp')run.cruiseThrottle=false;
-      }else {window.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code,bubbles:true}));}
+      }else {window.dispatchEvent(canonicalKeyEvent('keydown',code));window.dispatchEvent(canonicalKeyEvent('keyup',code));}
     }
     if(controllerPlaying&&run.playerVehicle==='cycle'){
       const player=run.cycleRace?.cycles[run.cycleRace.playerId];
@@ -1118,7 +1166,7 @@ export async function createGameApp() {
       if(solarPlaySeconds>=SOLAR_SAILER.backgroundLoadSeconds)loadSolarInBackground();
     }
     if (run.crushed && run.mouseAim) clearMouseAim();
-    if (!autoplay.enabled && !multiplayer && (document.hidden || !windowFocused)) pause();
+    if (!autoplay.enabled && !multiplayer && !vrMode.active && (document.hidden || !windowFocused)) pause();
     if (mode === 'running') idleTime = keys.size || controller.active || inputController.mouseFire ? 0 : idleTime + dt;
     if (mode === 'entering') {
       if(openingTransition){
@@ -1194,13 +1242,13 @@ export async function createGameApp() {
     }
     playTracker.update({mode,game:selectedGame,run});
     jev.update(run, !multiplayer && !run.arenaWaiting && !run.won && mode === 'running', autoplay);
-    if (!autoplay.enabled && !multiplayer && (document.hidden || !windowFocused)) pause();
+    if (!autoplay.enabled && !multiplayer && !vrMode.active && (document.hidden || !windowFocused)) pause();
     if (view && mode !== 'error') {syncCycleSpectator();updateDeathTerminal(dt);}
     if (view && mode !== 'error') {
       view.cameraRig.freeCamera.update(dt, keys);
       // The terminal covers the scene: no drawing on ending screens, nor (low power) on the menu outside its transition.
       const sceneHidden=mode==='ready'&&(!!endingStage||lowPowerDevice()&&!homeTransition.active);
-      if (!document.hidden && !sceneHidden) {
+      if ((vrMode.active || !document.hidden) && !sceneHidden) {
         view.updateAntialiasing(dt,mode==='running'&&!background&&!document.hidden&&windowFocused&&view.cameraRig.opening===null&&view.cameraRig.cycleOpening===null&&!run.arenaWaiting);
         view.render(run, session.previous, mode === 'running'&&!multiplayer ? loop.alpha : 1, dt, mode);
         if((mode==='running'||mode==='entering'&&openingTransition)&&!run.arenaWaiting&&!document.body.classList.contains('cycle-loading'))homeTransition.sceneReady();
@@ -1301,6 +1349,7 @@ export async function createGameApp() {
       $('start-bit').disabled = HIDDEN_PROGRAMS.has('bit');
       $('start-mcp').disabled = mobileTerminal||HIDDEN_PROGRAMS.has('mcp');
       $('start-credits').disabled = false;
+      $('start-controls').disabled = !keyboardBindings;
       $('start-feedback').disabled = false;
       terminal.finish();
       const reloadGame=graphicsRestore.recovered();
@@ -1346,6 +1395,7 @@ export async function createGameApp() {
     carrierDiagnostics?.dispose();
     tribute.preview.dispose();
     cycleTuning?.dispose();
+    keyBindingsDialog.dispose();
     cycleRendererControl.dispose();
     performanceWatch.dispose();
     menuWarmup.dispose();disposeErrorChoices();disposeDetachedChoices();

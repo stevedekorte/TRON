@@ -12,7 +12,7 @@ test('controls help: the cycle and tank panels have their own groups, controller
  const tank=controlsHelpGroups({cycle:false});
  assert.deepEqual(headings(tank),['DRIVING','WEAPONS','CAMERA','CONTROLLER (STANDARD MAPPING)','GAME']);
  assert.ok(tank.at(-2).includes('LEFT STICK / TURRET + GUNNER AIM'));
- assert.deepEqual(tank.at(-1),['GAME','ESC / HOME']);
+ assert.deepEqual(tank.at(-1),['GAME','ESC / HOME','CONTROLS ON THE PROGRAM MENU / CHANGE KEYS']);
 });
 
 test('controls help: touch groups come first on the device that has them',()=>{

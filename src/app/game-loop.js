@@ -1,3 +1,4 @@
+import { vrMode } from '../xr/vr-mode.js';
 export const LOOP_TIMING = Object.freeze({
   fixedSeconds: 1 / 60,
   cycleFixedSeconds: 1 / 120,
@@ -13,11 +14,12 @@ export const simulationStepSeconds=run=>run.playerVehicle==='cycle'&&!run.cycleR
 export class GameLoop {
   constructor({
     frame,
-    hidden = () => document.hidden,
+    // Frames come from a VR headset while one is presenting (src/xr/vr-mode.js).
+    hidden = () => document.hidden && !vrMode.active,
     backgroundAllowed = () => false,
     clock = () => performance.now(),
-    requestFrame = (fn) => requestAnimationFrame(fn),
-    cancelFrame = (id) => cancelAnimationFrame(id),
+    requestFrame = (fn) => vrMode.requestFrame(fn),
+    cancelFrame = () => vrMode.cancelFrame(),
     setTimer = (fn, ms) => setTimeout(fn, ms),
     clearTimer = (id) => clearTimeout(id),
   }) {

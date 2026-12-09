@@ -51,6 +51,7 @@ import {createFilmFinishPass} from './film-finish.js';
 import { createWorld } from './world.js';
 import { createRecognizer, cloneEnemyTank } from './models.js';
 import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
+import { vrMode } from '../xr/vr-mode.js';
 
 
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
@@ -165,6 +166,9 @@ export class View {
     this.renderer.info.autoReset = false;
     this.renderer.toneMapping = GAME_LIGHTING.toneMapping;
     this.renderer.toneMappingExposure = GAME_LIGHTING.exposure;
+    vrMode.attach(this.renderer);
+    // The headset owns the drawing size while presenting; catch up when VR ends.
+    this.stopVrWatch=vrMode.onChange(()=>{if(!vrMode.active&&this.composer)setTimeout(()=>{if(!vrMode.active&&!this.renderer.xr.isPresenting)this.resize();});});
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x03050c);
     this.horizon = new Horizon(this.scene, map);
@@ -323,6 +327,7 @@ export class View {
   }
 
   resize() {
+    if (vrMode.active) return;
     const w = window.innerWidth,
       h = window.innerHeight;
     this.camera.aspect = w / h;
@@ -519,6 +524,8 @@ export class View {
     this.mazeShadows.refreshDamage(this.world.slabs,this.wallDamage.revision);
     this.horizon.update(this.camera, !preview && !this.cameraRig.referenceCamera);
     this.updateShadows(run);
+    // A VR headset gets the scene drawn once per eye, without the screen's post-processing.
+    if(vrMode.active){this.povCycles?.hide();vrMode.render(this.renderer,this.scene,this.camera,mode);return;}
     if(this.cycleRendererMode==='pov'){
       this.povCycles.prepare();
       try{this.povCycles.edges.render(this.renderer,this.povCycles.root,this.camera);this.composer.render(dt);}finally{this.povCycles.restore();}
@@ -836,6 +843,7 @@ export class View {
   }
 
   dispose() {
+    this.stopVrWatch?.();
     this.renderDisposed=true;this.cycleRendererRequest=(this.cycleRendererRequest??0)+1;this.povCycles?.dispose();this.povCycles=null;
     if (this.disposed) return;
     this.disposed = true;

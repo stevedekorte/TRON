@@ -89,6 +89,9 @@ body.entering .terminal-encom{opacity:calc(.8 * var(--opening-fade,1));}
 
 #terminal-actions{margin-top:1.12em;font:400 var(--terminal-font-size)/1.12 FilmTerminal,monospace;letter-spacing:.025em;color:inherit;text-shadow:inherit}
 #game-menu{display:flex;flex-direction:column;align-items:stretch;width:max-content;max-width:100%;gap:0}
+/* VR choices (src/xr/vr-menu.js), below the programs, only on headsets. */
+#vr-menu{display:flex;flex-direction:column;align-items:stretch;width:max-content;max-width:100%;gap:0;margin-top:.8em}
+#vr-menu[hidden]{display:none}
 .terminal .game-choice{display:flex;align-items:center;gap:1ch;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:none;font:inherit;letter-spacing:inherit;color:inherit;text-shadow:inherit;touch-action:manipulation;outline:none;box-shadow:none}
 .game-choice .menu-marker{width:1ch;visibility:hidden}
 .game-choice[aria-pressed="true"] .menu-marker{visibility:visible}
