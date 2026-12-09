@@ -14675,6 +14675,29 @@
       "sha256": "39b46079e78c16b44488ce7f2ab0b0e9ab42a01c07c23f8555b680fec5f5266c",
       "deploymentPolicy": "reference-only",
       "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-54bbd694b14bfe03",
+      "category": "audio",
+      "path": "assets/runtime/audio/tower guardian.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/_index.md"
+      ],
+      "transformations": "User-supplied tower_guardian.wav (48 kHz stereo PCM, 8.47 s, with an embedded cover image). Cover image and metadata dropped, +9 dB gain, encoded to 160 kbps MP3. The WAV master is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -i tower_guardian.wav -map 0:a -map_metadata -1 -af volume=9dB -c:a libmp3lame -b:a 160k \"tower guardian.mp3\""
+      ],
+      "bytes": 170444,
+      "sha256": "cf15f3ba3272905f0a75cf914716ed92d496c153142097578f4254e6503d958d",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
     }
   ],
   "duplicateContent": [
