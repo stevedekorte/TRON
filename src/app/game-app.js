@@ -4,12 +4,12 @@ import {loadExitRoute} from '../game/exit-route.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
 import {markPlay} from '../analytics/mark-play.js';
-import {reportError,setErrorContext,describeGpu,buildErrorReport,sendPerformanceReport} from '../analytics/error-reporter.js';
+import {reportError,setErrorContext,describeGpu} from '../analytics/error-reporter.js';
 import {PlayTracker} from '../analytics/play-tracker.js';
 import {CycleTouchControls} from '../ui/cycle-touch-controls.js';
 import {TankTouchControls} from '../ui/tank-touch-controls.js';
 import {createMultiplayerOffer} from './multiplayer-offer.js';
-import {feedbackBodyParameter} from './feedback-email.js';
+import {createFeedback} from './feedback.js';
 import {setupErrorChoices} from '../ui/error-choices.js';
 import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
 import {controlsHelpGroups,controlsHelpText} from '../ui/controls-help.js';
@@ -163,18 +163,7 @@ export async function createGameApp() {
   const performanceWatch=new PerformanceWatch({getView:()=>view,getRun:()=>run,getMode:()=>mode,getGame:()=>selectedGame,getRendererControl:()=>cycleRendererControl,getWarmup:()=>menuWarmup});
   // Ending screens (credits, Clu's death) are not the idle menu: no compiling there.
   const menuWarmup=new MenuWarmup({getView:()=>view,getMode:()=>endingStage?'ending':mode,getCycleGame:()=>cycleGame(),getRendererControl:()=>cycleRendererControl});
-  // The Board has no mail app: FEEDBACK becomes SEND PERFORMANCE REPORT, sent
-  // through the error API with the same metrics as the automatic slow-play prompt.
-  const feedbackLabel=$('start-feedback').lastElementChild,BOARD_REPORT_LABEL='SEND PERFORMANCE REPORT';
-  if(globalThis.tronBoardDevice)feedbackLabel.textContent=BOARD_REPORT_LABEL;
-  let boardReportBusy=false;
-  async function sendBoardReport(){
-    if(boardReportBusy)return;boardReportBusy=true;feedbackLabel.textContent='SENDING REPORT…';
-    const report=buildErrorReport('performance','Player report from the Board console (SEND PERFORMANCE REPORT)',{metrics:performanceWatch.metrics()});
-    const sent=await sendPerformanceReport(report).catch(()=>false);
-    feedbackLabel.textContent=sent?'REPORT SENT. THANKS.':'COULD NOT SEND THE REPORT';
-    setTimeout(()=>{feedbackLabel.textContent=BOARD_REPORT_LABEL;boardReportBusy=false;},1000);
-  }
+  const feedback=createFeedback({label:$('start-feedback').lastElementChild,getView:()=>view,menuWarmup,performanceWatch});
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
@@ -271,15 +260,7 @@ export async function createGameApp() {
   }});
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
-    if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){
-      if(globalThis.tronBoardDevice){void sendBoardReport();return;}
-      const quality=view?.adaptiveAA?.quality;
-      window.location.assign('mailto:steve@dekorte.com?subject=ENCOM%20TERMINAL%3A%20USER%20FEEDBACK'+feedbackBodyParameter({build:import.meta.env.VITE_BUILD_ID,userAgent:navigator.userAgent,gpu:describeGpu(view?.renderer),
-        screen:{width:screen.width,height:screen.height},viewport:{width:innerWidth,height:innerHeight},devicePixelRatio,
-        cpuCores:navigator.hardwareConcurrency,deviceMemoryGB:navigator.deviceMemory,touchPoints:navigator.maxTouchPoints,
-        quality,cycleRenderer:view?.cycleRendererMode,warmup:menuWarmup.summary()}));
-      return;
-    }
+    if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){feedback.send();return;}
     const homeSelection=mode==='ready'&&!endingStage;
     if(homeSelection){
       void sound.unlock().catch(e=>console.warn('Audio unavailable; continuing silently.',e.message));

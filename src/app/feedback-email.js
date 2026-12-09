@@ -2,7 +2,7 @@
 // their message, so a bug report arrives with the graphics card, browser and
 // screen without asking. Nothing is sent until the player sends the email, and
 // the details are plain text they can read or delete. The address and subject
-// stay in game-app.js; this builds the body parameter appended to that link.
+// are in feedback.js; this builds the body parameter appended to that link.
 export const FEEDBACK_EMAIL=Object.freeze({
   maxBodyChars:1500, // some mail clients truncate long mailto: links
 });
