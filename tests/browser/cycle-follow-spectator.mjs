@@ -21,7 +21,7 @@ try{
  await page.keyboard.press('ArrowRight');
  await page.waitForFunction(()=>__tron.state.cycleFollowId===0);
  await page.waitForFunction(()=>document.querySelector('#cycle-controls').textContent.includes('ENTER TO RESTART'));
- assert.equal(await page.locator('#cycle-controls').textContent(),'CYCLE DETROYED - ARROW KEYS TO FOLLOW - ENTER TO RESTART');
+ assert.equal(await page.locator('#cycle-controls').textContent(),'CYCLE DESTROYED - ARROW KEYS TO FOLLOW - ENTER TO RESTART');
  await page.keyboard.down('KeyK');await page.waitForFunction(()=>__tron.state.followZoom>3);await page.keyboard.up('KeyK');
  const zoom=await page.evaluate(()=>({follow:__tron.state.followZoom,aerial:__tron.state.aerialZoom}));
  for(const [key,id] of [['ArrowRight',2],['ArrowRight',3],['ArrowLeft',2],['ArrowLeft',0],['ArrowLeft',5],['ArrowRight',0]]){

@@ -30,6 +30,11 @@
 
 - [Project organization plan](organization/): Clear ownership for code, assets, references and generated output
 
+## Plans
+
+- [Plans](plans/): Work planned or in progress, one page per plan
+- [VR headsets (WebXR) follow-up](plans/vr/): Released without a headset to test on; shaped by player feedback
+
 ## Refactoring review and design
 
 - [Refactoring review and design](refactoring/): Explicit ownership, reproducible worlds and composed controllers

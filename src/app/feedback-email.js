@@ -10,7 +10,7 @@ export const FEEDBACK_EMAIL=Object.freeze({
 const value=v=>v==null||v===''?'unknown':String(v);
 
 /** Machine-detail lines for the email body. Only device and game facts; nothing personal. */
-export function machineInfoLines({build,userAgent,gpu,screen,viewport,devicePixelRatio,cpuCores,deviceMemoryGB,touchPoints,quality,cycleRenderer,warmup}={}){
+export function machineInfoLines({build,userAgent,gpu,screen,viewport,devicePixelRatio,cpuCores,deviceMemoryGB,touchPoints,quality,cycleRenderer,warmup,vr}={}){
   const lines=[
     `Build: ${value(build)}`,
     `Browser: ${value(userAgent)}`,
@@ -21,6 +21,7 @@ export function machineInfoLines({build,userAgent,gpu,screen,viewport,devicePixe
   if(quality)lines.push(`Quality: ${quality.ratio}x / ${quality.samples} samples`);
   if(cycleRenderer)lines.push(`Cycle renderer: ${cycleRenderer}`);
   if(warmup)lines.push(`Shader warm-up: ${warmup.complete?'complete':'incomplete'}${warmup.boot?` at boot in ${((warmup.bootMs??0)/1000).toFixed(1)} s`:''}`);
+  if(vr)lines.push(`VR: ${vr}`);
   return lines;
 }
 

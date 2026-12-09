@@ -877,6 +877,7 @@ Project cleanup proposal: [Project organization plan](organization/index.html). 
 <a class="card" href="sounds/index.html"><h3>Sound library</h3><p>Listen to sound candidates, compare current effects, and browse future resources.</p><span class="arrow">View &rarr;</span></a>
 <a class="card" href="refactoring/index.html"><h3>Refactoring design</h3><p>Code review, object ownership and an incremental cleanup plan.</p><span class="arrow">View &rarr;</span></a>
 <a class="card" href="validation/index.html"><h3>Validation</h3><p>Browser checks, measured results and remaining review.</p><span class="arrow">View &rarr;</span></a>
+<a class="card" href="plans/index.html"><h3>Plans</h3><p>Planned and in-progress work, starting with the VR follow-up.</p><span class="arrow">View &rarr;</span></a>
 <a class="card" href="history/index.html"><h3>History</h3><p>Original milestones, earlier plans, and development notes.</p><span class="arrow">View &rarr;</span></a>
 </div>
 
@@ -3465,3 +3466,15 @@ Behaviour is unchanged; these move self-contained parts into their own modules:
 - [x] Controller buttons during play come from the same bindings; sticks, d-pad, B, Back and Start stay fixed. Gamepad and touch key events carry original codes and are not translated again. The help panel and the "that key does nothing" hint are generated from the bindings; key names follow the player's keyboard layout where Chrome reports it.
 - [x] SHOW TOUCH CONTROLS ON THIS SCREEN (CONTROLS, offered only where the browser reports a touch screen and the device is not already a phone, tablet or the Board): turns on the light cycle's and Clu's touch controls on a laptop or desktop with a touch display. Off by default; saved per browser (`src/app/touch-preference.js`); takes effect at once. These displays, tablets (shorter screen side at least 600 px) and the Board use the row of touch buttons (`.touch-buttons`); phones keep the light cycle's edge zones, and the help panel describes whichever is shown.
 - [x] Checks: 844 unit tests (`tests/unit/key-bindings.test.js`). In Chrome: rebinding arena turn-left to H makes H turn and A do nothing; Clu's turret-left on G turns the turret and J does nothing; the help panel shows the new keys; CHANGE KEYS returns to the help panel.
+
+## VR follow-up: HUD in the headset, pinches, rounds, adaptive resolution — December 9
+
+Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/index.html) section). Released without a headset to test on; adjusted from player feedback.
+
+- [x] HUD panel in the headset (`src/xr/vr-hud.js`): about 1.6 m ahead and 25° below eye level, fixed to the vehicle's heading, drawn over the scene, sized to its content. It mirrors the page HUD's visible meters (turbo, brake, health, stored shots) and notices (round result, the cycle status line in controller terms, speed and arena notices, power-ups, system warnings, the multiplayer offer and its choice). Redrawn only on change, at most five times a second; created on the first VR frame.
+- [x] Pinches (Apple Vision Pro gaze and pinch, Quest hand tracking) press buttons of the virtual VR gamepad: in the cycle games left/right pinch turns left/right; in CLU the right pinch fires and the left holds turbo. A pinch shorter than a frame still counts. The virtual pad is offered for the whole session so the first pinch is not lost.
+- [x] B on the right controller acts as Start in VR: restart after a round, choose in the multiplayer offer.
+- [x] Resolution adapts between sessions: after 10 s of a session, more than 25% of frames over 1.5× the headset's frame interval lowers the next session's resolution by 0.15 (minimum 0.6×); under 5% raises it by 0.1. Saved per browser (`tron-vr-scale`).
+- [x] FEEDBACK emails include a VR line when the browser offers VR (sessions this visit, last frame rate and resolution); error reports note `vr` while presenting.
+- [x] Fixed the "CYCLE DETROYED" typo in the spectator status line.
+- [x] Checks: 848 unit tests (pinch mapping, pinch sources, resolution steps, the feedback line, B as Start). Mock headset in Chrome: the panel shows in both eyes with CLU's meters and the cycle status after a crash; right and left pinches turn the cycle; B restarts while staying in VR; no errors. Without a headset: the spectator browser test, custom bindings and touch-display checks pass unchanged.

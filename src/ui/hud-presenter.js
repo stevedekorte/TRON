@@ -127,7 +127,7 @@ export class HudPresenter {
     resultText.textContent=result?(race.winner==null?'TIED MATCH!':`${LIGHT_CYCLES.teamNames[race.winner]} TEAM WINS`):'';
     const dead=cycleMode&&!race.cycles[race.playerId].alive;
     cycleControls.hidden=!run.arenaWaiting&&(!dead||result);
-    cycleControls.textContent=run.arenaWaiting?'LOADING CYCLE ARENA...':dead?'CYCLE DETROYED - ARROW KEYS TO FOLLOW - ENTER TO RESTART':'MATCH COMPLETE · RETURN / NEW MATCH';
+    cycleControls.textContent=run.arenaWaiting?'LOADING CYCLE ARENA...':dead?'CYCLE DESTROYED - ARROW KEYS TO FOLLOW - ENTER TO RESTART':'MATCH COMPLETE · RETURN / NEW MATCH';
     if(run.multiplayer){
       const mp=run.multiplayer;
       cycleControls.hidden=false;

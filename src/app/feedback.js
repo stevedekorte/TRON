@@ -4,6 +4,7 @@
 // sent through the error API with the same metrics as the automatic slow-play prompt.
 import {feedbackBodyParameter} from './feedback-email.js';
 import {describeGpu,buildErrorReport,sendPerformanceReport} from '../analytics/error-reporter.js';
+import {vrMode} from '../xr/vr-mode.js';
 
 export const BOARD_REPORT_LABEL='SEND PERFORMANCE REPORT';
 const FEEDBACK_LINK='mailto:steve@dekorte.com?subject=ENCOM%20TERMINAL%3A%20USER%20FEEDBACK';
@@ -24,7 +25,7 @@ export function createFeedback({label,getView,menuWarmup,performanceWatch,board=
     window.location.assign(FEEDBACK_LINK+feedbackBodyParameter({build:import.meta.env.VITE_BUILD_ID,userAgent:navigator.userAgent,gpu:describeGpu(view?.renderer),
       screen:{width:screen.width,height:screen.height},viewport:{width:innerWidth,height:innerHeight},devicePixelRatio,
       cpuCores:navigator.hardwareConcurrency,deviceMemoryGB:navigator.deviceMemory,touchPoints:navigator.maxTouchPoints,
-      quality:view?.adaptiveAA?.quality,cycleRenderer:view?.cycleRendererMode,warmup:menuWarmup.summary()}));
+      quality:view?.adaptiveAA?.quality,cycleRenderer:view?.cycleRendererMode,warmup:menuWarmup.summary(),vr:vrMode.summary()}));
   }
   return {send(){if(board)void sendBoardReport();else openEmail();}};
 }

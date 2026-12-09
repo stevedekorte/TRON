@@ -188,7 +188,7 @@ export async function createGameApp() {
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
-      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',view?`cycles:${view.cycleRendererMode}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:''].filter(Boolean).join(' ')};
+      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',vrMode.active?'vr':'',view?`cycles:${view.cycleRendererMode}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:''].filter(Boolean).join(' ')};
   });
   let arenaLoad=null,solarLoad=null,solarPlaySeconds=0;
   function loadSolarInBackground(){
@@ -1125,7 +1125,7 @@ export async function createGameApp() {
     multiplayerOffer.update();
     const controllerPlaying=mode==='running'&&!controlsHelpOpen&&!exitConfirm.open&&!cycleTuning?.open&&!view.cameraRig.freeCamera.active;
     // In VR the page may lose focus; the headset's controllers arrive as one more gamepad.
-    const controller=gamepadController.poll(vrMode.gamepads(),{active:vrMode.active||windowFocused&&!document.hidden,cycle:run.playerVehicle==='cycle',playing:controllerPlaying,padBindings:keyBindings.padTable(bindingSet())});
+    const controller=gamepadController.poll(vrMode.gamepads({cycle:run.playerVehicle==='cycle'}),{active:vrMode.active||windowFocused&&!document.hidden,cycle:run.playerVehicle==='cycle',playing:controllerPlaying,padBindings:keyBindings.padTable(bindingSet())});
     inputController.gamepadKeys=controllerPlaying?controller.held:new Set();
     inputController.gamepadAxes=controllerPlaying?controller.axes:{};
     if(controller.active)idleTime=0;
