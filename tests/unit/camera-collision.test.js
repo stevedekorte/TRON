@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Vector3} from 'three';
-import {clipCameraSegment,constrainCamera,CAMERA_CLEARANCE} from '../../src/rendering/camera-collision.js';
+import {clipCameraSegment,constrainCamera,pullInCameraPath,CAMERA_CLEARANCE} from '../../src/rendering/camera-collision.js';
 import {CameraRig} from '../../src/rendering/camera-rig.js';
 import {createRun} from '../../src/simulation/run.js';
 
@@ -131,4 +131,15 @@ test('killer follow transition sweeps around maze walls without crossing their f
   const previous=rig.camera.position.clone();rig.deathCamera.update(rig,run,1/60,'running');clear(previous,rig.camera.position);clear(rig.camera.position);
  }
  assert(rig.camera.position.x>10,'reach the killer side of the wall');
+});
+test('a stalled camera pulls in toward the vehicle instead of climbing the wall',()=>{
+ // The vehicle sits beside the wall; the camera has swung round behind the wall's end.
+ const anchor=new Vector3(2,3.5,0),wanted=new Vector3(12,4,-2),previous=new Vector3(2,4,-14);
+ const path=pullInCameraPath(world,previous,anchor,wanted);
+ assert.ok(path,'a pull-in path exists');
+ for(const [a,b] of [[previous,path[0]],...path.slice(1).map((q,i)=>[path[i],q])])clear(a,b);
+ assert.ok(path.every(q=>q.y<=previous.y+1e-9),'never higher than the camera was');
+ const recovery={active:false};let camera=previous.clone();
+ for(let i=0;i<60;i++){const next=wanted.clone();constrainCamera(world,anchor,next,camera,CAMERA_CLEARANCE.radiusMeters,true,recovery,1/60);clear(camera,next);clear(next);camera=next;
+  assert.ok(camera.y<=4+1e-6,`camera stays low (${camera.y.toFixed(2)} m)`);}
 });

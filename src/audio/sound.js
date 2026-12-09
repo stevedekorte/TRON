@@ -1,3 +1,4 @@
+import {playPowerUp,playTankWake,POWER_UP_SOUND} from './power-up-sounds.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
 import {CycleExitVoice} from './cycle-exit-voice.js';
 import {CycleSpeedVoice,CYCLE_SPEED_VOICE} from './cycle-speed-voice.js';
@@ -16,6 +17,9 @@ import { DEFAULT_WORLD, worldFor } from '../levels/scenario.js';
 import { TELEPORT_SOUND, teleportSamples } from './teleport.js';
 import endOfLineUrl from '../../assets/runtime/audio/END OF LINE.mp3?url';
 import cluCannonUrl from '../../assets/runtime/audio/clue fire.mp3?url';
+import towerGuardianUrl from '../../assets/runtime/audio/tower guardian.mp3?url';
+// Played over the I/O beam music when Clu lights the beam (starts a data transfer).
+export const TOWER_GUARDIAN=Object.freeze({gain:1});
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
 import { TANK_EXPLOSION, tankExplosionSamples } from './tank-explosion.js';
@@ -188,13 +192,15 @@ export class Sound {
   }
   async loadSamples() {
     await Promise.all(
-      [...files, ...keyFiles, 'end-of-line'].map(async (name) => {
+      [...files, ...keyFiles, 'end-of-line', 'tower-guardian'].map(async (name) => {
         try {
           const response = await fetch(
             name === 'end-of-line'
               ? endOfLineUrl
               : name === 'clu-cannon'
                 ? cluCannonUrl
+              : name === 'tower-guardian'
+                ? towerGuardianUrl
               : publicAssetUrl('assets/audio/'+name+'.wav'),
           );
           if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -421,8 +427,27 @@ export class Sound {
       this.terminalTone('access');
       return;
     }
+    // The labyrinth's dead ends (src/simulation/dead-ends.js).
+    if (type === 'powerUp') {
+      playPowerUp(this.context, this.master, event.kind);
+      return;
+    }
+    if (type === 'tankWake') {
+      const emitter = stereoEmitter(this.context, this.master, POWER_UP_SOUND.wake.refDistance);
+      emitter.gain.gain.value = 1;
+      emitter.position(event.x, event.y ?? 2, -event.s, 0);
+      playTankWake(this.context, emitter);
+      return;
+    }
     if (type === 'dataTransfer' || type === 'dataRingOpen') {
       this.musicDirector.requestMusic(type === 'dataTransfer' ? 'enter' : 'afterglow', event.id);
+      if (type === 'dataTransfer' && this.samples['tower-guardian']) {
+        const gain = this.context.createGain();
+        gain.gain.value = TOWER_GUARDIAN.gain;
+        gain.connect(this.master);
+        const voice = this.source(this.samples['tower-guardian'], gain);
+        voice.onended = () => { voice.disconnect(); gain.disconnect(); this.sources.delete(voice); };
+      }
       const buffer = this.samples[type === 'dataTransfer' ? 'data-ring-close' : 'data-ring-open'];
       if (buffer) {
         const emitter = stereoEmitter(this.context, this.master, 35);

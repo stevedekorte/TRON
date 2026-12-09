@@ -48,6 +48,8 @@ export function canSeeClu(e,clu) {
   const hullError=Math.abs(angleDelta(e.yaw,bearing));
   const turretError=e.kind==='ground'?Math.abs(angleDelta(e.yaw+(e.turretYaw||0),bearing)):Infinity;
   if(distance>nearRange&&Math.min(hullError,turretError)>SENSORS.fov/2)return false;
+  // Powered-down dead-end tanks, and anyone looking at a cloaked Clu, see only the near range (dead-ends.js).
+  if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
   return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8});
 }
 function remember(e,sighting,now) {

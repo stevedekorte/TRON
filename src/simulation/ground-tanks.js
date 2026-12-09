@@ -20,7 +20,7 @@ import {raiseAlert} from './alertness.js';
 import {CARRIER,carrierFor} from '../game/carrier.js';
 import {clamp,angleDelta,config} from '../game/config.js';
 const {MAZE_INSTANCES}=DEFAULT_WORLD;
-import {SENSORS,predict} from './recognizers.js';
+import {SENSORS,SURPRISE,predict} from './recognizers.js';
 import {formationTarget} from './formation.js';
 import {intercept} from './intercept.js';
 export const ESCORT={count:2,turnRate:.8,turretRate:1.3,fireRange:340,spacing:38,damageAlertSeconds:5,damageProbeDistance:80};
@@ -94,6 +94,17 @@ export function* prepareGroundTanks(random,world,config){
   return attachWorld({...position,index,id:100+index,kind:'ground',role:patrol?'patrol':'escort',patrolSeed:Math.floor(random()*4294967296),weaponSeed:Math.floor(random()*4294967296),patrolGoal:null,alertUntil:0,y:3.8,yaw:patrol?random()*Math.PI*2:-Math.PI/2,turretYaw:0,speed,vx:speed,vs:0,vy:0,state:patrol?'patrol':'escort',health:position.boss?BOSS_TANK.health:BOSS_TANK.normalHealth,hit:0,recoil:0,cooldown:index*.2,memory:null,canSee:false,targetGone:false,nextSense:index*.025,nextRadio:0,lastBroadcast:-Infinity,neutralizationSent:false,goal:null,nextRoute:0,path:[]},world);
  });
 }
+/** A tank powered down at a labyrinth dead end, facing out (dead-ends.js). It wakes on
+ *  a near sighting, a sound, a radio report or a hit, then patrols like the others. */
+export function createDormantTank(spot,index,world,random){
+ return attachWorld({x:spot.x,s:spot.s,mazeId:spot.mazeId,boss:false,index,id:100+index,kind:'ground',role:'patrol',dormant:true,deadEnd:spot.deadEnd,patrolSeed:Math.floor(random()*4294967296),weaponSeed:Math.floor(random()*4294967296),patrolGoal:null,alertUntil:0,y:3.8,yaw:spot.yaw,turretYaw:0,speed:0,vx:0,vs:0,vy:0,state:'patrol',health:BOSS_TANK.normalHealth,hit:0,recoil:0,cooldown:0,memory:null,canSee:false,targetGone:false,nextSense:index*.025,nextRadio:0,lastBroadcast:-Infinity,neutralizationSent:false,goal:null,nextRoute:0,path:[]},world);
+}
+/** A dormant tank wakes: it powers up, pauses as if surprised, and joins the patrol. */
+function wake(e,run){
+ e.dormant=false;e.wokeAt=run.time;e.nextRoute=0;
+ e.surprisedUntil=Math.max(e.surprisedUntil||0,run.time+SURPRISE.facingSeconds);
+ run.events?.push({type:'tankWake',id:e.id,x:e.x,y:2,s:e.s});
+}
 function patrolGoal(e,now,others){
  const world=worldFor(e),court=e.boss?world.MAZE_INSTANCES.find(m=>m.id===e.mazeId):null;
  const patrolCells=groundPatrolCells(world,configFor(e));
@@ -148,6 +159,10 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
  let planner=groundPlanners.get(run);if(!planner){planner=new GroundRoutePlanner();groundPlanners.set(run,planner);}
  planner.update(active);
  for(const e of active){
+  if(e.dormant){
+   if(e.memory||hearingGoal(e,run.time)||run.time<(e.threatUntil||0))wake(e,run);
+   else{e.speed=0;e.vx=e.vs=0;e.hit=Math.max(0,e.hit-dt*4);continue;}
+  }
   if(e.turretHeading==null)e.turretHeading=e.yaw+e.turretYaw;
   e.cooldown=Math.max(0,e.cooldown-dt);e.recoil=Math.max(0,e.recoil-dt*4);e.hit=Math.max(0,e.hit-dt*4);
   if(e.memory&&run.time-e.memory.seenAt>SENSORS.memorySeconds){e.memory=null;e.canSee=false;e.goal=null;}

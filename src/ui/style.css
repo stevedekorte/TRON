@@ -105,6 +105,10 @@ body.cycle-loading::after{content:'';position:fixed;inset:0;z-index:20;backgroun
 #vehicle-meters{position:fixed;top:24px;right:24px;width:12em;max-width:calc(100vw - 48px);display:grid;gap:.85em;pointer-events:none}
 #vehicle-meters .turbo-indicator{position:static;width:100%;gap:.35em;letter-spacing:.025em}
 #vehicle-meters .turbo-meter,#vehicle-meters #shots-meter{height:.18em;min-height:3px}
+/* Power-ups from the labyrinth's dead ends (src/simulation/dead-ends.js): one line each, in its colour. */
+#power-up-status{white-space:pre-line}
+#power-up-status[hidden],body.playing-cycle #power-up-status{display:none}
+#power-up-status .repair{color:#5dff9a}#power-up-status .rapidFire{color:#ff5ad1}#power-up-status .radar{color:#ffe45c}#power-up-status .cloak{color:#b08cff}
 .sim-hint,#cycle-controls{left:24px;right:calc(12 * var(--game-font-size) + 48px)}
 .system-notice.transient{animation:jev-notice-fade 4s linear forwards}
 .system-notice.transient span{display:none}

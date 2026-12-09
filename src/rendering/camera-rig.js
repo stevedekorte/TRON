@@ -335,7 +335,9 @@ export class CameraRig {
       const spectatorFramed=observing?frameSpectatorOpponent(this,cycleRace,bike,pose,mode==='paused'?0:dt,this.spectatorGlance):false;
       if(!spectatorFramed)this.spectatorOrbit=null;
       const openingRoll=this.cycleOpening===null?0:applyCycleOpening(this.cycleOpening,cycleRace.site,this.desired,this.lookDesired);
-      const cycleAnchor=cycleCameraAnchor(pose,cycleRace,CYCLE_CAMERA.wallAnchorHeightMeters,CAMERA_CLEARANCE.radiusMeters);
+      // No higher than the camera itself, so a wall that shortens the boom
+      // brings the camera in toward the cycle rather than up.
+      const cycleAnchor=cycleCameraAnchor(pose,cycleRace,Math.min(CYCLE_CAMERA.wallAnchorHeightMeters,this.desired.y),CAMERA_CLEARANCE.radiusMeters);
       const cycleWorld=cycleCameraWorld(this.world,cycleRace);
       if(!spectatorFramed&&this.cycleOpening===null&&aerialMix===0&&this.cycleCockpitMix<.01&&cycleWallFollowPosition(cycleWorld,pose,cycleRace,this.desired,cycleAnchor,CAMERA_CLEARANCE.radiusMeters,previousCamera))
         this.lookDesired.lerp(new THREE.Vector3(pose.x,CYCLE_CAMERA.lookHeightMeters,-pose.s),.5);

@@ -5,6 +5,9 @@ import {CLU_AUTOPLAY_ENABLED} from '../game/autoplay.js';
 import {Vector3} from 'three';
 import {assistedRecognizerTarget,ASSIST_MARKER} from '../rendering/assist-target.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
+import {POWER_UPS,effectActive} from '../simulation/dead-ends.js';
+// Active power-ups, each with its HUD line (src/simulation/dead-ends.js).
+const POWER_UP_LINES=[['rapidFire','rapidFireUntil','RAPID FIRE'],['radar','radarUntil','RADAR'],['cloak','cloakUntil','CLOAK']];
 const $ = (id) => document.getElementById(id);
 const RESERVE_REWARD={fillMs:650,glowMs:1100};
 const HEALTH_WARNING = { orange: 0.5, red: 0.25, critical: 0.1 };
@@ -208,10 +211,12 @@ export class HudPresenter {
     const storedShots = run.crushed ? 0 : run.extraShots;
     shotsMeter.setAttribute('aria-valuenow', String(storedShots));
     for (let i = 0; i < shotsMeter.children.length; i++) {
-      const charge = i < storedShots ? 1 : !run.crushed && i === storedShots ? Math.min(1, run.shotRest / CLU_WEAPON.reserveRecharge) : 0;
+      const reserveRecharge = CLU_WEAPON.reserveRecharge * (effectActive(run, 'rapidFireUntil') ? POWER_UPS.rapidFire.rechargeScale : 1);
+      const charge = i < storedShots ? 1 : !run.crushed && i === storedShots ? Math.min(1, run.shotRest / reserveRecharge) : 0;
       shotsMeter.children[i].style.setProperty('--charge', String(charge));
       shotsMeter.children[i].classList.toggle('ready', i < storedShots);
     }
+    this.updatePowerUps(run);
     const roadBike=roadHealthBike;
     const brake=$('cycle-brake');
     brake.hidden=!cycleMode||!!roadBike;
@@ -258,4 +263,14 @@ export class HudPresenter {
         .join('\n');
     }
   }
+  /** Shield count and the seconds left on each active power-up. */
+  updatePowerUps(run){
+    const lines=[];
+    if(run.shield>0)lines.push(['repair',`SHIELD ${'■'.repeat(run.shield)}`]);
+    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key))lines.push([kind,`${label} ${Math.ceil(run[key]-run.time)} S`]);
+    const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
+    const box=$('power-up-status');
+    if(this.powerUpHtml!==html){this.powerUpHtml=html;box.innerHTML=html;box.hidden=!lines.length;}
+  }
+
 }

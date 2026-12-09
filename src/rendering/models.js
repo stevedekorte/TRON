@@ -125,7 +125,9 @@ export async function loadRecognizer() {
     for(let i=0;i<p.count;i+=3) {
       const maxY=Math.max(p.getY(i),p.getY(i+1),p.getY(i+2));
       const x=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3;
-      buckets[maxY< -5.3&&Math.abs(x)>9?(x<0?1:2):0].push(i,i+1,i+2);
+      // Below the seam, only the small plate under the body is within ±4 m;
+      // everything further out is leg (including the foot edges at |x|≈9).
+      buckets[maxY< -5.3&&Math.abs(x)>RECOGNIZER_FOLD.plateHalfWidthMeters?(x<0?1:2):0].push(i,i+1,i+2);
     }
     buckets.forEach((indices,bucket)=>{
       if(!indices.length)return;
@@ -139,8 +141,21 @@ export async function loadRecognizer() {
     });
     source.dispose();mesh.geometry.dispose();
   }
+  // Folding turns each leg half a turn about its own centre and slides it in
+  // under the plate beneath the body (both measured from the geometry).
+  const plate=new THREE.Box3();
+  for(const mesh of root.children)if(mesh.isMesh){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++)if(p.getY(i)< -5.3)plate.expandByPoint(new THREE.Vector3(p.getX(i),p.getY(i),p.getZ(i)));
+  }
+  const plateCenter=plate.isEmpty()?new THREE.Vector3():plate.getCenter(new THREE.Vector3());
+  for(const leg of legs){
+    const center=new THREE.Box3().setFromObject(leg).getCenter(new THREE.Vector3());
+    leg.userData.fold={pivot:[center.x,center.z],target:[plateCenter.x,plateCenter.z]};
+  }
   return root;
 }
+export const RECOGNIZER_FOLD=Object.freeze({plateHalfWidthMeters:4});
 
 export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eyeColor=RECOGNIZER_EYE.color}={}) {
   const root=template.clone(true);
@@ -170,9 +185,12 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
     const t=THREE.MathUtils.clamp(fold,0,1),smooth=t*t*(3-2*t);
     legs.forEach((leg,i)=>{
       const side=i?1:-1,angle=side*smooth*Math.PI;
+      const {pivot:[px,pz],target:[tx,tz]}=leg.userData.fold;
       leg.rotation.y=angle;
-      // Rotate around each leg's center while the mounts slide inward.
-      leg.position.set(side*15*(1-Math.cos(angle))-side*13*smooth,0,side*15*Math.sin(angle));
+      // Rotate around the leg's own centre (p − R·p) while that centre slides
+      // in under the plate beneath the body.
+      const c=Math.cos(angle),s=Math.sin(angle);
+      leg.position.set(px-(px*c+pz*s)+(tx-px)*smooth,0,pz-(-px*s+pz*c)+(tz-pz)*smooth);
     });
   }
   const eye=configureRecognizerEye(material,eyeColor);

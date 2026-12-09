@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createScenario} from '../../src/levels/scenario.js';
+import {createRun,updateWeapons} from '../../src/simulation/run.js';
+import {groundTankCount,reactToGroundHit} from '../../src/simulation/ground-tanks.js';
+import {canSeeClu,SENSORS} from '../../src/simulation/recognizers.js';
+import {LABYRINTH_DEAD_ENDS} from '../../src/levels/labyrinth-dead-ends.js';
+import {deadEndSites,rollDeadEnds,collectPowerUps,DEAD_ENDS,POWER_UPS} from '../../src/simulation/dead-ends.js';
+import {CLU_HEALTH,CLU_WEAPON} from '../../src/game/config.js';
+import {step} from '../../src/simulation/run.js';
+
+const {world}=createScenario({layout:'blueprint',centralLabyrinth:true,outerMazes:false});
+
+test('dead ends: the labyrinth has dozens, each on open floor facing back down its corridor',()=>{
+ assert.ok(LABYRINTH_DEAD_ENDS.length>=30,`${LABYRINTH_DEAD_ENDS.length} dead ends`);
+ const sites=deadEndSites(world);
+ assert.equal(sites.length,LABYRINTH_DEAD_ENDS.length);
+ for(const d of sites){
+  assert.ok(world.freePosition(d.x,d.s,3),`dead end ${d.index} is clear of walls`);
+  // Ahead (out of the dead end) is open; behind is the closed end.
+  const ahead={x:d.x-Math.sin(d.yaw)*8,s:d.s+Math.cos(d.yaw)*8,y:2};
+  assert.ok(world.wallIntersection({x:d.x,s:d.s,y:2},ahead,0,true)===null,`dead end ${d.index} faces out`);
+ }
+ assert.deepEqual(deadEndSites(createScenario({layout:'authored'}).world),[],'other layouts have none');
+});
+
+test('dead ends: the roll is seeded, about half empty, a quarter tanks, a quarter power-ups',()=>{
+ assert.deepEqual(rollDeadEnds(7,world),rollDeadEnds(7,world));
+ let tanks=0,powerUps=0,sites=0;const kinds=new Set();
+ for(let seed=1;seed<=60;seed++){
+  const roll=rollDeadEnds(seed,world,{spawn:null});
+  tanks+=roll.tanks.length;powerUps+=roll.powerUps.length;sites+=deadEndSites(world).length;
+  roll.powerUps.forEach(p=>kinds.add(p.kind));
+  assert.ok(roll.tanks.length<=DEAD_ENDS.maxTanks);
+ }
+ assert.ok(Math.abs(powerUps/sites-.25)<.04,`power-ups ${powerUps/sites}`);
+ assert.ok(tanks/sites>.18&&tanks/sites<=.25,`tanks ${tanks/sites}`);
+ assert.deepEqual([...kinds].sort(),[...POWER_UPS.kinds].sort());
+ const near=rollDeadEnds(3,world).powerUps.concat(rollDeadEnds(3,world).tanks);
+ assert.ok(near.every(p=>Math.hypot(p.x-world.SPAWN.x,p.s-world.SPAWN.s)>=DEAD_ENDS.spawnClearanceMeters));
+});
+
+test('dead ends: a run adds dormant tanks after the usual roster and leaves the roster unchanged',()=>{
+ const run=createRun(1982,world),count=groundTankCount(world);
+ const dormant=run.enemyTanks.filter(e=>e.dormant);
+ assert.ok(dormant.length>0&&run.powerUps.length>0);
+ assert.deepEqual(run.enemyTanks.slice(count).map(e=>e.dormant),dormant.map(()=>true),'dormant tanks come last');
+ assert.equal(new Set(run.enemyTanks.map(e=>e.id)).size,run.enemyTanks.length);
+ const other=createRun(1982,world);
+ assert.deepEqual(other.enemyTanks.map(e=>[e.x,e.s]),run.enemyTanks.map(e=>[e.x,e.s]),'deterministic');
+});
+
+function dormantScene(offsetMeters,{facing=true}={}){
+ const run=createRun(1982,world);
+ const e=run.enemyTanks.find(t=>t.dormant);
+ // Clu straight out along the corridor the tank faces, within its line of sight.
+ const yaw=facing?e.yaw:e.yaw+Math.PI;
+ Object.assign(run,{x:e.x-Math.sin(yaw)*offsetMeters,s:e.s+Math.cos(yaw)*offsetMeters,speed:0,yaw:e.yaw,time:100,radio:[]});
+ for(const other of [...run.enemyTanks,...run.recognizers])if(other!==e&&!other.dormant)other.state='destroyed';
+ return {run,e};
+}
+
+test('dormant tanks: stay put beyond the near range, wake up close with a surprise pause',()=>{
+ const far=dormantScene(SENSORS.groundNearRange+6);
+ if(world.lineOfSight({x:far.e.x,s:far.e.s,y:2.8},{x:far.run.x,s:far.run.s,y:2.8})){
+  const start={x:far.e.x,s:far.e.s};
+  for(let i=0;i<120;i++)step(far.run,{},1/60);
+  assert.ok(far.e.dormant,'not woken by a sighting beyond the near range');
+  assert.deepEqual({x:far.e.x,s:far.e.s},start,'does not move');
+ }
+ const near=dormantScene(SENSORS.groundNearRange-4);
+ for(let i=0;i<30&&near.e.dormant;i++)step(near.run,{},1/60);
+ assert.equal(near.e.dormant,false,'woken by a near sighting');
+ assert.ok(near.e.surprisedUntil>near.e.wokeAt);
+ assert.ok(near.run.events.some(ev=>ev.type==='tankWake'&&ev.id===near.e.id));
+});
+
+test('dormant tanks: a hit wakes them',()=>{
+ const {run,e}=dormantScene(60);
+ // The weapon code reacts to a surviving hit with reactToGroundHit (run.js).
+ reactToGroundHit(e,{vx:0,vs:200},run.time);
+ step(run,{},1/60);
+ assert.equal(e.dormant,false);
+});
+
+function atPowerUp(kind){
+ const run=createRun(1982,world);
+ const p={id:99,kind,x:run.x+2,s:run.s,deadEnd:0,takenAt:null};run.powerUps=[p];run.events=[];
+ collectPowerUps(run);
+ return {run,p};
+}
+
+test('power-ups: repair heals and banks the rest as shield, which absorbs a hit',()=>{
+ const {run,p}=atPowerUp('repair');
+ assert.equal(p.takenAt,run.time);assert.equal(run.health,CLU_HEALTH.max);
+ assert.equal(run.shield,POWER_UPS.repair.maxShield);
+ assert.deepEqual(run.events.map(e=>e.type),['powerUp']);
+ const damaged=createRun(1982,world);damaged.health=1;damaged.powerUps=[{...p,takenAt:null,x:damaged.x,s:damaged.s}];collectPowerUps(damaged);
+ assert.equal(damaged.health,CLU_HEALTH.max);assert.equal(damaged.shield,1);
+ run.projectiles.push({x:run.x,s:run.s-5,y:2,vx:0,vs:300,vy:0,life:1,faction:'enemy',owner:100});
+ for(let i=0;i<20;i++)updateWeapons(run,{},1/60);
+ assert.equal(run.health,CLU_HEALTH.max);assert.equal(run.shield,POWER_UPS.repair.maxShield-1);
+});
+
+test('power-ups: rapid fire halves the reload; cloak hides Clu beyond the near range until firing',()=>{
+ const fast=atPowerUp('rapidFire').run;
+ updateWeapons(fast,{fire:true,firePressed:true},1/60);
+ assert.ok(Math.abs(fast.cooldown-CLU_WEAPON.recharge*POWER_UPS.rapidFire.rechargeScale)<1e-9);
+ const {run}=atPowerUp('cloak');
+ const watcher={...run.enemyTanks.find(e=>!e.dormant),x:run.x,s:run.s-30,yaw:0,turretYaw:0,kind:'ground',y:3.8};
+ Object.defineProperty(watcher,'world',{value:world});
+ const sees=()=>canSeeClu(watcher,run);
+ const open=world.lineOfSight({x:watcher.x,s:watcher.s,y:2.8},{x:run.x,s:run.s,y:2.8});
+ if(open){
+  assert.equal(sees(),false,'cloaked');
+  updateWeapons(run,{fire:true,firePressed:true},1/60);
+  assert.equal(run.cloakUntil,0,'firing ends the cloak');
+  assert.equal(sees(),true);
+ }
+});

@@ -28,6 +28,8 @@ import { CarrierShadows } from './carrier-shadows.js';
 import { MazeShadows } from './maze-shadows.js';
 import { RecognizerShadows } from './recognizer-shadows.js';
 import { DataBeams } from './data-beams.js';
+import { PowerUps } from './power-ups.js';
+import { deadEndSites, DEAD_ENDS, effectActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { gunnerSolution } from '../simulation/gunner-solution.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
@@ -52,6 +54,24 @@ import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
 
 
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
+// Dead-end tanks and power-ups (src/simulation/dead-ends.js).
+const DORMANT_LOOK = Object.freeze({ power: .18, wakeSeconds: 1.2 });
+const RADAR_LOOK = Object.freeze({ hiddenEdgeColor: 0xffe45c, edgeStrength: 3 });
+const CLOAK_LOOK = Object.freeze({ power: .12, shimmer: .1, shimmerHz: .8 });
+/** Scales a vehicle's glow from 0 to 1: emissive surfaces and its trim lines, and with `body` its base colour too. */
+function setCraftPower(craft, power, body = false) {
+  if (craft.power === power) return;
+  craft.power = power;
+  craft.root.traverse(o => {
+    for (const material of o.material ? [].concat(o.material) : []) {
+      const base = material.userData.powerBase ??= { emissive: material.emissiveIntensity, color: material.color?.clone() };
+      if (base.emissive != null) material.emissiveIntensity = base.emissive * power;
+      // Glowing parts carry their light in their colour: emission-named, unlit and line materials.
+      const glow = material.isLineBasicMaterial || material.isMeshBasicMaterial || /Emission/.test(material.name);
+      if ((body || glow) && base.color) material.color.copy(base.color).multiplyScalar(power);
+    }
+  });
+}
 
 const AIRCRAFT_SHADOWS = Object.freeze({ maxCasters: 12, arenaWallDarkness: .88 });
 function gpuName(gl){try{const info=gl.getExtension('WEBGL_debug_renderer_info');return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch{return '';}}
@@ -132,7 +152,8 @@ export class View {
     const groundShadowOption=new URLSearchParams(globalThis.location?.search||'').get('groundShadows');
     if(groundShadowOption==='sharp'||groundShadowOption==='diffuse')config.diffuseGroundShadows=groundShadowOption==='diffuse';
     const RECOGNIZER_STARTS = recognizerStarts(map),
-      GROUND_TANK_COUNT = groundTankCount(map);
+      // Room for the dormant tanks a game may roll at the labyrinth's dead ends (dead-ends.js).
+      GROUND_TANK_COUNT = groundTankCount(map) + (deadEndSites(map).length ? DEAD_ENDS.maxTanks : 0);
     installShaderLogFilter();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -161,6 +182,7 @@ export class View {
     if (arena) this.scene.add(arena);
     await yieldToBrowser();
     this.dataBeams = new DataBeams(this.scene, map);
+    this.powerUps = new PowerUps(this.scene);
     this.teleportPads = createTeleporters(this.world.floor.material, createTeleportPads(map.MAZE_INSTANCES, map.WALL_HEIGHT));
     this.solarSailer = null;
     this.carrier = carrier;
@@ -458,6 +480,7 @@ export class View {
       ]);
     this.updateFog(run,x,s,dt,mode,aerialMix,preview);
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
+    this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode));
     this.updateGunnerTargets(run,gunner);
     this.smaa.enabled = !this.lowQuality;
     this.bloom.strength = config.bloom;
@@ -533,6 +556,10 @@ export class View {
       material.emissiveIntensity = this.turboGlow * (TURBO_GLOW.base + TURBO_GLOW.pulse * pulse);
     }
 
+    // Cloak power-up (dead-ends.js): the hull goes dark with a faint shimmer. Colour only,
+    // so no material changes that would recompile shaders.
+    const cloak = effectActive(run, 'cloakUntil');
+    setCraftPower(this.tank, cloak ? CLOAK_LOOK.power + CLOAK_LOOK.shimmer * (0.5 + 0.5 * Math.sin(run.time * CLOAK_LOOK.shimmerHz * Math.PI * 2)) : 1, true);
     this.tank.tracks.forEach((t, i) => {
       t.material = this.tank.tracks[0].material;
       t.visible = (Math.floor(run.s * 3) + i) % 3 !== 0;
@@ -580,6 +607,8 @@ export class View {
       craft.barrel.position.z = e.recoil * 0.35;
       craft.flash.visible = !e.teleport && e.recoil > 0.75;
       craft.rez.update(null, vehicleTeleportPad(e, run.teleportPads));
+      // Dormant dead-end tanks are powered down; waking brings their lights up over a second.
+      setCraftPower(craft, e.dormant ? DORMANT_LOOK.power : e.wokeAt != null ? Math.min(1, DORMANT_LOOK.power + (run.time - e.wokeAt) / DORMANT_LOOK.wakeSeconds) : 1);
     });
     const enemyShots=run.projectiles.filter(p=>p.faction==='enemy');
     this.shots.count = Math.min(80, enemyShots.length);
@@ -696,9 +725,19 @@ export class View {
 
   /** Gunner view: enemy outlines and the aim solution. */
   updateGunnerTargets(run,gunner){
-    this.enemyOutline.enabled = gunner;
+    // Radar power-up (dead-ends.js): every enemy outlined, through walls too.
+    const radar = effectActive(run, 'radarUntil');
+    this.enemyOutline.enabled = gunner || radar;
+    this.enemyOutline.hiddenEdgeColor.setHex(radar ? RADAR_LOOK.hiddenEdgeColor : 0x000000);
+    this.enemyOutline.edgeStrength = radar ? RADAR_LOOK.edgeStrength : 1.6;
+    if (radar) {
+      this.enemyOutline.selectedObjects = [
+        ...run.enemyTanks.flatMap((enemy, i) => enemy.state === 'destroyed' ? [] : [this.enemyTanks[i].root]),
+        ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || !this.recognizers[i] ? [] : [this.recognizers[i].root]),
+      ];
+    }
     if (gunner) {
-      this.enemyOutline.selectedObjects = run.enemyTanks.flatMap((enemy, i) =>
+      if (!radar) this.enemyOutline.selectedObjects = run.enemyTanks.flatMap((enemy, i) =>
         enemy.state === 'destroyed' ? [] : [this.enemyTanks[i].root],
       );
       if (run.time >= (this.nextGunnerSolution || 0)) {
@@ -708,7 +747,7 @@ export class View {
     } else {
       this.gunnerHit = null;
       this.nextGunnerSolution = 0;
-      this.enemyOutline.selectedObjects = [];
+      if (!radar) this.enemyOutline.selectedObjects = [];
     }
   }
 

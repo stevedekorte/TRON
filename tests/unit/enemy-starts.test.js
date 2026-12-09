@@ -30,7 +30,7 @@ test('large maze starts with 24 separated tank patrols while other formations re
  const run=createRun(1982,world);
  const large=world.MAZE_INSTANCES.find(m=>m.patrols);
  assert(large);
- const tanks=run.enemyTanks.filter(e=>e.role==='patrol'&&!e.boss&&e.mazeId===large.id);
+ const tanks=run.enemyTanks.filter(e=>e.role==='patrol'&&!e.boss&&!e.dormant&&e.mazeId===large.id);
  assert.equal(tanks.length,24);
  assert.equal(run.enemyTanks.filter(e=>e.boss).length,4);
  for(const tank of tanks){

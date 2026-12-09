@@ -16,7 +16,8 @@ import {randomSeed,seededRandom} from '../game/random.js';
 import {updateMouseAim,accelerateMouseAim} from './mouse-aim.js';
 import {stabilizeTurret} from './turret.js';
 import {finishStartup,finishStartupAsync} from './startup-work.js';
-import {prepareGroundTanks,updateGroundTanks,reactToGroundHit} from './ground-tanks.js';
+import {prepareGroundTanks,updateGroundTanks,reactToGroundHit,createDormantTank} from './ground-tanks.js';
+import {rollDeadEnds,collectPowerUps,shieldAbsorbs,effectActive,POWER_UPS,DEAD_ENDS} from './dead-ends.js';
 import {intercept} from './intercept.js';
 import { TANK } from '../game/tank.js';
 import { config, CLU_HEALTH, CLU_WEAPON, GUNNER, gunnerAimScale, TURBO, RECOGNIZER_SCALE, clamp, damp, angleDelta } from '../game/config.js';
@@ -31,6 +32,12 @@ function* prepareRun(seed,world,settings) {
   const run={...SPAWN,seed,inspection:false,teleportPads:createTeleportPads(world.MAZE_INSTANCES,world.WALL_HEIGHT),teleport:null,teleportArrival:null,teleportRevision:0,pursuitSeconds:0,reinforcementsSpawned:0,cruiseThrottle:false,gunner:false,mouseAim:null,turretLocked:false,gunnerLeveling:false,gunnerYawMotion:0,gunnerPitchMotion:0,gunnerZoom:GUNNER.minZoom,aimPitch:0,turretYaw:0,turretHeading:null,turretCentering:false,turboRemaining:0,turboCooldown:0,speed:0,steer:0,time:0,impact:0,status:'running',
     barrelJam:null,nextWallRamAt:-Infinity,carrierHealth:100,carrierHitAt:-Infinity,transferActive:false,carrierSearch:createCarrierSearch(),dataBeams:createDataBeams(random,world),dataCollected:0,enemyTanks:yield* prepareGroundTanks(random,world,config),health:CLU_HEALTH.max,won:false,crushed:false,killedBy:null,cooldown:0,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,fireWasDown:false,recoil:0,shots:0,kills:0,projectiles:[],events:[],recognizers:createRecognizers(random,world),radio:[]};
   if(config.aiMode!=='classic'&&config.aiSmallEncounter){run.recognizers=run.recognizers.slice(0,2);run.enemyTanks=run.enemyTanks.filter(e=>e.role==='patrol'&&e.mazeId===0).slice(0,1);if(run.enemyTanks[0])Object.assign(run.enemyTanks[0],{id:100,index:0});}
+  // Dead ends of the central labyrinth: dormant tanks and power-ups (dead-ends.js).
+  const smallEncounter=config.aiMode!=='classic'&&config.aiSmallEncounter;
+  const deadEnds=smallEncounter?{tanks:[],powerUps:[]}:rollDeadEnds(seed,world,{spawn:SPAWN,tankRadius:config.tankRadius,occupied:run.enemyTanks});
+  const dormantRandom=seededRandom((seed^DEAD_ENDS.seedSalt^0x1b873593)>>>0);
+  for(const spot of deadEnds.tanks)run.enemyTanks.push(createDormantTank(spot,run.enemyTanks.length,world,dormantRandom));
+  Object.assign(run,{powerUps:deadEnds.powerUps,shield:0,rapidFireUntil:0,radarUntil:0,cloakUntil:0});
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
   return attachWorld(run,world);
@@ -131,11 +138,13 @@ export function updateWeapons(run,input,dt) {
  const {wallIntersection,lineOfSight}=worldFor(run);
   for(const e of run.recognizers)e.hit=Math.max(0,e.hit-dt*4);
   run.cooldown=Math.max(0,run.cooldown-dt);run.recoil=Math.max(0,run.recoil-dt*4);
+  // Rapid fire power-up (dead-ends.js): faster reload and stored-shot recharge.
+  const rechargeScale=effectActive(run,'rapidFireUntil')?POWER_UPS.rapidFire.rechargeScale:1,reserveRecharge=CLU_WEAPON.reserveRecharge*rechargeScale;
   if(!run.crushed&&run.extraShots<CLU_WEAPON.maxExtraShots){
     run.shotRest+=dt;
-    while(run.shotRest+1e-8>=CLU_WEAPON.reserveRecharge&&run.extraShots<CLU_WEAPON.maxExtraShots){
+    while(run.shotRest+1e-8>=reserveRecharge&&run.extraShots<CLU_WEAPON.maxExtraShots){
       run.extraShots++;
-      run.shotRest=Math.max(0,run.shotRest-CLU_WEAPON.reserveRecharge);
+      run.shotRest=Math.max(0,run.shotRest-reserveRecharge);
     }
   }
   if(run.extraShots>=CLU_WEAPON.maxExtraShots)run.shotRest=0;
@@ -165,7 +174,7 @@ export function updateWeapons(run,input,dt) {
     const length=Math.hypot(dx,ds,dy);
     // A muzzle poking into a wall cannot fire through it.
     if(lineOfSight({x:run.x,s:run.s,y},pose))run.projectiles.push({x,s,y,vx:dx/length*CLU_WEAPON.speed,vs:ds/length*CLU_WEAPON.speed,vy:dy/length*CLU_WEAPON.speed,life:CLU_WEAPON.lifetime});
-    run.cooldown=CLU_WEAPON.recharge;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
+    run.cooldown=CLU_WEAPON.recharge*rechargeScale;run.cloakUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
   }
   for(const p of run.projectiles) {
     const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vs,p.vy)*dt/.8));
@@ -178,7 +187,9 @@ export function updateWeapons(run,input,dt) {
       if(p.faction==='enemy'){
         if(run.enemyTanks.some(e=>e.id!==p.owner&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(p.x-e.x,p.s-e.s)<3.5&&p.y<3.5)){p.life=0;continue;}
         if(!run.crushed&&!run.teleport&&Math.hypot(p.x-run.x,p.s-run.s)<3.5&&p.y<3.5){
-          p.life=0;if(run.inspection)continue;run.health=Math.max(0,run.health-1);run.impact=1;run.events.push({type:'hit',subject:'tank',shotFrom,fatal:run.health<=0,x:p.x,y:p.y,s:p.s});
+          p.life=0;if(run.inspection)continue;
+          if(shieldAbsorbs(run)){run.impact=.5;run.events.push({type:'hit',subject:'tank',shielded:true,shotFrom,fatal:false,x:p.x,y:p.y,s:p.s});continue;}
+          run.health=Math.max(0,run.health-1);run.impact=1;run.events.push({type:'hit',subject:'tank',shotFrom,fatal:run.health<=0,x:p.x,y:p.y,s:p.s});
           if(run.health<=0){const speed=run.speed;run.killedBy=p.owner??null;run.crushed=true;run.speed=0;run.events.push({type:'destroyed',subject:'tank',x:run.x,y:0,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:p.x,y:p.y,z:-p.s}});}
         }
         continue;
@@ -285,7 +296,7 @@ export function step(run,input,dt) {
     if(travel<Math.abs(run.speed)*dt*.05)run.speed=0;
   }
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
-  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateWeapons(run,input,dt);collectData(run,dt);updateTeleporters(run);updateHearing(run);
+  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateTeleporters(run);updateHearing(run);
   if(run.crushed)run.health=0;
   else if(run.health>0&&run.health<CLU_HEALTH.max)run.health=Math.min(CLU_HEALTH.max,run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
 }

@@ -38,7 +38,10 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
    // combining axis moves could otherwise cut back through a corner.
    if(recovery&&!recovery.active&&previous.distanceTo(position)<Math.max(.001,previous.distanceTo(destination)*CAMERA_CLEARANCE.stalledProgressRatio)){
     recovery.active=true;
-    recovery.waypoints=preferLateral?lateralCameraPath(world,previous,anchor,radius):null;
+    // First pull in toward the vehicle, staying at or below the camera's
+    // height; then a sideways detour; climbing over the wall is the last resort.
+    recovery.waypoints=pullInCameraPath(world,previous,anchor,destination,radius)
+     ??(preferLateral?lateralCameraPath(world,previous,anchor,radius):null);
     recovery.height=Math.max(world.WALL_HEIGHT??previous.y,previous.y)+radius+CAMERA_CLEARANCE.contactMarginMeters;
    }
   }
@@ -57,6 +60,17 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
   }
  }
  return !position.equals(wanted);
+}
+
+// The camera stalled against a wall: move in along the boom to a point above
+// the vehicle (never higher than the camera is now), then out to where the
+// wall allows. Returns null when either leg is blocked.
+export function pullInCameraPath(world,start,anchor,destination,radius=CAMERA_CLEARANCE.radiusMeters){
+ const clear=(a,b)=>world.wallIntersection(point(a),point(b),radius)===null;
+ const near=anchor.clone();near.y=Math.min(start.y,Math.max(anchor.y,destination.y));
+ if(!clear(start,near))return null;
+ const out=destination.clone();clipCameraSegment(world,near,out,radius);
+ return out.distanceTo(near)>.05&&clear(near,out)?[near,out]:[near];
 }
 
 // Bounded local A*: a detour may need both corners of a wall, so a single
