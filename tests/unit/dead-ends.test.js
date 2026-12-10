@@ -90,31 +90,41 @@ function atPowerUp(kind){
  return {run,p};
 }
 
-test('power-ups: repair heals and banks the rest as shield, which absorbs a hit',()=>{
+test('power-ups: repair raises max health by one filled hit, up to the limit, for the rest of the run',()=>{
  const {run,p}=atPowerUp('repair');
- assert.equal(p.takenAt,run.time);assert.equal(run.health,CLU_HEALTH.max);
- assert.equal(run.shield,POWER_UPS.repair.maxShield);
+ assert.equal(p.takenAt,run.time);assert.equal(run.maxHealth,CLU_HEALTH.max+1);assert.equal(run.health,CLU_HEALTH.max+1);
  assert.deepEqual(run.events.map(e=>e.type),['powerUp']);
  const damaged=createRun(1982,world);damaged.health=1;damaged.powerUps=[{...p,takenAt:null,x:damaged.x,s:damaged.s}];collectPowerUps(damaged);
- assert.equal(damaged.health,CLU_HEALTH.max);assert.equal(damaged.shield,1);
+ assert.equal(damaged.maxHealth,CLU_HEALTH.max+1);assert.equal(damaged.health,2,'the new hit arrives filled; the rest heals as before');
+ for(let i=0;i<10;i++){run.powerUps=[{...p,id:i,takenAt:null,x:run.x,s:run.s}];collectPowerUps(run);}
+ assert.equal(run.maxHealth,POWER_UPS.repair.maxHealthLimit);assert.equal(run.health,POWER_UPS.repair.maxHealthLimit);
  run.projectiles.push({x:run.x,s:run.s-5,y:2,vx:0,vs:300,vy:0,life:1,faction:'enemy',owner:100});
  for(let i=0;i<20;i++)updateWeapons(run,{},1/60);
- assert.equal(run.health,CLU_HEALTH.max);assert.equal(run.shield,POWER_UPS.repair.maxShield-1);
+ assert.equal(run.health,POWER_UPS.repair.maxHealthLimit-1);
 });
 
-test('power-ups: rapid fire halves the reload; cloak hides Clu beyond the near range until firing',()=>{
+test('power-ups: rapid fire adds two stored shots for good; radar and cloak last until Clu fires',()=>{
  const fast=atPowerUp('rapidFire').run;
+ assert.equal(fast.maxExtraShots,CLU_WEAPON.maxExtraShots+2);assert.equal(fast.extraShots,CLU_WEAPON.maxExtraShots+2);
  updateWeapons(fast,{fire:true,firePressed:true},1/60);
- assert.ok(Math.abs(fast.cooldown-CLU_WEAPON.recharge*POWER_UPS.rapidFire.rechargeScale)<1e-9);
+ assert.ok(Math.abs(fast.cooldown-CLU_WEAPON.recharge)<1e-9,'the reload is unchanged');
+ updateWeapons(fast,{fire:true,firePressed:true},1/60);updateWeapons(fast,{fire:false},1/60);updateWeapons(fast,{fire:true,firePressed:true},1/60);
+ assert.equal(fast.extraShots,CLU_WEAPON.maxExtraShots);
+ for(let i=0;i<Math.round(CLU_WEAPON.reserveRecharge*60)+2;i++)updateWeapons(fast,{},1/60);
+ assert.equal(fast.extraShots,CLU_WEAPON.maxExtraShots+1,'one shot per reserveRecharge, as before');
+ for(let i=0;i<10;i++){fast.powerUps=[{id:i,kind:'rapidFire',x:fast.x,s:fast.s,takenAt:null}];collectPowerUps(fast);}
+ assert.equal(fast.maxExtraShots,POWER_UPS.rapidFire.storedShotsLimit);
+ const scout=atPowerUp('radar').run;
+ scout.time+=600;assert.ok(scout.radarUntil>scout.time,'radar has no time limit');
+ updateWeapons(scout,{fire:true,firePressed:true},1/60);assert.equal(scout.radarUntil,0,'firing ends the radar');
  const {run}=atPowerUp('cloak');
+ assert.ok(run.cloakUntil>run.time+600,'cloak has no time limit');
  const watcher={...run.enemyTanks.find(e=>!e.dormant),x:run.x,s:run.s-30,yaw:0,turretYaw:0,kind:'ground',y:3.8};
  Object.defineProperty(watcher,'world',{value:world});
  const sees=()=>canSeeClu(watcher,run);
  const open=world.lineOfSight({x:watcher.x,s:watcher.s,y:2.8},{x:run.x,s:run.s,y:2.8});
- if(open){
-  assert.equal(sees(),false,'cloaked');
-  updateWeapons(run,{fire:true,firePressed:true},1/60);
-  assert.equal(run.cloakUntil,0,'firing ends the cloak');
-  assert.equal(sees(),true);
- }
+ if(open)assert.equal(sees(),false,'cloaked');
+ updateWeapons(run,{fire:true,firePressed:true},1/60);
+ assert.equal(run.cloakUntil,0,'firing ends the cloak');
+ if(open)assert.equal(sees(),true);
 });

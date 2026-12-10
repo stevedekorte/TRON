@@ -8,13 +8,14 @@
 // there, hear Clu, get a radio report, or are shot; then they patrol like the rest.
 //
 // Power-ups (picked up by driving through them):
-//   repair     cube         restores health; healing beyond full becomes shield (absorbs hits)
-//   rapidFire  tetrahedron  halves the reload and stored-shot recharge
-//   radar      octahedron   shows every enemy through walls
-//   cloak      icosahedron  enemies see Clu only within the near range; firing ends it
+//   repair     cube         Clu's maximum health rises by one hit, for the rest of the run
+//   rapidFire  tetrahedron  Clu stores two more shots (filled at once) for the rest of the run;
+//                           each stored shot still takes CLU_WEAPON.reserveRecharge to refill
+//   radar      octahedron   shows every enemy through walls until Clu fires
+//   cloak      icosahedron  enemies see Clu only within the near range until Clu fires
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
-import {CLU_HEALTH} from '../game/config.js';
+import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
 
 export const DEAD_ENDS=Object.freeze({
   chances:Object.freeze({empty:.5,tank:.25,powerUp:.25}),
@@ -26,10 +27,9 @@ export const DEAD_ENDS=Object.freeze({
 export const POWER_UPS=Object.freeze({
   kinds:Object.freeze(['repair','rapidFire','radar','cloak']),
   pickupRadiusMeters:6,
-  repair:Object.freeze({amount:CLU_HEALTH.max,maxShield:2}),
-  rapidFire:Object.freeze({seconds:15,rechargeScale:.5}),
-  radar:Object.freeze({seconds:8}),
-  cloak:Object.freeze({seconds:10}),
+  repair:Object.freeze({maxHealthGain:1,maxHealthLimit:CLU_HEALTH.max+3}),
+  rapidFire:Object.freeze({storedShotsGain:2,storedShotsLimit:CLU_WEAPON.maxExtraShots+6}),
+  noticeSeconds:4,           // the pickup's line on the HUD
 });
 
 const labyrinthOf=world=>world.MAZE_INSTANCES?.find(m=>m.kind==='labyrinth');
@@ -71,6 +71,9 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
 }
 
 export const effectActive=(run,key)=>(run[key]??0)>run.time;
+/** Clu's health and stored-shot capacity, raised by power-ups during a run. */
+export const maxHealth=run=>run.maxHealth??CLU_HEALTH.max;
+export const maxStoredShots=run=>run.maxExtraShots??CLU_WEAPON.maxExtraShots;
 
 /** Picks up any power-up Clu drives through. */
 export function collectPowerUps(run){
@@ -79,19 +82,18 @@ export function collectPowerUps(run){
     if(p.takenAt!=null||Math.hypot(run.x-p.x,run.s-p.s)>POWER_UPS.pickupRadiusMeters)continue;
     p.takenAt=run.time;
     if(p.kind==='repair'){
-      const healed=Math.min(CLU_HEALTH.max-run.health,POWER_UPS.repair.amount);
-      run.health+=healed;
-      run.shield=Math.min(POWER_UPS.repair.maxShield,(run.shield??0)+POWER_UPS.repair.amount-healed);
+      // The new hit point arrives filled; the rest heals as before.
+      const before=maxHealth(run);run.maxHealth=Math.min(POWER_UPS.repair.maxHealthLimit,before+POWER_UPS.repair.maxHealthGain);
+      run.health=Math.min(run.maxHealth,run.health+run.maxHealth-before);
     }
-    else if(p.kind==='rapidFire')run.rapidFireUntil=run.time+POWER_UPS.rapidFire.seconds;
-    else if(p.kind==='radar')run.radarUntil=run.time+POWER_UPS.radar.seconds;
-    else if(p.kind==='cloak')run.cloakUntil=run.time+POWER_UPS.cloak.seconds;
+    else if(p.kind==='rapidFire'){
+      run.maxExtraShots=Math.min(POWER_UPS.rapidFire.storedShotsLimit,maxStoredShots(run)+POWER_UPS.rapidFire.storedShotsGain);
+      run.extraShots=run.maxExtraShots;run.shotRest=0;
+    }
+    // Radar and cloak last until Clu fires (run.js).
+    else if(p.kind==='radar')run.radarUntil=Infinity;
+    else if(p.kind==='cloak')run.cloakUntil=Infinity;
+    run.powerUpNotice={kind:p.kind,at:run.time};
     run.events.push({type:'powerUp',kind:p.kind,id:p.id,x:p.x,y:3,s:p.s});
   }
-}
-
-/** A shot that reaches Clu: the shield takes it first. Returns true when absorbed. */
-export function shieldAbsorbs(run){
-  if(!(run.shield>0))return false;
-  run.shield--;return true;
 }

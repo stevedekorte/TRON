@@ -17,7 +17,7 @@ import {updateMouseAim,accelerateMouseAim} from './mouse-aim.js';
 import {stabilizeTurret} from './turret.js';
 import {finishStartup,finishStartupAsync} from './startup-work.js';
 import {prepareGroundTanks,updateGroundTanks,reactToGroundHit,createDormantTank} from './ground-tanks.js';
-import {rollDeadEnds,collectPowerUps,shieldAbsorbs,effectActive,POWER_UPS,DEAD_ENDS} from './dead-ends.js';
+import {rollDeadEnds,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from './dead-ends.js';
 import {intercept} from './intercept.js';
 import { TANK } from '../game/tank.js';
 import { config, CLU_HEALTH, CLU_WEAPON, GUNNER, gunnerAimScale, TURBO, RECOGNIZER_SCALE, clamp, damp, angleDelta } from '../game/config.js';
@@ -37,7 +37,7 @@ function* prepareRun(seed,world,settings) {
   const deadEnds=smallEncounter?{tanks:[],powerUps:[]}:rollDeadEnds(seed,world,{spawn:SPAWN,tankRadius:config.tankRadius,occupied:run.enemyTanks});
   const dormantRandom=seededRandom((seed^DEAD_ENDS.seedSalt^0x1b873593)>>>0);
   for(const spot of deadEnds.tanks)run.enemyTanks.push(createDormantTank(spot,run.enemyTanks.length,world,dormantRandom));
-  Object.assign(run,{powerUps:deadEnds.powerUps,shield:0,rapidFireUntil:0,radarUntil:0,cloakUntil:0});
+  Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,powerUpNotice:null});
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
   return attachWorld(run,world);
@@ -138,16 +138,16 @@ export function updateWeapons(run,input,dt) {
  const {wallIntersection,lineOfSight}=worldFor(run);
   for(const e of run.recognizers)e.hit=Math.max(0,e.hit-dt*4);
   run.cooldown=Math.max(0,run.cooldown-dt);run.recoil=Math.max(0,run.recoil-dt*4);
-  // Rapid fire power-up (dead-ends.js): faster reload and stored-shot recharge.
-  const rechargeScale=effectActive(run,'rapidFireUntil')?POWER_UPS.rapidFire.rechargeScale:1,reserveRecharge=CLU_WEAPON.reserveRecharge*rechargeScale;
-  if(!run.crushed&&run.extraShots<CLU_WEAPON.maxExtraShots){
+  // Stored shots: the rapid fire power-up raises the capacity (dead-ends.js), not the refill time.
+  const reserveRecharge=CLU_WEAPON.reserveRecharge,storedLimit=maxStoredShots(run);
+  if(!run.crushed&&run.extraShots<storedLimit){
     run.shotRest+=dt;
-    while(run.shotRest+1e-8>=reserveRecharge&&run.extraShots<CLU_WEAPON.maxExtraShots){
+    while(run.shotRest+1e-8>=reserveRecharge&&run.extraShots<storedLimit){
       run.extraShots++;
       run.shotRest=Math.max(0,run.shotRest-reserveRecharge);
     }
   }
-  if(run.extraShots>=CLU_WEAPON.maxExtraShots)run.shotRest=0;
+  if(run.extraShots>=storedLimit)run.shotRest=0;
   // Held fire keeps its normal cadence; fresh presses can spend stored shots.
   const pressed=input.firePressed??(input.fire&&!run.fireWasDown);
   run.fireWasDown=!!input.fire;
@@ -174,7 +174,7 @@ export function updateWeapons(run,input,dt) {
     const length=Math.hypot(dx,ds,dy);
     // A muzzle poking into a wall cannot fire through it.
     if(lineOfSight({x:run.x,s:run.s,y},pose))run.projectiles.push({x,s,y,vx:dx/length*CLU_WEAPON.speed,vs:ds/length*CLU_WEAPON.speed,vy:dy/length*CLU_WEAPON.speed,life:CLU_WEAPON.lifetime});
-    run.cooldown=CLU_WEAPON.recharge*rechargeScale;run.cloakUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
+    run.cooldown=CLU_WEAPON.recharge;run.cloakUntil=0;run.radarUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
   }
   for(const p of run.projectiles) {
     const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vs,p.vy)*dt/.8));
@@ -188,7 +188,6 @@ export function updateWeapons(run,input,dt) {
         if(run.enemyTanks.some(e=>e.id!==p.owner&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(p.x-e.x,p.s-e.s)<3.5&&p.y<3.5)){p.life=0;continue;}
         if(!run.crushed&&!run.teleport&&Math.hypot(p.x-run.x,p.s-run.s)<3.5&&p.y<3.5){
           p.life=0;if(run.inspection)continue;
-          if(shieldAbsorbs(run)){run.impact=.5;run.events.push({type:'hit',subject:'tank',shielded:true,shotFrom,fatal:false,x:p.x,y:p.y,s:p.s});continue;}
           run.health=Math.max(0,run.health-1);run.impact=1;run.events.push({type:'hit',subject:'tank',shotFrom,fatal:run.health<=0,x:p.x,y:p.y,s:p.s});
           if(run.health<=0){const speed=run.speed;run.killedBy=p.owner??null;run.crushed=true;run.speed=0;run.events.push({type:'destroyed',subject:'tank',x:run.x,y:0,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:p.x,y:p.y,z:-p.s}});}
         }
@@ -298,7 +297,7 @@ export function step(run,input,dt) {
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
   updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateTeleporters(run);updateHearing(run);
   if(run.crushed)run.health=0;
-  else if(run.health>0&&run.health<CLU_HEALTH.max)run.health=Math.min(CLU_HEALTH.max,run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
+  else if(run.health>0&&run.health<maxHealth(run))run.health=Math.min(maxHealth(run),run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
 }
 
 /** Resume the outside world without advancing the tank controller or objectives. */

@@ -93,7 +93,7 @@ export function collectData(run,dt=0){
   if(run.crushed||Math.hypot(run.x-beam.x,run.s-beam.s)>DATA_BEAM.radius){beam.transferStartedAt=null;continue;}
   run.transferActive=true;
   if(!beam.ringOpened&&run.time-beam.transferStartedAt>=DATA_BEAM.buildSeconds+DATA_BEAM.holdSeconds){beam.ringOpened=true;run.events.push({type:'dataRingOpen',id:beam.id,x:beam.x,s:beam.s});}
-  run.health=Math.min(CLU_HEALTH.max,run.health+CLU_HEALTH.max*dt/DATA_BEAM.transferSeconds);
+  run.health=Math.min(run.maxHealth??CLU_HEALTH.max,run.health+CLU_HEALTH.max*dt/DATA_BEAM.transferSeconds);
   if(run.time-beam.transferStartedAt<DATA_BEAM.transferSeconds)continue;
   beam.collectedAt=run.time;run.dataCollected++;run.transferActive=false;
   run.events.push({type:'dataCollected',id:beam.id,x:beam.x,s:beam.s,y:0});

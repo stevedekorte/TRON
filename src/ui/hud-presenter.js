@@ -5,9 +5,9 @@ import {CLU_AUTOPLAY_ENABLED} from '../game/autoplay.js';
 import {Vector3} from 'three';
 import {assistedRecognizerTarget,ASSIST_MARKER} from '../rendering/assist-target.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
-import {POWER_UPS,effectActive} from '../simulation/dead-ends.js';
+import {POWER_UPS,effectActive,maxHealth,maxStoredShots} from '../simulation/dead-ends.js';
 // Active power-ups, each with its HUD line (src/simulation/dead-ends.js).
-const POWER_UP_LINES=[['rapidFire','rapidFireUntil','RAPID FIRE'],['radar','radarUntil','RADAR'],['cloak','cloakUntil','CLOAK']];
+const POWER_UP_LINES=[['radar','radarUntil','RADAR'],['cloak','cloakUntil','CLOAK']];
 const $ = (id) => document.getElementById(id);
 const RESERVE_REWARD={fillMs:650,glowMs:1100};
 const HEALTH_WARNING = { orange: 0.5, red: 0.25, critical: 0.1 };
@@ -195,9 +195,12 @@ export class HudPresenter {
     const cycleBike=cycleMode?(race.cycles.find(b=>b.id===watchedCycleId)??race.cycles[race.playerId]):null;
     const roadHealthBike=cycleBike?.escaped?cycleBike:null;
     document.body.classList.toggle('cycle-road',!!roadHealthBike);
-    const healthFraction = roadHealthBike ? (roadHealthBike.roadHealth??1) : run.crushed ? 0 : Math.max(0, Math.min(1, run.health / CLU_HEALTH.max)),
+    const healthFraction = roadHealthBike ? (roadHealthBike.roadHealth??1) : run.crushed ? 0 : Math.max(0, Math.min(1, run.health / maxHealth(run))),
       healthPercent = Math.ceil(healthFraction * 100);
     $('health-fill').style.transform = `scaleX(${healthFraction})`;
+    // Repair power-ups raise Clu's maximum health (dead-ends.js); the label counts the extra hits.
+    const extraHealth = roadHealthBike ? 0 : maxHealth(run) - CLU_HEALTH.max;
+    if (this.extraHealth !== extraHealth) { this.extraHealth = extraHealth; $('clu-health').querySelector('span').textContent = extraHealth > 0 ? `HEALTH +${extraHealth}` : 'HEALTH'; }
     $('health-meter').setAttribute('aria-valuenow', String(healthPercent));
     $('clu-health').dataset.level =
       healthFraction <= HEALTH_WARNING.critical
@@ -208,10 +211,16 @@ export class HudPresenter {
             ? 'orange'
             : 'normal';
     const shotsMeter = $('shots-meter');
-    const storedShots = run.crushed ? 0 : run.extraShots;
+    const storedShots = run.crushed ? 0 : run.extraShots, shotSlots = maxStoredShots(run);
+    // Rapid fire power-ups add slots (dead-ends.js).
+    if (shotsMeter.children.length !== shotSlots) {
+      shotsMeter.replaceChildren(...Array.from({ length: shotSlots }, () => document.createElement('i')));
+      shotsMeter.style.gridTemplateColumns = `repeat(${shotSlots},1fr)`;
+      shotsMeter.setAttribute('aria-valuemax', String(shotSlots));
+    }
     shotsMeter.setAttribute('aria-valuenow', String(storedShots));
     for (let i = 0; i < shotsMeter.children.length; i++) {
-      const reserveRecharge = CLU_WEAPON.reserveRecharge * (effectActive(run, 'rapidFireUntil') ? POWER_UPS.rapidFire.rechargeScale : 1);
+      const reserveRecharge = CLU_WEAPON.reserveRecharge;
       const charge = i < storedShots ? 1 : !run.crushed && i === storedShots ? Math.min(1, run.shotRest / reserveRecharge) : 0;
       shotsMeter.children[i].style.setProperty('--charge', String(charge));
       shotsMeter.children[i].classList.toggle('ready', i < storedShots);
@@ -263,11 +272,14 @@ export class HudPresenter {
         .join('\n');
     }
   }
-  /** Shield count and the seconds left on each active power-up. */
+  /** The power-up just picked up, and radar or cloak while they last (until Clu fires). */
   updatePowerUps(run){
-    const lines=[];
-    if(run.shield>0)lines.push(['repair',`SHIELD ${'■'.repeat(run.shield)}`]);
-    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key))lines.push([kind,`${label} ${Math.ceil(run[key]-run.time)} S`]);
+    const lines=[],notice=run.powerUpNotice;
+    if(notice&&run.time-notice.at<POWER_UPS.noticeSeconds){
+      if(notice.kind==='repair')lines.push(['repair',`MAX HEALTH +${maxHealth(run)-CLU_HEALTH.max}`]);
+      else if(notice.kind==='rapidFire')lines.push(['rapidFire',`STORED SHOTS ${maxStoredShots(run)}`]);
+    }
+    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key))lines.push([kind,`${label} · UNTIL YOU FIRE`]);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
     const box=$('power-up-status');
     if(this.powerUpHtml!==html){this.powerUpHtml=html;box.innerHTML=html;box.hidden=!lines.length;}

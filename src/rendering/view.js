@@ -58,7 +58,7 @@ const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 })
 // Dead-end tanks and power-ups (src/simulation/dead-ends.js).
 const DORMANT_LOOK = Object.freeze({ power: .18, wakeSeconds: 1.2 });
 const RADAR_LOOK = Object.freeze({ hiddenEdgeColor: 0xffe45c, edgeStrength: 3 });
-const CLOAK_LOOK = Object.freeze({ power: .12, shimmer: .1, shimmerHz: .8 });
+const CLOAK_LOOK = Object.freeze({ opacity: .3, shimmer: .12, shimmerHz: .8 });
 /** Scales a vehicle's glow from 0 to 1: emissive surfaces and its trim lines, and with `body` its base colour too. */
 function setCraftPower(craft, power, body = false) {
   if (craft.power === power) return;
@@ -70,6 +70,22 @@ function setCraftPower(craft, power, body = false) {
       // Glowing parts carry their light in their colour: emission-named, unlit and line materials.
       const glow = material.isLineBasicMaterial || material.isMeshBasicMaterial || /Emission/.test(material.name);
       if ((body || glow) && base.color) material.color.copy(base.color).multiplyScalar(power);
+    }
+  });
+}
+
+/** Fades a vehicle to `opacity` (1 restores it). Its own shader-material shadow is left alone.
+ *  Turning transparency on or off compiles a variant of each material once. */
+function setCraftOpacity(craft, opacity) {
+  if (craft.opacity === opacity) return;
+  craft.opacity = opacity;
+  craft.root.traverse(o => {
+    for (const material of o.material ? [].concat(o.material) : []) {
+      if (material.isShaderMaterial) continue;
+      const base = material.userData.opacityBase ??= { opacity: material.opacity, transparent: material.transparent };
+      const transparent = base.transparent || opacity < 1;
+      if (material.transparent !== transparent) { material.transparent = transparent; material.needsUpdate = true; }
+      material.opacity = base.opacity * opacity;
     }
   });
 }
@@ -563,10 +579,9 @@ export class View {
       material.emissiveIntensity = this.turboGlow * (TURBO_GLOW.base + TURBO_GLOW.pulse * pulse);
     }
 
-    // Cloak power-up (dead-ends.js): the hull goes dark with a faint shimmer. Colour only,
-    // so no material changes that would recompile shaders.
+    // Cloak power-up (dead-ends.js): the tank turns see-through with a faint shimmer until Clu fires.
     const cloak = effectActive(run, 'cloakUntil');
-    setCraftPower(this.tank, cloak ? CLOAK_LOOK.power + CLOAK_LOOK.shimmer * (0.5 + 0.5 * Math.sin(run.time * CLOAK_LOOK.shimmerHz * Math.PI * 2)) : 1, true);
+    setCraftOpacity(this.tank, cloak ? CLOAK_LOOK.opacity + CLOAK_LOOK.shimmer * (0.5 + 0.5 * Math.sin(run.time * CLOAK_LOOK.shimmerHz * Math.PI * 2)) : 1);
     this.tank.tracks.forEach((t, i) => {
       t.material = this.tank.tracks[0].material;
       t.visible = (Math.floor(run.s * 3) + i) % 3 !== 0;

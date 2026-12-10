@@ -3498,6 +3498,13 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 
 - [x] The dead-end power-ups (`src/rendering/power-ups.js`) are solid now: the shiny black of Clu's upper hull (Phong, blue-white highlights) with edges in the tank's red trim. The four kinds are told apart by shape alone (cube repair, tetrahedron rapid fire, octahedron radar, icosahedron cloak); the coloured wireframes, inner fill and light columns are gone.
 
+## Power-ups that last: max health, stored shots, radar and cloak until firing — December 9
+
+- [x] Repair (cube) raises Clu's maximum health by one hit for the rest of the run, the new hit filled (up to +3; HUD "HEALTH +n", "MAX HEALTH +n" for 4 s). The shield is gone.
+- [x] Rapid fire (tetrahedron) adds two stored-shot slots for the rest of the run, filled at once (up to 10). Each still refills in `CLU_WEAPON.reserveRecharge` (3.75 s); the reload is unchanged. The shot meter grows to match.
+- [x] Radar (octahedron) and cloak (icosahedron) last until Clu fires (HUD "· UNTIL YOU FIRE"). While cloaked, Clu's tank is see-through (30% with a shimmer) instead of dark.
+- [x] Checks: unit tests for each power-up (limits, refill time, firing ends radar and cloak); in Chrome the HUD lines, meter slots and cloak fade, and firing ends both; cannon-reserve and clu-gamepad-fire browser tests pass.
+
 
 ---
 
