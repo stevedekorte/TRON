@@ -79,11 +79,11 @@ test('the arrival line waits briefly for another announcement, plays once, and l
 
 test('the Worker answers arena status with a short cache and refuses other methods',async()=>{
  const seen=[];
- const env={ALLOWED_ORIGINS:'https://dekorte.com',MULTIPLAYER_ENABLED:'true',MULTIPLAYER_ARENA:{idFromName:n=>n,get:()=>({fetch:async request=>{seen.push(new URL(request.url).pathname);return Response.json({players:3,round:7,phase:'racing',extra:1});}})}};
+ const env={ALLOWED_ORIGINS:'https://dekorte.com',MULTIPLAYER_ENABLED:'true',MULTIPLAYER_ARENA:{idFromName:n=>n,get:()=>({fetch:async request=>{seen.push(new URL(request.url).pathname);return Response.json({players:3,round:7,phase:'racing',solo:2,extra:1});}})}};
  const worker=createWorker(),request=(method='GET')=>new Request('https://w.example'+MP_PRESENCE.statusPath,{method,headers:{Origin:'https://dekorte.com'}});
  const response=await worker.fetch(request(),env,{waitUntil(){}});
  assert.equal(response.status,200);
- assert.deepEqual(await response.json(),{players:3,phase:'racing',round:7});
+ assert.deepEqual(await response.json(),{players:3,phase:'racing',round:7,solo:2});
  assert.match(response.headers.get('Cache-Control'),/max-age=5/);
  assert.equal(response.headers.get('Access-Control-Allow-Origin'),'https://dekorte.com');
  assert.equal((await worker.fetch(request('POST'),env,{waitUntil(){}})).status,405);

@@ -35,7 +35,7 @@ export function createWorker(fetchImpl=fetch){return {async fetch(request,env,ct
   if(path!==MP_PRESENCE.statusPath)return arena.fetch(request);
   if(request.method!=='GET')return send(405,{error:'Method not allowed'});
   const status=await (await arena.fetch(request)).json();
-  return new Response(JSON.stringify({players:status.players,phase:status.phase,round:status.round}),{status:200,headers:{...headers,'Cache-Control':'public, max-age=5'}});
+  return new Response(JSON.stringify({players:status.players,phase:status.phase,round:status.round,solo:status.solo}),{status:200,headers:{...headers,'Cache-Control':'public, max-age=5'}});
  }
  if(!['/api/jev/decision','/api/jev/status','/api/mcp/chat','/api/mcp/status','/api/mcp/voice-status','/api/mcp/speech','/api/errors'].includes(path))return send(404,{error:'Not found'});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers,'Access-Control-Allow-Methods':'POST, GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Access-Control-Max-Age':'86400'}});
