@@ -103,16 +103,21 @@ export class MultiplayerClient{
  // Wire timestamps estimate authority time; presentation's capped lead must not
  // make valid inputs appear too old on a high-latency connection.
  estimatedTick(){return Math.floor(this.state.tick+(performance.now()-this.received+this.rtt/2)*MP.tickHz/1000);}
+ /** Sends this frame's input. Returns false when its turn must wait for a later frame:
+  *  turns go out at least MP.turnIntervalTicks apart, the spacing the server allows. */
  input(command){
-  if(!this.state||this.closed||this.disconnected||this.socket.readyState!==1)return;
-  const control={turbo:!!command.cycleTurbo,brake:!!command.cycleSlow},turn=Math.sign(command.cycleTurn||0);
-  const now=performance.now();if(!turn&&control.turbo===this.control.turbo&&control.brake===this.control.brake&&now-this.lastSent<250)return;
+  if(!this.state||this.closed||this.disconnected||this.socket.readyState!==1)return true;
+  const now=performance.now(),wait=command.cycleTurn&&now-(this.lastTurnSent??-Infinity)<MP.turnIntervalTicks*1000/MP.tickHz;
+  const control={turbo:!!command.cycleTurbo,brake:!!command.cycleSlow},turn=wait?0:Math.sign(command.cycleTurn||0);
+  if(turn)this.lastTurnSent=now;
+  if(!turn&&control.turbo===this.control.turbo&&control.brake===this.control.brake&&now-this.lastSent<250)return !wait;
   this.control=control;this.lastSent=now;
   const predictionTick=this.estimatedRenderTick();
   const packet={type:'input',round:this.state.race.round,seq:++this.seq,tick:this.estimatedTick(),turn,...control};
   this.socket.send(JSON.stringify(packet));
   if(this.me.seat!==null&&this.state.race.phase==='racing'&&this.state.race.cycles[this.me.seat]?.alive)this.pending.push({...packet,predictionTick});
   if(this.pending.length>32)this.pending.shift();
+  return !wait;
  }
  apply(run){
   if(!this.state)return false;

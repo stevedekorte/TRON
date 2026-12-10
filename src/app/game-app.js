@@ -1199,7 +1199,8 @@ export async function createGameApp() {
     }
     if(multiplayer){
       const command=mode==='running'&&windowFocused&&!document.hidden&&!run.cycleSpectating?inputController.command(run,{mouseLook:false,mouseTarget:null}):{};
-      multiplayer.input(command);inputController.consume();session.previous={...run};multiplayer.apply(run);
+      // A turn too soon after the last one stays queued for a later frame (client.js).
+      const sent=multiplayer.input(command);inputController.consume({keepTurn:sent===false});session.previous={...run};multiplayer.apply(run);
       // The server does not simulate Recognizers; keep the arena guard flying locally (visual only).
       if(mode==='running')updateCycleArenaPatrol(run,Math.min(dt,MULTIPLAYER_PATROL_MAX_STEP_SECONDS));
     }

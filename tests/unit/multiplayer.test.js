@@ -289,3 +289,25 @@ test('human stripe patterns are unique within a team and follow each rider acros
  room.join('second');const seat=room.clients.get('u0').seat;room.leave('u0');
  assert.equal(room.race.cycles[seat].pattern,undefined,'leaving before launch frees the pattern');
 });
+
+test('a quick sidestep keeps both turns: the second waits out the turn interval instead of being dropped',()=>{
+ const room=new CycleRoom();join(room,1);racing(room);
+ const c=room.clients.get('u0'),b=room.race.cycles[c.seat],dir=b.dir;
+ const send=(seq,turn)=>assert(room.input('u0',{round:room.race.round,seq,tick:room.tick,turn,turbo:false,brake:false}));
+ send(1,-1);send(2,1); // left then right, both arriving before the next tick
+ room.step();assert.equal(b.dir,(dir+3)%4,'the first turn applies at once');
+ for(let i=1;i<MP.turnIntervalTicks;i++){room.step();assert.equal(b.dir,(dir+3)%4,'the return waits');}
+ room.step();assert.equal(b.dir,dir,'the return turn applies after the interval');assert.equal(c.ack,2);
+});
+
+test('the client sends turns at least the turn interval apart and reports a held turn',async()=>{
+ const {MultiplayerClient}=await import('../../src/multiplayer/client.js');
+ const client=Object.create(MultiplayerClient.prototype),sent=[];client.pending=[];
+ Object.assign(client,{state:{tick:0,race:{round:1,phase:'racing',cycles:[{alive:true}]}},socket:{readyState:1,send:raw=>sent.push(JSON.parse(raw))},me:{seat:0},received:performance.now(),rtt:0,control:{turbo:false,brake:false},lastSent:0});
+ client.estimatedRenderTick=()=>0;
+ assert.equal(client.input({cycleTurn:-1}),true);
+ assert.equal(client.input({cycleTurn:1}),false,'too soon: the turn stays queued');
+ assert.deepEqual(sent.map(p=>p.turn),[-1]);
+ client.lastTurnSent-=MP.turnIntervalTicks*1000/MP.tickHz;
+ assert.equal(client.input({cycleTurn:1}),true);assert.deepEqual(sent.map(p=>p.turn),[-1,1]);
+});

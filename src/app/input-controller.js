@@ -32,9 +32,10 @@ export class InputController {
     this.keys.delete(key);
     if(!this.keys.has('KeyJ')&&!this.keys.has('KeyL'))this.turretCenterChord=false;
   }
-  consume() {
+  /** keepTurn: the queued cycle turn was not used this step (multiplayer spacing). */
+  consume({keepTurn=false}={}) {
     this.fireQueued = false;
-    this.cycleTurns.shift();
+    if(!keepTurn)this.cycleTurns.shift();
     this.cycleReverseQueued = false;
     this.mouseTarget = null;
   }

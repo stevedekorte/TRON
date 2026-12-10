@@ -136,10 +136,13 @@ export class CycleRoom{
   for(const c of this.clients.values()){
    let turn=0;
    while(c.inputs.length&&c.inputs[0].at<=this.tick){
+    // A turn too soon after the last one waits (with everything after it) instead of being
+    // dropped: a quick sidestep (Q/E) sends its two turns a frame or two apart.
+    if(c.inputs[0].turn&&(turn||this.tick-c.lastTurnTick<MP.turnIntervalTicks))break;
     const m=c.inputs.shift();c.ack=m.seq;c.lastInputTick=this.tick;
     if(m.turn||c.control.turbo!==m.turbo||c.control.brake!==m.brake)this.urgentSnapshot=true;
     c.control={turbo:m.turbo,brake:m.brake};
-    if(m.turn&&!turn&&this.tick-c.lastTurnTick>=MP.turnIntervalTicks){turn=m.turn;c.lastTurnTick=this.tick;}
+    if(m.turn){turn=m.turn;c.lastTurnTick=this.tick;}
    }
    if(this.tick-c.lastInputTick>MP.inputTimeoutTicks)c.control={turbo:false,brake:false};
    if(c.seat!==null)controls.set(c.seat,{...c.control,turn});

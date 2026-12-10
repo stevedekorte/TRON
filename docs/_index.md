@@ -3489,3 +3489,8 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 - [x] Rapid fire (tetrahedron) adds two stored-shot slots for the rest of the run, filled at once (up to 10). Each still refills in `CLU_WEAPON.reserveRecharge` (3.75 s); the reload is unchanged. The shot meter grows to match.
 - [x] Radar (octahedron) and cloak (icosahedron) last until Clu fires (HUD "· UNTIL YOU FIRE"). While cloaked, Clu's tank is see-through (30% with a shimmer) instead of dark.
 - [x] Checks: unit tests for each power-up (limits, refill time, firing ends radar and cloak); in Chrome the HUD lines, meter slots and cloak fade, and firing ends both; cannon-reserve and clu-gamepad-fire browser tests pass.
+
+## Multiplayer sidestep keeps both turns — December 9
+
+- [x] A quick Q/E tap in the multiplayer arena sometimes ended as a sidestep and a turn: the arena server dropped a turn within `MP.turnIntervalTicks` (6 ticks, 50 ms) of the previous one, and the tap's return turn came a frame or two after the first. The server (`shared/multiplayer/room.js`) now holds such a turn, and the inputs after it, until the interval has passed; the client (`src/multiplayer/client.js`) sends turns at least that far apart and keeps a held turn queued, so its prediction matches. Same protocol; single-player was not affected.
+- [x] Checks: unit tests for the held turn on the server and the client's spacing (850 pass); in Chrome against the local arena server, quick Q/E taps (key up after 0–1 frames) end on the original heading after two turns (before the fix: one turn, sideways); `cycle-sidestep`, `multiplayer-restart` and `multiplayer-browser` (apart from its stale home-load check, which predates the arena presence counter) pass.
