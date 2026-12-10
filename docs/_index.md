@@ -3478,3 +3478,7 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 - [x] FEEDBACK emails include a VR line when the browser offers VR (sessions this visit, last frame rate and resolution); error reports note `vr` while presenting.
 - [x] Fixed the "CYCLE DETROYED" typo in the spectator status line.
 - [x] Checks: 848 unit tests (pinch mapping, pinch sources, resolution steps, the feedback line, B as Start). Mock headset in Chrome: the panel shows in both eyes with CLU's meters and the cycle status after a crash; right and left pinches turn the cycle; B restarts while staying in VR; no errors. Without a headset: the spectator browser test, custom bindings and touch-display checks pass unchanged.
+
+## Power-ups in Clu's tank colours — December 9
+
+- [x] The dead-end power-ups (`src/rendering/power-ups.js`) are solid now: the shiny black of Clu's upper hull (Phong, blue-white highlights) with edges in the tank's red trim. The four kinds are told apart by shape alone (cube repair, tetrahedron rapid fire, octahedron radar, icosahedron cloak); the coloured wireframes, inner fill and light columns are gone.
