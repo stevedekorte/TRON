@@ -85,7 +85,8 @@ export class MenuWarmup{
     return this.done;
   }
   async step(view){
-    this.tasks??=warmupTasks(view.arena);
+    // The carrier flies over the cycle opening; it sits outside the arena.
+    this.tasks??=[...warmupTasks(view.arena),...warmupTasks(view.carrier)];
     const object=this.tasks.shift();
     if(object){
       this.target??=warmupTarget();
@@ -95,14 +96,18 @@ export class MenuWarmup{
       this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
       return;
     }
-    // Low power (the Board): the cycles fade in at each spawn with a transparent
-    // variant of their materials (compiled at spawn otherwise: a ~1.3 s freeze).
-    if(lowPowerDevice()){
-      this.fading??=[...(view.arena?.userData.cycleRace?.materializations??[])];
-      const rez=this.fading.shift();
+    // The cycles fade in at each spawn with a transparent variant of their materials,
+    // compiled at spawn otherwise: a 1–4 s freeze about 16 s into the first race on
+    // phones and the Board (performance reports, December 2–10). Every device needs
+    // it: only POV-Ray rendering skips these materials, and it can fall back mid-race.
+    {
+      // The carrier waits hidden mid-fade, so it also needs its finished (solid) state.
+      const carrier=view.carrier?.userData.rez;
+      this.fading??=[...(view.arena?.userData.cycleRace?.materializations??[]).map(rez=>({rez})),...(carrier?[{rez:carrier},{rez:carrier,solid:true}]:[])];
+      const {rez,solid}=this.fading.shift()??{};
       if(rez){
         this.target??=warmupTarget();const started=performance.now();
-        await compileFading(view.renderer,rez,view.camera,view.scene,this.target);
+        await compileFading(view.renderer,rez,view.camera,view.scene,this.target,{solid});
         const ms=performance.now()-started;this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
         return;
       }

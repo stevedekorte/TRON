@@ -9,9 +9,14 @@ export function multiplayerBase(){
  const env=import.meta.env??{};
  return env.VITE_MULTIPLAYER_URL||(env.DEV?location.origin:env.VITE_JEV_API_BASE||location.origin);
 }
-/** Menu label for the multiplayer entry: '' when unknown. */
-export function arenaPlayersLabel(players){
+/** Menu label for the multiplayer entry: '' when unknown. `solo`: solo light-cycle
+ *  games (undefined from an arena that does not count them). */
+export function arenaPlayersLabel(players,solo){
  if(players==null)return '';
+ if(Number.isInteger(solo)){
+  if(players===0&&solo===0)return '(NO PLAYERS ONLINE)';
+  return `(${[players&&`${players} IN MULTIPLAYER`,solo&&`${solo} PLAYING SOLO`].filter(Boolean).join(' · ')})`;
+ }
  return `(${players===0?'NO PLAYERS ONLINE':players===1?'1 PLAYER ONLINE':`${players} PLAYERS ONLINE`})`;
 }
 export class ArenaPresence{
@@ -20,11 +25,13 @@ export class ArenaPresence{
   this.soloAvailable=false;this.accepted=false;this.soloOthers=0;this.soloWaiting=0;
   this.watchUrl=new URL(MP_PRESENCE.watchPath,base);this.watchUrl.protocol=this.watchUrl.protocol==='https:'?'wss:':'ws:';
   this.statusUrl=new URL(MP_PRESENCE.statusPath,base);
-  this.players=null;this.active=false;this.failures=0;this.socket=null;this.timer=0;this.ping=0;
+  this.players=null;this.soloPlayers=null;this.active=false;this.failures=0;this.socket=null;this.timer=0;this.ping=0;
  }
- set(players){
-  const next=Number.isInteger(players)&&players>=0?players:null;if(next===this.players)return;
-  const previous=this.players;this.players=next;this.onChange(next,previous);
+ /** `solo`: solo light-cycle games, null when the arena does not say. onChange fires for either. */
+ set(players,solo=null){
+  const next=Number.isInteger(players)&&players>=0?players:null,nextSolo=next!=null&&Number.isInteger(solo)&&solo>=0?solo:null;
+  if(next===this.players&&nextSolo===this.soloPlayers)return;
+  const previous=this.players;this.players=next;this.soloPlayers=nextSolo;this.onChange(next,previous);
  }
  setSoloSummary(others,waiting){
   if(others===this.soloOthers&&waiting===this.soloWaiting)return;
@@ -53,7 +60,7 @@ export class ArenaPresence{
   socket.onopen=()=>{this.failures=0;
    // A reconnect announces solo play again; an acceptance does not survive it.
    if(this.soloAvailable)this.sendSolo({type:'solo',available:true});this.accepted=false;clearInterval(this.ping);this.ping=setInterval(()=>{try{socket.send('ping');}catch{}},MP_PRESENCE.pingSeconds*1000);};
-  socket.onmessage=event=>{if(event.data==='pong')return;try{const m=JSON.parse(event.data);if(m?.type==='arena')this.set(m.players);
+  socket.onmessage=event=>{if(event.data==='pong')return;try{const m=JSON.parse(event.data);if(m?.type==='arena')this.set(m.players,m.solo);
    else if(m?.type==='solo'&&Number.isInteger(m.others)&&Number.isInteger(m.waiting))this.setSoloSummary(Math.max(0,m.others),Math.max(0,m.waiting));
    else if(m?.type==='go'){this.accepted=false;this.setSoloSummary(0,0);this.onGo();}}catch{}};
   socket.onerror=()=>{};
@@ -67,7 +74,7 @@ export class ArenaPresence{
   await this.poll();
  }
  async poll(){
-  try{const r=await this.fetchImpl(this.statusUrl,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const s=await r.json();if(this.active)this.set(s.players);}
+  try{const r=await this.fetchImpl(this.statusUrl,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);const s=await r.json();if(this.active)this.set(s.players,s.solo);}
   catch{if(this.active)this.set(null);}
  }
 }

@@ -15,4 +15,5 @@ export const MP_PRESENCE=Object.freeze({
  pingSeconds:30,            // watcher keep-alive ('ping' -> 'pong', answered without waking the arena)
  reconnectSeconds:[2,5,15,30], // watcher reconnect backoff; each attempt also polls the status endpoint
 });
-export const presenceMessage=players=>JSON.stringify({type:'arena',players});
+// `solo`: solo light-cycle games with a presence watcher (shared/multiplayer/solo-lobby.js).
+export const presenceMessage=(players,solo)=>JSON.stringify({type:'arena',players,solo});

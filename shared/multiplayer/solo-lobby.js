@@ -50,4 +50,6 @@ export function soloLobbyUpdate(entries,now){
  }
  return {go,messages};
 }
+/** How many watchers belong to solo light-cycle games. */
+export const soloCount=entries=>entries.filter(e=>e.state?.solo).length;
 export const goMessage=JSON.stringify({type:'go'});

@@ -38,6 +38,10 @@ test('the menu label names the arena population',()=>{
  assert.equal(arenaPlayersLabel(0),'(NO PLAYERS ONLINE)');
  assert.equal(arenaPlayersLabel(1),'(1 PLAYER ONLINE)');
  assert.equal(arenaPlayersLabel(3),'(3 PLAYERS ONLINE)');
+ assert.equal(arenaPlayersLabel(0,0),'(NO PLAYERS ONLINE)');
+ assert.equal(arenaPlayersLabel(2,0),'(2 IN MULTIPLAYER)');
+ assert.equal(arenaPlayersLabel(0,3),'(3 PLAYING SOLO)');
+ assert.equal(arenaPlayersLabel(1,1),'(1 IN MULTIPLAYER · 1 PLAYING SOLO)');
 });
 
 test('presence follows the watcher socket and polls the status route when it closes',async t=>{
@@ -49,13 +53,15 @@ test('presence follows the watcher socket and polls the status route when it clo
  assert.equal(sockets[0].url,'wss://arena.example'+MP_PRESENCE.watchPath);
  sockets[0].onopen();
  for(const players of [0,0,2,1])sockets[0].onmessage({data:JSON.stringify({type:'arena',players})});
+ sockets[0].onmessage({data:JSON.stringify({type:'arena',players:1,solo:2})});
+ assert.equal(presence.soloPlayers,2,'the solo count is kept; an old arena omits it');
  sockets[0].onmessage({data:'pong'});
  t.mock.timers.tick(MP_PRESENCE.pingSeconds*1000);assert.deepEqual(sockets[0].sent,['ping']);
  sockets[0].onclose();await new Promise(r=>setImmediate(r));
  assert.deepEqual(fetches,['https://arena.example'+MP_PRESENCE.statusPath]);
  t.mock.timers.tick(MP_PRESENCE.reconnectSeconds[0]*1000);assert.equal(sockets.length,2,'reconnects after the first backoff');
  presence.stop();
- assert.deepEqual(changes,[[null,0],[0,2],[2,1],[1,4],[4,null]]);
+ assert.deepEqual(changes,[[null,0],[0,2],[2,1],[1,1],[1,4],[4,null]]);
 });
 
 test('the arrival line waits briefly for another announcement, plays once, and lapses',()=>{

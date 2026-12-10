@@ -68,22 +68,29 @@ test('the Worker arena pairs solo watchers through their socket attachments',asy
  const {MultiplayerArena}=await import('../../workers/jev/multiplayer.js');
  const sockets=[];
  const watcher=()=>{const ws={sent:[],attachment:null,send(m){this.sent.push(JSON.parse(m));},serializeAttachment(v){this.attachment=structuredClone(v);},deserializeAttachment(){return structuredClone(this.attachment);},close(){}};ws.serializeAttachment(emptySoloState());sockets.push(ws);return ws;};
- const arena=new MultiplayerArena({getWebSockets:tag=>tag==='watch'?[...sockets]:[]});
+ const solo=ws=>ws.sent.filter(m=>m.type==='solo').at(-1),arena=ws=>ws.sent.filter(m=>m.type==='arena').at(-1);
+ const room=new MultiplayerArena({getWebSockets:tag=>tag==='watch'?[...sockets]:[]});
  try{
   const a=watcher(),b=watcher();
-  arena.webSocketMessage(a,JSON.stringify({type:'solo',available:true}));
-  arena.webSocketMessage(b,JSON.stringify({type:'solo',available:true}));
-  assert.deepEqual(a.sent.at(-1),{type:'solo',others:1,waiting:0});
-  arena.webSocketMessage(a,JSON.stringify({type:'accept'}));
-  assert.deepEqual(b.sent.at(-1),{type:'solo',others:1,waiting:1});
+  room.webSocketMessage(a,JSON.stringify({type:'solo',available:true}));
+  room.webSocketMessage(b,JSON.stringify({type:'solo',available:true}));
+  assert.deepEqual(solo(a),{type:'solo',others:1,waiting:0});
+  room.webSocketMessage(a,JSON.stringify({type:'accept'}));
+  assert.deepEqual(solo(b),{type:'solo',others:1,waiting:1});
   assert.equal(a.sent.some(m=>m.type==='go'),false);
-  arena.webSocketMessage(b,JSON.stringify({type:'accept'}));
-  assert.deepEqual([a.sent.at(-1),b.sent.at(-1)],[{type:'go'},{type:'go'}]);
+  room.webSocketMessage(b,JSON.stringify({type:'accept'}));
+  assert.ok(a.sent.some(m=>m.type==='go')&&b.sent.some(m=>m.type==='go'));
+  assert.equal(arena(a).solo,0,'paired players leave the solo count');
   // A third solo player who closes leaves the others' count.
-  const c=watcher();arena.webSocketMessage(c,JSON.stringify({type:'solo',available:true}));
-  arena.webSocketMessage(a,JSON.stringify({type:'solo',available:true}));
-  assert.deepEqual(a.sent.at(-1),{type:'solo',others:1,waiting:0});
-  sockets.splice(sockets.indexOf(c),1);arena.webSocketClose(c,1000);
-  assert.deepEqual(a.sent.at(-1),{type:'solo',others:0,waiting:0});
- }finally{arena.hub.dispose();}
+  const c=watcher();room.webSocketMessage(c,JSON.stringify({type:'solo',available:true}));
+  room.webSocketMessage(a,JSON.stringify({type:'solo',available:true}));
+  assert.deepEqual(solo(a),{type:'solo',others:1,waiting:0});
+  sockets.splice(sockets.indexOf(c),1);room.webSocketClose(c,1000);
+  assert.deepEqual(solo(a),{type:'solo',others:0,waiting:0});
+  // Every watcher, the menu's included, hears the solo count; so does the status route.
+  const menu=watcher();assert.equal(arena(a).solo,1);
+  assert.deepEqual(await (await room.fetch(new Request('https://w.example/api/multiplayer/status'))).json(),{players:0,round:0,phase:'empty',solo:1});
+  room.webSocketMessage(a,JSON.stringify({type:'solo',available:false}));
+  assert.deepEqual(arena(menu),{type:'arena',players:0,solo:0});
+ }finally{room.hub.dispose();}
 });

@@ -34,12 +34,16 @@ export async function compileForScene(renderer,object,camera,scene,target){
 
 /** Compiles a materialization's fading variant: while a vehicle rezzes in,
  *  Materialization.update makes its solid materials transparent (a different
- *  program). Sets that state, compiles, then restores the materials. */
-export async function compileFading(renderer,rez,camera,scene,target){
+ *  program). Sets that state, compiles, then restores the materials. `solid`
+ *  compiles the finished state instead, for a vehicle that waits hidden mid-fade
+ *  (the carrier), whose plain warm-up compiles only the fading variant. */
+export async function compileFading(renderer,rez,camera,scene,target,{solid=false}={}){
   const changed=[];
-  for(const {material:m,live} of rez.materials){
+  for(const {material:m,live,transparent,depthWrite,blending} of rez.materials){
     if(live)continue;changed.push([m,m.transparent,m.depthWrite,m.blending]);
-    m.transparent=true;m.depthWrite=false;m.blending=THREE.NormalBlending;m.needsUpdate=true;
+    if(solid)Object.assign(m,{transparent,depthWrite,blending});
+    else{m.transparent=true;m.depthWrite=false;m.blending=THREE.NormalBlending;}
+    m.needsUpdate=true;
   }
   try{await compileForScene(renderer,rez.root,camera,scene,target);}
   finally{for(const [m,transparent,depthWrite,blending] of changed){m.transparent=transparent;m.depthWrite=depthWrite;m.blending=blending;m.needsUpdate=true;}}

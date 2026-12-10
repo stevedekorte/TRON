@@ -24,7 +24,7 @@ export function createMultiplayerOffer({$,listen,sound,homeTransition,state,star
   const soloCycles=()=>!state.multiplayer&&state.game==='cycles'&&['running','paused'].includes(state.mode)&&state.run.playerVehicle==='cycle';
   const announceArenaArrival=()=>{sound.announceArenaArrival();arrivalCaptionUntil=performance.now()+ARENA_ARRIVAL_VOICE.captionSeconds*1000;};
   const arenaPresence=new ArenaPresence({onChange:(players,previous)=>{
-    $('multiplayer-players').textContent=arenaPlayersLabel(players);
+    $('multiplayer-players').textContent=arenaPlayersLabel(players,arenaPresence.soloPlayers);
     if(previous===0&&players>0&&soloCycles())announceArenaArrival();
   },
   // Another solo player is waiting to race: the arrival line, as for the arena.
