@@ -1352,10 +1352,10 @@ export async function createGameApp() {
       await yieldToBrowser();
       loadingTimings.sync('First render submission / shader setup',()=>view.render(run, session.previous, 1, 0, 'ready'));
       performance.mark('tron:first-frame');
-      // Windows (Direct3D): compile the light-cycle shaders now, behind the loading
-      // terminal, rather than freezing the menu or spawn-in (src/app/menu-warmup.js).
+      // Compile the light-cycle shaders now, behind the loading terminal, rather than
+      // freezing the race when a player picks a game at once (src/app/menu-warmup.js).
       if(menuWarmup.wantsBoot(view)){
-        await loadingTimings.async(lowPowerDevice()?'Light cycle shaders':'Light cycle shaders (Windows)',()=>menuWarmup.runAtBoot());
+        await loadingTimings.async('Light cycle shaders',()=>menuWarmup.runAtBoot());
         if(disposed||mode==='error')return;
       }
       $('start').disabled = cluTouchBlocked;

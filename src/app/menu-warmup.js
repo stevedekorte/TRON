@@ -1,19 +1,20 @@
-// Compiles the light-cycle shaders while the program menu sits idle, so spawn-in
-// does not compile them during the race (slow on Windows, where browsers translate
-// WebGL to Direct3D). A browser without background compilation still blocks while
-// a shader links, so this never runs while the player is using the menu: it waits
-// for MENU_WARMUP.idleSeconds without input, compiles one object's shaders per frame,
-// and stops at the next input. The POV-Ray cycle shader, the largest, goes last.
-// ?warmup=off disables it, for comparison.
+// Compiles the light-cycle shaders (and the POV-Ray cycle shader, the largest, last)
+// so spawn-in does not compile them during the race.
 //
-// On Windows every browser translates WebGL to Direct3D, whose shader compiler
-// takes seconds on the POV-Ray cycle shader (see the December 1 performance
-// reports). There the whole warm-up runs during boot instead, behind the loading
-// terminal, for up to MENU_WARMUP.bootMaxSeconds; anything left continues on the
-// idle menu. ?warmup=boot forces this elsewhere, for testing.
+// Normally this runs during boot, behind the loading terminal, on every device: a
+// menu that answers at once is no use if the race then freezes compiling shaders
+// (performance reports, December 2–10: an idle-menu warm-up was skipped by players
+// who chose a game quickly). It waits for up to MENU_WARMUP.bootMaxSeconds; anything
+// left continues on the idle menu. Direct3D (Windows) compiles slowest; the warm-up
+// notes it in its summary.
+//
+// The idle-menu path: a browser without background compilation still blocks while
+// a shader links, so it never runs while the player is using the menu: it waits for
+// MENU_WARMUP.idleSeconds without input, compiles one object's shaders per frame,
+// and stops at the next input. ?warmup=menu uses only this path; ?warmup=off
+// disables the warm-up; both are for comparison.
 import {compileForScene,compileFading,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
 import {softwareRenderer} from '../ui/cycle-renderer-control.js';
-import {lowPowerDevice} from '../rendering/low-power.js';
 
 export const MENU_WARMUP=Object.freeze({
   idleSeconds:1.5,     // s without menu input before compiling
@@ -61,12 +62,11 @@ export class MenuWarmup{
     this.busy=true;
     void this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
   }
-  /** Whether to compile during boot: Direct3D (Windows), low-power devices (the Board), or ?warmup=boot. */
+  /** Whether to compile during boot: always, unless ?warmup=menu (or the warm-up is off). */
   wantsBoot(view){
-    if(this.done||!view?.arena)return false;
-    if(this.setting==='boot')return true;
-    if(lowPowerDevice())return true; // the Board: compiling on the idle menu stalls every frame
-    return direct3DRenderer(rendererName(view.renderer.getContext()),navigator.userAgent);
+    if(this.done||!view?.arena||this.setting==='menu')return false;
+    this.stats.direct3D=direct3DRenderer(rendererName(view.renderer.getContext()),navigator.userAgent);
+    return true;
   }
   /** Runs the warm-up back to back during boot. Stops waiting after bootMaxSeconds;
    *  a step still in flight finishes on its own, and the idle menu continues the rest. */
