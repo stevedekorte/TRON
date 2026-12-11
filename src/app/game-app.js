@@ -504,6 +504,20 @@ export async function createGameApp() {
     if(type==='pointerdown')suppressHelpClickUntil=performance.now()+500;
     dismissControlsHelp();
   },true);
+  // The Board and phones: back from another window, a tap on the background resumes,
+  // as any key does. Buttons, touch controls and dialogs keep their own taps.
+  const tapResumes=boardDevice||mobileTerminal;
+  if(tapResumes)$('paused').textContent='TAP OR PRESS ANY KEY TO RESUME';
+  let suppressResumeClickUntil=0;
+  for(const type of ['pointerdown','click'])listen(window,type,event=>{
+    if(type==='click'){if(performance.now()<suppressResumeClickUntil){event.preventDefault();event.stopImmediatePropagation();}return;}
+    if(!tapResumes||mode!=='paused'||multiplayer||!event.isPrimary||controlsHelpOpen||exitConfirm.open||keyBindingsDialog.open||cycleTuning?.open||view?.cameraRig.freeCamera.active)return;
+    if(event.target.closest?.('button,a,input,select,label,nav,dialog,[role=dialog]'))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    suppressResumeClickUntil=performance.now()+500;
+    // A tap means the page has focus, even if the browser sent no focus event on return.
+    windowFocused=true;inputController.clear();void resume();
+  },true);
   listen(window,'keyup',event=>dismissedHelpKeys.delete(event.code));
   listen($('game'),'contextmenu',event=>{if(['running','entering'].includes(mode))event.preventDefault();});
   listen(window, 'keydown', (event) => {

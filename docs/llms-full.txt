@@ -3521,6 +3521,11 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 - [x] The LIGHT CYCLES MULTIPLAYER menu line now counts solo light-cycle games as well as the arena, e.g. "(1 IN MULTIPLAYER · 2 PLAYING SOLO)", "(3 PLAYING SOLO)" or "(NO PLAYERS ONLINE)": solo players can be paired into a race (`shared/multiplayer/solo-lobby.js`), so they are worth knowing about. The arena's presence message and status route (passed through `workers/jev/index.js`) carry a `solo` count (watchers of solo cycle games: not Clu's game, the Board or the menu); every watcher hears it when either number changes (`workers/jev/multiplayer.js`, `server/multiplayer.js`). An arena without the count keeps the old label, and old clients ignore it.
 - [x] Checks: unit tests for the label, the client and the Worker's count and status (850 pass); in Chrome against the local arena, a menu page shows "(1 PLAYING SOLO)" while a second page plays solo and "(NO PLAYERS ONLINE)" after it closes.
 
+## Tap to resume on phones and the Board — December 10
+
+- [x] On the Board and phones, a game paused by switching to another window now resumes with a tap on the background, as any key does; the pause line reads "TAP OR PRESS ANY KEY TO RESUME" there. Taps on buttons, the touch controls and dialogs keep their own meaning, the tap's click is swallowed, and multiplayer (never paused) is unaffected. The tap also marks the window focused: the frame loop re-pauses while it believes the window is unfocused, and a browser may skip the focus event on return (`src/app/game-app.js`).
+- [x] Checks: in Chrome with an iPhone user agent and touch, a background tap resumes a paused cycle game; on desktop a click does not; unit tests pass (850).
+
 
 ---
 
