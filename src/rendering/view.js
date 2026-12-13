@@ -393,6 +393,7 @@ export class View {
 
   event(event) {
     if (!['hit', 'destroyed'].includes(event.type)) return;
+    if(event.type==='hit'&&event.subject==='shieldPlate'){this.surfaceImpacts.spawn(event);return;}
     if(event.type==='hit'){
       const craft=event.subject==='tank'?this.tank:event.subject==='enemyTank'?this.enemyTanks[event.id-100]:this.recognizers.find(c=>c.id===event.id);
       this.surfaceImpacts.spawn(event,craft?.root);
@@ -504,7 +505,7 @@ export class View {
       ]);
     this.updateFog(run,x,s,dt,mode,aerialMix,preview);
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
-    this.mcpTowers.update(this.camera);
+    this.mcpTowers.update(this.camera,true,run.mcpShield,run.time,run.mcpShield&&run.dataBeams.find(b=>Math.hypot(b.x-run.mcpShield.x,b.s-run.mcpShield.s)<1));
     this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode));
     this.updateGunnerTargets(run,gunner);
     this.smaa.enabled = !this.lowQuality;

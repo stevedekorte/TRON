@@ -893,8 +893,8 @@
       "conversionCommands": [
         "Blender merge of the mcp-tower model (tower body and beam) with interior/mcp_interior.glb (MCP_Plinth)"
       ],
-      "bytes": 1949256,
-      "sha256": "5705f0331c7335a9f8b7065bca713b34b422f8e844334e2753c99ab1ec74665d",
+      "bytes": 2116448,
+      "sha256": "1ee38993d27ceef999b99baac738ee2450f26126a405deeeee7625ebaf53a2c6",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": false
     },
@@ -14742,6 +14742,121 @@
       ],
       "bytes": 170444,
       "sha256": "cf15f3ba3272905f0a75cf914716ed92d496c153142097578f4254e6503d958d",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-17648c1a382a2fda",
+      "category": "audio",
+      "path": "assets/runtime/audio/mcp-part-of-me.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/plans/mcp-finale/_index.md"
+      ],
+      "transformations": "The MCP's line \"You will each be part of me, and together we will be complete.\" from the film TRON (1982), the user's copy, 5040.60-5045.30 s; centre (dialogue) channel only, 40 ms fade in, 150 ms fade out, loudness normalised to -19 LUFS, 48 kHz mono 160 kbps MP3. The film is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -ss 5040.6 -t 4.7 -i TRON.m4v -map 0:1 -map_metadata -1 -af \"pan=mono|c0=FC,afade=t=in:d=0.04,afade=t=out:st=4.55:d=0.15,loudnorm=I=-19:TP=-1.5\" -ar 48000 -c:a libmp3lame -b:a 160k mcp-part-of-me.mp3"
+      ],
+      "bytes": 95202,
+      "sha256": "3c5746cc3b1ccc95b61ac1f78383266c9c620dc5ae74b809aa9554710bfecc5f",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-bf0d891bd686db0c",
+      "category": "audio",
+      "path": "assets/runtime/audio/mcp-sark-1.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/plans/mcp-finale/_index.md"
+      ],
+      "transformations": "The MCP's line \"Sark.\" (first call) from the film TRON (1982), the user's copy, 5085.75-5087.30 s; centre (dialogue) channel only, 40 ms fade in, 150 ms fade out, loudness normalised to -19 LUFS, 48 kHz mono 160 kbps MP3. The film is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -ss 5085.75 -t 1.55 -i TRON.m4v -map 0:1 -map_metadata -1 -af \"pan=mono|c0=FC,afade=t=in:d=0.04,afade=t=out:st=1.4:d=0.15,loudnorm=I=-19:TP=-1.5\" -ar 48000 -c:a libmp3lame -b:a 160k mcp-sark-1.mp3"
+      ],
+      "bytes": 32322,
+      "sha256": "2acd67bdce77ee05170fbf1bc3c416cd1d2a544c3a09c5ae1e3258f7289b51bf",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-904aeb9b9761083e",
+      "category": "audio",
+      "path": "assets/runtime/audio/mcp-sark-2.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/plans/mcp-finale/_index.md"
+      ],
+      "transformations": "The MCP's line \"Sark.\" (second call) from the film TRON (1982), the user's copy, 5091.40-5093.00 s; centre (dialogue) channel only, 40 ms fade in, 150 ms fade out, loudness normalised to -19 LUFS, 48 kHz mono 160 kbps MP3. The film is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -ss 5091.4 -t 1.6 -i TRON.m4v -map 0:1 -map_metadata -1 -af \"pan=mono|c0=FC,afade=t=in:d=0.04,afade=t=out:st=1.45:d=0.15,loudnorm=I=-19:TP=-1.5\" -ar 48000 -c:a libmp3lame -b:a 160k mcp-sark-2.mp3"
+      ],
+      "bytes": 33282,
+      "sha256": "4cd5d5cd1f9f2fd2496d0ff9eea4748416d3b121ea6b3ed8dad5809d0c55dbf8",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-7002746395afedfd",
+      "category": "audio",
+      "path": "assets/runtime/audio/mcp-take-them.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/plans/mcp-finale/_index.md"
+      ],
+      "transformations": "The MCP's line \"Sark, all my functions are now yours. Take them.\" from the film TRON (1982), the user's copy, 5077.10-5083.30 s; centre (dialogue) channel only, 40 ms fade in, 150 ms fade out, loudness normalised to -19 LUFS, 48 kHz mono 160 kbps MP3. The film is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -ss 5077.1 -t 6.2 -i TRON.m4v -map 0:1 -map_metadata -1 -af \"pan=mono|c0=FC,afade=t=in:d=0.04,afade=t=out:st=6.05:d=0.15,loudnorm=I=-19:TP=-1.5\" -ar 48000 -c:a libmp3lame -b:a 160k mcp-take-them.mp3"
+      ],
+      "bytes": 125442,
+      "sha256": "d178dceae3bba1a381dc1214c892ef387ca6609805023f5138e527683779ff2d",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-b0b1082066e3a607",
+      "category": "audio",
+      "path": "assets/runtime/audio/mcp-little-program.mp3",
+      "sourcePath": null,
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "docs/plans/mcp-finale/_index.md"
+      ],
+      "transformations": "The MCP's line \"Your user can't help you now, my little program.\" from the film TRON (1982), the user's copy, 5115.70-5119.80 s; centre (dialogue) channel only, 40 ms fade in, 150 ms fade out, loudness normalised to -19 LUFS, 48 kHz mono 160 kbps MP3. The film is not in the repository.",
+      "conversionCommands": [
+        "ffmpeg -ss 5115.7 -t 4.1 -i TRON.m4v -map 0:1 -map_metadata -1 -af \"pan=mono|c0=FC,afade=t=in:d=0.04,afade=t=out:st=3.95:d=0.15,loudnorm=I=-19:TP=-1.5\" -ar 48000 -c:a libmp3lame -b:a 160k mcp-little-program.mp3"
+      ],
+      "bytes": 83202,
+      "sha256": "08d6b763012e4cb8d81efcea724895eddcca23884ef63daa0f58206a3e1519ce",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": true
     }

@@ -2,7 +2,7 @@
 Metres, glTF coordinates throughout. The signed angle starts at the gate (+Z).
 """
 from collections import defaultdict
-from math import cos, sin, tau, hypot
+from math import cos, sin, tau, hypot, radians
 from pathlib import Path
 import json
 import struct
@@ -21,6 +21,13 @@ WALL = 7.16
 GATE = (12.6, 34.5)
 CLEAR = 10.55
 BEAM = 7
+JOIN = 10.5
+POINT = (0,3,0)
+COUNT, ARC, FACETS = 12, radians(24), 6
+INNER, OUTER = 11, 11.6
+BOTTOM, TOP = .6, 8.6
+PIVOT, MID_Y = (INNER+OUTER)/2, (BOTTOM+TOP)/2
+SLICES = 48
 PROFILE = [(DRUM,7.29), (36.7,5.72), (36.7,5.53), (47.6,3.93),
            (47.6,3.74), (58.6,2.07), (58.6,1.88), (70,.24), (70,0)]
 
@@ -212,8 +219,26 @@ def panels():
             pack([slot,lamp,black,black,cheek_lit,flute_light,line,rail]))
 
 
+def flutes(angle,r):
+    """Vary the width and exposure of adjacent rays, repeating every 60°."""
+    phase = angle*6
+    crest = .5+.5*np.cos(4*phase)
+    peak = crest**(1.9+.72*np.cos(phase)+.48*np.sin(phase))
+    peak *= .78-.14*np.cos(2*phase)-.16*np.sin(phase)+.08*np.cos(phase)
+    # Let the bands dissolve at the tip, where they would be subpixel.
+    energy = (1-np.exp(-r*11))*(.53+.47*r**.8)
+    img = np.empty((*np.broadcast_shapes(angle.shape,r.shape),3),dtype='f')
+    img[:] = (132,20,16)
+    glow(img,energy*(.24+.76*crest),(107,62,16))
+    glow(img,energy*peak**.54,(91,84,34))
+    glow(img,energy*peak**2.2,(0,101,142))
+    glow(img,np.exp(-r*9),(118,87,9))
+    glow(img,np.exp(-r*39),(34,143,162))
+    return img
+
+
 def beam_map():
-    # Translucent filaments keep the vehicle visible at the stop point.
+    # Four broad flutes per repeat at the join fade into the old filaments.
     u,v = grid(512,512)
     rgba = np.empty((512,512,4),dtype='f')
     rgba[:,:,:3] = (255,177,113)
@@ -222,12 +247,52 @@ def beam_map():
         stripe = np.exp(-abs(u-i)/width)
         a += 143*stripe
         glow(rgba[:,:,:3],stripe,(8,85,158))
-    rgba[:,:,3] = a+65*np.exp(-(1-v)*44)+61*np.exp(-v*17)
+    rgba[:,:,3] = a+61*np.exp(-v*17)
+    foot = np.exp(-((1-v)*13)**2)
+    rgba[:,:,:3] += foot[:,:,None]*(flutes(u*tau/6,np.ones_like(u))-rgba[:,:,:3])
+    rgba[:,:,3] += foot*(255-rgba[:,:,3])
     return png(rgba)
 
 
+def rays_map():
+    """Polar UVs keep each flute aimed at the exact tip, even within a triangle."""
+    # A 60° wedge, padded for bilinear filtering, repeats six times.
+    u,v = grid(256,256)
+    x,z = (u-.5)/.96,(v-.02)/.96
+    r = np.hypot(x,z)
+    return png(flutes(np.arctan2(x,z),np.minimum(1,r)))
+
+
+def plate_map():
+    """Outer enamel, bright inner surface and the cut edges share one atlas."""
+    u,v = grid(256,256)
+    x = abs(2*u-1)
+    y = abs(2*v-1)
+    outer = paint(256,256,(96,107,161))
+    glow(outer,np.exp(-((v-.54)*2.25)**2-.21*x**2),(121,123,99))
+    glow(outer,x**5,(-61,-63,-49))
+    glow(outer,np.exp((x-1)*65),(-82,-80,-86))
+    glow(outer,np.exp((y-1)*65),(-26,-26,-24))
+    glow(outer,np.exp(-abs(x-.976)*190),(33,36,47))
+    glow(outer,np.exp((y-1)*8),(40,28,21))
+    # The inside reflects more of the warm beam at the wide ends of the cones.
+    inner = paint(256,256,(42,52,109))
+    glow(inner,np.exp(-((v-.33)*3.8)**2-.55*x**2),(57,53,42))
+    glow(inner,np.exp(-v*4.1)+np.exp(-(1-v)*7.5),(150,101,67))
+    glow(inner,x**8,(-44,-46,-42))
+    glow(inner,np.exp((y-1)*31),(31,36,38))
+    # End returns and upper/lower lips. U points towards the source.
+    edge = paint(256,256,(29,34,73))
+    glow(edge,u**1.8,(114,96,116))
+    glow(edge,np.exp((u-1)*9),(100,86,53))
+    glow(edge,np.exp(-abs(u-.085)*54),(92,99,109))
+    lip = paint(256,256,(88,97,152))
+    glow(lip,v**1.3,(148,125,94))
+    return png(np.vstack((np.hstack((outer,inner)),np.hstack((edge,lip)))))
+
+
 # Shared material factors match context/build_mcp_tower.py.
-DARK,MID,EDGE,SKIN,FLOOR,FLUX,HALO,COPPER,CORE,EMITTER = range(10)
+DARK,MID,EDGE,SKIN,FLOOR,FLUX,HALO,COPPER,CORE,EMITTER,RAYS,PLATE = range(12)
 # name, albedo, roughness, metal, linear emission, alpha, diffuse/emission maps
 MATS = [
     ('Surface_Dark','3c477b',.77,.12,None,1,None,None),
@@ -240,6 +305,8 @@ MATS = [
     ('Interior_Contact','ffe9cb',.69,0,(1,.245,.09),1,None,None),
     ('Interior_Core','4f3232',.46,0,(1,.86,.73),1,None,None),
     ('Beam_Core','4f3232',.46,0,(1,.86,.73),1,None,None),
+    ('Nexus_Rays','963e31',.85,0,(1,.93,.87),1,4,4),
+    ('Shield_Plate','f3eaff',.48,.2,(.52,.48,.59),1,5,5),
 ]
 
 
@@ -474,28 +541,82 @@ def chamber():
 def beam():
     global section
     section = 'beam'
-    for i in range(48):
-        j = i+1
-        a,b = 32*i/48,32*j/48
-        for r in (7.32,7.82,8.5,9.38,10.5):
-            band(a,b,r,0,r,53,HALO,inward=False)
-        for r in (4.63,5.34,6.98):
+    # Complete each blended shell before drawing the next. At an oblique
+    # view, adjacent angular sectors overlap in projection. Interleaving the
+    # shells lets the inner filament cover the outside of the next sector.
+    for r in (4.63,5.34,BEAM):
+        foot = 1 if r==BEAM else .82
+        for i in range(SLICES):
+            a,b = 32*i/SLICES,32*(i+1)/SLICES
             u = (i%8)/8
-            band(a,b,r,0,r,66,FLUX,coords=[(u,1),(u+.125,1),(u+.125,0),(u,0)],inward=False)
-        # One-sided so the camera sees out at the stop. The original white
-        # core starts at y=66 and the original pole starts at y=62.
-        band(a,b,4.56,0,4.62,30,CORE,inward=False)
+            band(a,b,r,JOIN,r,66,FLUX,coords=[(u,foot),(u+.125,foot),(u+.125,0),(u,0)],
+                 inward=False)
+    for i in range(SLICES):
+        a,b = 32*i/SLICES,32*(i+1)/SLICES
+        for r in (7.32,7.82,8.5,9.38,10.5):
+            band(a,b,r,JOIN,r,53,HALO,inward=False)
+        band(a,b,4.56+.06*JOIN/30,JOIN,4.62,30,CORE,inward=False)
         band(a,b,4.62,30,4.62,66,CORE,inward=False)
         face([(0,61.98,0),ring(a,1.54,61.98),ring(b,1.54,61.98)],DOWN,EMITTER)
+
+
+def nexus():
+    global section
+    section = 'nexus'
+    for i in range(SLICES):
+        a,b = 32*i/SLICES,32*(i+1)/SLICES
+        # Use the same rim vertices as the last shell of the shaft.
+        offset = (i+4)%8-4
+        coords = [(.5,.02)]+[(.5+.96*sin(k*tau/SLICES),.02+.96*cos(k*tau/SLICES))
+                             for k in (offset,offset+1)]
+        for height in (0,JOIN):
+            points = [POINT,ring(a,BEAM,height),ring(b,BEAM,height)]
+            face(points,ring((a+b)/2,1,0),RAYS,coords=coords)
+
+
+def shield_plate():
+    """One closed annular sector in pivot space, with its outer face along +Z."""
+    global section
+    section = 'plate'
+    def vertex(i,r,y):
+        angle = ARC*(i/FACETS-.5)
+        return r*sin(angle),y-MID_Y,r*cos(angle)-PIVOT
+
+    def panel(points,normal,cell,u0=0,u1=1):
+        coords = [((cell%2+.004+.992*u)/2,(cell//2+.004+.992*v)/2)
+                  for u,v in ((u0,0),(u1,0),(u1,1),(u0,1))]
+        face(points,normal,PLATE,coords=coords)
+
+    for i in range(FACETS):
+        j = i+1
+        for r,sign,cell in [(OUTER,1,0),(INNER,-1,1)]:
+            panel([vertex(i,r,TOP),vertex(j,r,TOP),vertex(j,r,BOTTOM),vertex(i,r,BOTTOM)],
+                  (0,0,sign),cell,i/FACETS,j/FACETS)
+        for y,normal in [(TOP,UP),(BOTTOM,DOWN)]:
+            panel([vertex(i,OUTER,y),vertex(j,OUTER,y),vertex(j,INNER,y),vertex(i,INNER,y)],
+                  normal,3,i/FACETS,j/FACETS)
+    for i,sign in [(0,-1),(FACETS,1)]:
+        panel([vertex(i,OUTER,TOP),vertex(i,INNER,TOP),
+               vertex(i,INNER,BOTTOM),vertex(i,OUTER,BOTTOM)],(sign,0,0),2)
 
 
 def write_glb(path):
     """Fixed order, little-endian glTF 2.0, interleaved indexed triangles."""
     blob = bytearray()
-    doc = dict(asset=dict(version='2.0',generator='MCP interior'),scene=0,scenes=[dict(nodes=[0])],
-               nodes=[dict(name='MCP_Plinth',mesh=0)],meshes=[dict(name='MCP_Plinth',primitives=[])],
+    doc = dict(asset=dict(version='2.0',generator='MCP interior'),scene=0,scenes=[dict(nodes=[0,1,2])],
+               nodes=[dict(name='MCP_Plinth',mesh=0),
+                      dict(name='MCP_Nexus',mesh=1,children=[3]),
+                      dict(name='MCP_Shield',children=list(range(4,4+COUNT))),
+                      dict(name='MCP_Nexus_Point',translation=POINT)],
+               meshes=[dict(name=name,primitives=[]) for name in
+                       ('MCP_Plinth','MCP_Nexus','MCP_Shield_Plate')],
                materials=[],accessors=[],bufferViews=[],images=[],textures=[],
                samplers=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=33071)])
+    for i in range(COUNT):
+        a = i*tau/COUNT
+        doc['nodes'].append(dict(name=f'MCP_Shield_Plate_{i:02}',mesh=2,
+                                translation=[PIVOT*sin(a),MID_Y,PIVOT*cos(a)],
+                                rotation=[0,sin(a/2),0,cos(a/2)]))
 
     def add(array,element):
         array.append(element)
@@ -511,10 +632,10 @@ def write_glb(path):
         return add(doc['accessors'],dict(bufferView=buffer,byteOffset=offset,count=count,
                                          componentType=fmt,type=typ,**data))
 
-    for image in (*panels(),floor_map(),beam_map()):
+    for image in (*panels(),floor_map(),beam_map(),rays_map(),plate_map()):
         src = add(doc['images'],dict(mimeType='image/png',bufferView=view(image)))
         doc['textures'].append(dict(sampler=0,source=src))
-    for m in [DARK,MID,EDGE,SKIN,FLOOR,COPPER,EMITTER,CORE,FLUX,HALO]:
+    for m in [DARK,MID,EDGE,SKIN,FLOOR,COPPER,EMITTER,CORE,FLUX,HALO,RAYS,PLATE]:
         name,color,rough,metal,light,alpha,texture,emit = MATS[m]
         pbr = dict(baseColorFactor=[*linear(color),alpha],roughnessFactor=rough,metallicFactor=metal)
         material = dict(name='MCP_'+name,pbrMetallicRoughness=pbr)
@@ -531,10 +652,11 @@ def write_glb(path):
         ids = [vertices.setdefault(vertex,len(vertices)) for vertex in faces[m]]
         buf = bytearray()
         for xyz,n,col,st in vertices:
-            if m==CORE:
-                # Leave 38 percent transmission on the ground, fading to the
-                # original white core well above the tank.
-                buf.extend(struct.pack('<3f3f4ff',*xyz,*n,1,1,1,min(1,.62+.38*xyz[1]/30),0))
+            if m in (CORE,HALO):
+                # Ease in the faint outer shells above the seam so they
+                # don't make five horizontal cut lines against the ceiling.
+                opacity = min(1,.62+.38*xyz[1]/30) if m==CORE else (xyz[1]-JOIN)/(53-JOIN)
+                buf.extend(struct.pack('<3f3f4ff',*xyz,*n,1,1,1,opacity,0))
             else:
                 buf.extend(struct.pack('<3f3f3f2f',*xyz,*n,*col,*st))
         coords = np.array([p for p,_,_,_ in vertices],dtype='f')
@@ -544,12 +666,13 @@ def write_glb(path):
                           NORMAL=attr(vb,12,n,'VEC3'))
         if texture is not None:
             attributes['TEXCOORD_0'] = attr(vb,36,n,'VEC2')
-        if m==CORE:
+        if m in (CORE,HALO):
             attributes['COLOR_0'] = attr(vb,24,n,'VEC4')
         elif m<=EDGE:
             attributes['COLOR_0'] = attr(vb,24,n,'VEC3')
         ib = view(struct.pack('<%dH'%len(ids),*ids),target=34963)
-        doc['meshes'][0]['primitives'].append(dict(material=mat,attributes=attributes,
+        mesh_index = {RAYS:1,PLATE:2}.get(m,0)
+        doc['meshes'][mesh_index]['primitives'].append(dict(material=mat,attributes=attributes,
                                                    indices=attr(ib,0,len(ids),'SCALAR',5123)))
     blob.extend(bytes(-len(blob)%4))
     doc['buffers'] = [dict(byteLength=len(blob))]
@@ -613,20 +736,108 @@ def verify(mesh,data):
     print(f'{len(walls)} boundary edges match. Minimum wall radius {inner:.4f} m. Gate and orbit clear.')
 
 
+def verify_assembly():
+    """Measure world-space geometry after importing the finished asset."""
+    from mathutils import Vector
+    from collections import Counter
+
+    def xyz(p):
+        return p.x,p.z,-p.y  # Blender Z-up to glTF Y-up
+
+    def vertices(obj):
+        return np.array([xyz(obj.matrix_world @ v.co) for v in obj.data.vertices])
+
+    def rounded(points):
+        return {tuple(p) for p in np.round(points,5)}
+
+    def check(value,expected):
+        np.testing.assert_allclose(value,expected,rtol=0,atol=1e-5)
+
+    scene = bpy.context.scene.objects
+    roots = {obj.name for obj in scene if obj.parent is None}
+    assert roots=={'MCP_Plinth','MCP_Shield','MCP_Nexus'}
+    for name in roots:
+        check(np.array(scene[name].matrix_world),np.eye(4))
+    nexus,point,shield = (scene[key] for key in ('MCP_Nexus','MCP_Nexus_Point','MCP_Shield'))
+    assert point.parent==nexus and point.type=='EMPTY' and len(nexus.children)==1
+    check(xyz(point.matrix_world.translation),(0,3,0))
+    assert not nexus.data.validate(verbose=True)
+    assert nexus.data.materials[0].name=='MCP_Nexus_Rays'
+    cone = vertices(nexus)
+    assert len(nexus.data.polygons)==totals['nexus']
+    for tri in nexus.data.polygons:
+        p = cone[list(tri.vertices)]
+        tip = np.isclose(p[:,1],3)
+        assert tip.sum()==1
+        check(p[tip][0],(0,3,0))
+        rim = p[~tip]
+        assert rim[0,1]==rim[1,1] and rim[0,1] in (0,10.5)
+        check(np.hypot(rim[:,0],rim[:,2]),7)
+        assert np.dot(np.cross(p[1]-p[0],p[2]-p[0]),rim[0]*[1,0,1])>0
+    assert len(rounded(cone[cone[:,1]==0]))==SLICES
+    join = rounded(cone[cone[:,1]==10.5])
+    assert len(join)==SLICES
+    plinth = scene['MCP_Plinth']
+    positions = vertices(plinth)
+    for layer in ('Core','Flux','Halo'):
+        indices = {i for f in plinth.data.polygons
+                   if plinth.data.materials[f.material_index].name=='MCP_Interior_'+layer
+                   for i in f.vertices}
+        p = positions[list(indices)]
+        assert p[:,1].min()==10.5
+        if layer=='Flux':
+            assert join==rounded(p[(p[:,1]==10.5)&(np.hypot(p[:,0],p[:,2])>6.9)])
+
+    assert shield.type=='EMPTY' and len(shield.children)==12
+    shared = scene['MCP_Shield_Plate_00'].data
+    assert not shared.validate(verbose=True) and len(shared.polygons)==totals['plate']
+    assert shared.materials[0].name=='MCP_Shield_Plate'
+    intervals = []
+    for i in range(12):
+        obj = scene[f'MCP_Shield_Plate_{i:02}']
+        assert obj.parent==shield and obj.data==shared
+        origin = xyz(obj.matrix_world.translation)
+        a = radians(30*i)
+        check(origin,(11.3*sin(a),4.6,11.3*cos(a)))
+        check(xyz(obj.matrix_world.to_3x3() @ Vector((0,-1,0))),(sin(a),0,cos(a)))
+        p = vertices(obj)
+        r = np.hypot(p[:,0],p[:,2])
+        check(np.unique(np.round(r,4)),[11,11.6])
+        check(np.unique(np.round(p[:,1],4)),[.6,8.6])
+        angle = np.degrees(np.arctan2(p[:,0],p[:,2]))
+        angle = (angle-30*i+180)%360-180+30*i
+        check([angle.min(),angle.max()],[30*i-12,30*i+12])
+        intervals.append((angle.min(),angle.max()))
+        assert r.max()<17-3.5
+    check([(intervals[(i+1)%12][0]-end)%360 for i,(_,end) in enumerate(intervals)],6)
+    # Every directed edge of the plate must have one opposite, even across UV seams.
+    pts = [tuple(v.co) for v in shared.vertices]
+    edges = Counter((pts[f.vertices[j-1]],pts[k]) for f in shared.polygons
+                    for j,k in enumerate(f.vertices))
+    assert all(n==1 and edges[b,a]==1 for (a,b),n in edges.items())
+    print('Nexus tips and column joint match. 12 shared plates, 24° arcs, 6° gaps, 1.9 m orbit clearance.')
+
+
 if __name__ == '__main__':
     outside()
     entrance()
     chamber()
     beam()
+    nexus()
+    shield_plate()
     data = solids()
     glb = ROOT/'mcp_interior.glb'
     write_glb(glb)
     (ROOT/'collision.json').write_text(json.dumps(data,indent=2)+'\n')
-    print(totals, sum(totals.values()),glb.stat().st_size)
+    plinth_total = sum(totals.values())-totals['nexus']-totals['plate']
+    new_total = totals['nexus']+COUNT*totals['plate']
+    print(dict(totals),new_total,'added,',plinth_total+new_total,'drawn,',glb.stat().st_size,'bytes')
+    assert new_total<3000
     # Load the actual binary in Blender for inspection and round-trip checks.
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(glb))
     mesh = bpy.data.objects['MCP_Plinth'].data
-    assert len(mesh.polygons)==sum(totals.values())<6000
+    assert len(mesh.polygons)==plinth_total<6000
     assert not mesh.validate(verbose=True)
     verify(mesh,json.loads((ROOT/'collision.json').read_text()))
+    verify_assembly()

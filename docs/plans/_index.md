@@ -6,6 +6,7 @@ subtitle: Work planned or in progress, one page per plan
 ## Plans
 
 - [VR headsets (WebXR): follow-up](vr/index.html): what the first VR release leaves out (no HUD in the headset, hand and Vision Pro input, staying in VR between rounds, frame rate), and what we want to learn from players.
+- [The MCP finale in Clu's game](mcp-finale/index.html): the ring of shield plates round the MCP's beam and its nexus; break plates with Clu's shells (the beam itself can't be hurt), don't touch them, slip through a gap and stop in the beam: the transfer turns the beam from orange to blue and wins. Mechanics, numbers, the code done and still to write.
 - [Canyons, the arena exit and ground below the Grid](canyons/index.html): joining the canyon escape, the Recognizer canyon and the arena's exit tunnel and pit floor into one outdoor region; ground that can drop below the flat Grid (a ground model, walls with a base and top, vehicles with height, falls and per-level routing); phases, risks, and the film's tank cliff-fall effect.
 
 ## Future ideas

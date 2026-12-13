@@ -20,6 +20,17 @@ import cluCannonUrl from '../../assets/runtime/audio/clue fire.mp3?url';
 import towerGuardianUrl from '../../assets/runtime/audio/tower guardian.mp3?url';
 // Played over the I/O beam music when Clu lights the beam (starts a data transfer).
 export const TOWER_GUARDIAN=Object.freeze({gain:1});
+import mcpPartOfMeUrl from '../../assets/runtime/audio/mcp-part-of-me.mp3?url';
+import mcpSark1Url from '../../assets/runtime/audio/mcp-sark-1.mp3?url';
+import mcpSark2Url from '../../assets/runtime/audio/mcp-sark-2.mp3?url';
+import mcpTakeThemUrl from '../../assets/runtime/audio/mcp-take-them.mp3?url';
+import mcpLittleProgramUrl from '../../assets/runtime/audio/mcp-little-program.mp3?url';
+// The MCP's lines from the film in the chamber under its tower, by the
+// simulation's mcpVoice event (src/simulation/mcp-shield.js). One plays at a
+// time; the rest wait their turn, unless they have waited too long.
+export const MCP_VOICE=Object.freeze({gain:1,maxWait:6,
+ lines:Object.freeze({enter:'mcp-part-of-me',firstHit:'mcp-sark-1',firstBreak:'mcp-sark-2',opened:'mcp-take-them',struck:'mcp-little-program'})});
+const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mcp-sark-2':mcpSark2Url,'mcp-take-them':mcpTakeThemUrl,'mcp-little-program':mcpLittleProgramUrl};
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
 import { TANK_EXPLOSION, tankExplosionSamples } from './tank-explosion.js';
@@ -192,10 +203,11 @@ export class Sound {
   }
   async loadSamples() {
     await Promise.all(
-      [...files, ...keyFiles, 'end-of-line', 'tower-guardian'].map(async (name) => {
+      [...files, ...keyFiles, 'end-of-line', 'tower-guardian', ...Object.keys(mcpVoiceUrls)].map(async (name) => {
         try {
           const response = await fetch(
-            name === 'end-of-line'
+            mcpVoiceUrls[name] ? mcpVoiceUrls[name]
+            : name === 'end-of-line'
               ? endOfLineUrl
               : name === 'clu-cannon'
                 ? cluCannonUrl
@@ -394,6 +406,31 @@ export class Sound {
       gain.disconnect();
     };
   }
+  stopMcpVoice() {
+    this.mcpVoiceQueue = [];
+    const voice = this.mcpVoicePlaying;
+    this.mcpVoicePlaying = null;
+    if (voice) { voice.onended = null; try { voice.stop(); } catch {} voice.disconnect(); this.sources.delete(voice); }
+  }
+  nextMcpVoice() {
+    if (this.mcpVoicePlaying || !this.context) return;
+    const queue = this.mcpVoiceQueue ?? [];
+    while (queue.length) {
+      const { line, at } = queue.shift(),
+        buffer = this.samples[MCP_VOICE.lines[line]];
+      if (!buffer || this.context.currentTime - at > MCP_VOICE.maxWait) continue;
+      const gain = this.context.createGain();
+      gain.gain.value = MCP_VOICE.gain;
+      gain.connect(this.master);
+      const voice = this.source(buffer, gain);
+      this.mcpVoicePlaying = voice;
+      voice.onended = () => {
+        voice.disconnect(); gain.disconnect(); this.sources.delete(voice);
+        if (this.mcpVoicePlaying === voice) { this.mcpVoicePlaying = null; this.nextMcpVoice(); }
+      };
+      return;
+    }
+  }
   effect(type, event) {
     if(type==='cycleArrival'||type==='cycleRetry'){this.musicDirector.stopGameplay();return;}
     if (!this.context) return;
@@ -439,7 +476,15 @@ export class Sound {
       playTankWake(this.context, emitter);
       return;
     }
+    if (type === 'mcpVoice') {
+      // Struck by a plate: the MCP's gloat cuts in over anything else it was saying.
+      if (event.line === 'struck') this.stopMcpVoice();
+      (this.mcpVoiceQueue ??= []).push({ line: event.line, at: this.context.currentTime });
+      this.nextMcpVoice();
+      return;
+    }
     if (type === 'dataTransfer' || type === 'dataRingOpen') {
+      if (type === 'dataTransfer') this.stopMcpVoice();
       this.musicDirector.requestMusic(type === 'dataTransfer' ? 'enter' : 'afterglow', event.id);
       if (type === 'dataTransfer' && this.samples['tower-guardian']) {
         const gain = this.context.createGain();

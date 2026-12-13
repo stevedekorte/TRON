@@ -10,6 +10,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import towerUrl from '../../assets/runtime/models/mcp_tower.glb?url';
 import {createMcpTowerRaycast} from './mcp-tower-raycast.js';
 import {lowPowerDevice} from './low-power.js';
+import {DATA_BEAM} from '../simulation/data-beams.js';
 
 // Tower body bounds in the model's frame, for skipping the ray-cast pass when
 // the tower is off screen.
@@ -37,6 +38,44 @@ function beamMaterial(material){
  return material;
 }
 
+// Broken plates are knocked outwards, tumble and drop, then vanish.
+const BROKEN_PLATE_SECONDS=1.6;
+function applyShield({shieldNode,plates},shield,time){
+ if(shieldNode)shieldNode.rotation.y=shield.angle;
+ plates.forEach((plate,i)=>{
+  if(!plate)return;
+  const {node,home,homeRotation}=plate,state=shield.plates[i];
+  if(state.alive||state.brokenAt===null){node.visible=true;node.position.copy(home);node.rotation.copy(homeRotation);node.scale.setScalar(1);return;}
+  const age=time-state.brokenAt;
+  node.visible=age<BROKEN_PLATE_SECONDS;if(!node.visible)return;
+  const out=Math.hypot(home.x,home.z)||1;
+  node.position.set(home.x+home.x/out*9*age,Math.max(.3,home.y+4*age-9.8*age*age),home.z+home.z/out*9*age);
+  node.rotation.set(homeRotation.x+1.7*age,homeRotation.y+.6*age,homeRotation.z+2.3*age);
+  node.scale.setScalar(Math.max(.01,1-Math.max(0,age-BROKEN_PLATE_SECONDS*.6)/(BROKEN_PLATE_SECONDS*.4)));
+ });
+}
+
+// The beam's colour while Clu takes its data: warm (as modelled) to blue over
+// the transfer, and blue once the data is taken. A shader step re-tints each
+// pixel by its brightness, so textured stripes (the nexus) turn blue too.
+function tintBlue(material,beamBlue){
+ const previous=material.onBeforeCompile;
+ material.onBeforeCompile=(shader,renderer)=>{
+  previous?.call(material,shader,renderer);
+  shader.uniforms.beamBlue=beamBlue;
+  shader.fragmentShader='uniform float beamBlue;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',
+   `{float glow=max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b));
+    vec3 blue=glow*vec3(.32,.62,1.)+vec3(.0,.04,.12)*glow*glow;
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,blue,beamBlue);}
+   #include <dithering_fragment>`);
+ };
+ material.customProgramCacheKey=()=>'mcp-beam-blue';
+ material.needsUpdate=true;
+}
+function applyBeamColour({beamBlue},beam,time){
+ beamBlue.value=!beam?0:beam.collectedAt!=null?1:beam.transferStartedAt==null?0:Math.min(1,Math.max(0,(time-beam.transferStartedAt)/DATA_BEAM.transferSeconds));
+}
+
 export class McpTowers{
  constructor(){this.towers=[];this.frustum=new T.Frustum();this.matrix=new T.Matrix4();this.sphere=new T.Sphere();}
  static async create(scene,world){
@@ -62,17 +101,30 @@ export class McpTowers{
    }
    const ray=rayCast?createMcpTowerRaycast():null;
    if(ray)root.add(ray);
-   scene.add(root);towers.towers.push({root,ray,body});
+   // The shield ring (turned by the MCP, src/simulation/mcp-shield.js) and its plates.
+   const shieldNode=root.getObjectByName('MCP_Shield')??null;
+   const plates=Array.from({length:12},(_,i)=>root.getObjectByName(`MCP_Shield_Plate_${String(i).padStart(2,'0')}`)).map(node=>node&&{node,home:node.position.clone(),homeRotation:node.rotation.clone()});
+   // Everything that glows with the beam turns from its warm colour to blue as Clu takes the data.
+   const beamBlue={value:0},seen=new Set();
+   root.traverse(o=>{if(!o.isMesh)return;for(const m of [].concat(o.material)){
+    if(seen.has(m)||!/^MCP_(Beam|Nexus|Interior_(Core|Flux|Halo))/.test(m.name))continue;
+    seen.add(m);tintBlue(m,beamBlue);
+   }});
+   scene.add(root);towers.towers.push({root,ray,body,shieldNode,plates,beamBlue});
   }
   return towers;
  }
  get roots(){return this.towers.map(t=>t.root);}
  /** Call before rendering: the ray-cast pass covers the screen, so draw it only when the tower is in view. */
- update(camera,visible=true){
+ update(camera,visible=true,shield=null,time=0,beam=null){
   if(!this.towers.length)return;
   this.matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);this.frustum.setFromProjectionMatrix(this.matrix);
-  for(const {root,ray} of this.towers){
-   root.visible=visible;if(!ray||!visible)continue;
+  for(const tower of this.towers){
+   const {root,ray}=tower;
+   root.visible=visible;
+   if(visible&&shield)applyShield(tower,shield,time);
+   if(visible)applyBeamColour(tower,beam,time);
+   if(!ray||!visible)continue;
    this.sphere.copy(BODY_SPHERE).applyMatrix4(root.matrixWorld);
    ray.visible=this.frustum.intersectsSphere(this.sphere);
   }

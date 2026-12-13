@@ -1,59 +1,61 @@
-# MCP tower interior
+# MCP chamber · Nexus and shield
 
-Drive from +Z toward −Z on **y = 0**. The split ramp frames the beam from the courtyard. Stop at **(x, z) = (0, 0)** inside the continuous warm floor ring. The beam has a **7 m trigger radius** and is traversable.
+[Model](mcp_interior.glb) · [Gate](renders/gate.png) · [Through the gap](renders/gap.png) · [Looking up](renders/low.png) · [Two plates removed](renders/breach.png) · [Plan and section](renders/plan.png) · [Tank orbit](renders/orbit.png) · [Unshielded](renders/open.png)
 
-[Courtyard](renders/courtyard.png) · [Oblique view](renders/quarter.png) · [Approach](renders/approach.png) · [Inside the gate](renders/driving.png) · [Chamber](renders/chamber.png) · [Looking up](renders/up.png) · [At the stop](renders/stop.png) · [Ground plan](renders/plan.png)
+The two cones meet at **(0, 3, 0)**. The gate view looks through the gap between plates 00 and 01 from 3 m above the floor. The [breach view](renders/breach.png) shows the opening after rotating the ring 45° and removing plates 10 and 11. All 12 plates are present in the GLB.
 
-## Layout
+## Geometry and integration
 
-| Feature | Dimensions and placement |
+Units are metres, +Y is up, the floor is at y = 0 and the gate is on +Z. Replace the previous plinth with the three scene roots below, all at identity. Keep the host tower, `MCP_Beam` and `MCP_Beam_Pole`.
+
+| Node | Placement and use |
 | --- | --- |
-| Plinth | 70 m outer radius, four stepped terraces, 25.5 m drum radius, 15.44 m upper lip |
-| Open cut | 40.64 m wide at z = 66.99, tapering toward the gate |
-| Covered gate | Centred at (0, 34.5), 25.2 m wide and 10.55 m high at the narrowest point |
-| Chamber | 54.38 m across opposite flats at floor level, 50.20 m across at the spring of the vault |
-| Beam | 14 m stop circle, translucent filaments around a 4.6 m radius core that brightens with height |
-| Shaft | Sixteen ribs, a 19.85 m radius liner and stepped rings narrowing to a 9.94 m radius opening at y = 51.4 |
+| `MCP_Plinth` | Original chamber, approach, floor inlay and shaft. The straight beam layers now start at y = 10.5. The outer fluted surface meets the upper cone at radius 7. |
+| `MCP_Nexus` | One mesh with two 48-sided cones. The rims have radius 7 at y = 0 and y = 10.5. The original stop circle outlines the floor contact. |
+| ↳ `MCP_Nexus_Point` | Empty child at (0, 3, 0), coincident with both tips. Use its world position for the game target. |
+| `MCP_Shield` | Empty parent at the origin. Rotate about +Y to spin the ring independently of the beam. |
+| ↳ `MCP_Shield_Plate_00` … `MCP_Shield_Plate_11` | Twelve direct children sharing one closed mesh and one material. Each origin lies at radius 11.3, y = 4.6 with local +Z facing outwards. |
 
-The terraces are too shallow to roof the whole drive. I split the striped causeway along the driving line, leaving a short bridge at its high end. The two sloped strips are solid shoulders. The approach needs no turn or change of elevation.
+Each plate spans **24°** in six flat 4° facets, with a **6°** gap to the next plate. The inner and outer radii are 11.0 and 11.6, giving 0.6 thickness. The bottom is at y = 0.6 and the top at y = 8.6. The centres advance anticlockwise from +Z when viewed from above. Plate 03 faces +X. For plate index `i`, the angle is `i × 30°` and the pivot is `(11.3 sin θ, 4.6, 11.3 cos θ)`.
 
-The floor extends beneath the innermost terrace to leave 20.19 m between the stop circle and the nearest wall at ground level. A perimeter shelf rises from y = 6.56 to 7.16 over the outer 2.1 m of the room. It fits the chamber beneath the original drum and lies outside the tank centre's reach. The unobstructed central room is 50.20 m wide through y = 10.55. A circular drive at 17 m radius keeps the entire 3.5 m collision disc clear of the shelf, walls and beam.
+The 17 m tank orbit leaves **1.9 m** between the outer plate and the nearest edge of the 3.5 m collision disc. The static ground polygons and beam trigger in [collision.json](collision.json) are byte-identical to the previous build. Moving plates stay separate from those polygons.
 
-The radial floor joints, guide strips, wall lights and ramp stripes are embedded textures. The ribs echo the spacing of the sixteen exterior fins. The beam shell transmits the view of a parked vehicle and the core is one-sided so the camera can see out from the stop point.
+## Film references
 
-## Integration
+| Supplied frames | Design choice |
+| --- | --- |
+| [01:24:44](reference/film-01h24m44.0s.jpg) | The column changes direction at a circular shoulder. Broad amber highlights alternate with deep red-orange troughs. |
+| [01:26:35](reference/film-01h26m35.0s.jpg), [01:26:37](reference/film-01h26m37.0s.jpg), [01:26:38](reference/film-01h26m38.0s.jpg) | Rays meet at one sharp point visible through the shield. The fixed game heights make the upper cone steeper than the lower one. |
+| [01:26:44](reference/film-01h26m44.0s.jpg), [01:26:45](reference/film-01h26m45.0s.jpg), [01:26:46](reference/film-01h26m46.0s.jpg) | The overhead spread, alternating pale bands and vertical continuation informed the 24 flutes. The game beam supplies the warm white-orange palette. |
+| [01:24:49](reference/film-01h24m49.0s.jpg), [01:24:45](reference/film-01h24m45.0s.jpg), [01:24:50](reference/film-01h24m50.0s.jpg) | Shallow curvature, pale lilac faces, fine dark edges and bright inner lips. The model follows the game's taller plate proportions. |
+| [01:26:33](reference/film-01h26m33.0s.jpg), [01:26:34](reference/film-01h26m34.0s.jpg) | The separating panels inspired the darker violet inner shading and the framing of the opening. |
 
-- Load the single `MCP_Plinth` node in [mcp_interior.glb](mcp_interior.glb) in place of the old plinth. Keep its identity transform. Dimensions are metres with +Y up. Keep the existing `MCP_Beam` and `MCP_Beam_Pole`. The new column meets the white core at y = 66. The pole starts at y = 62.
-- The patterned floor is exactly at y = 0. If the host courtyard extends under it, give the courtyard material positive polygon offset as in [render.js](render.js), or give `MCP_Interior_Circuit` negative polygon offset. This avoids depth flicker without a physical step.
-- [collision.json](collision.json) contains 26 convex wedges and two convex ramp shoulders. Coordinates are counterclockwise (x, z), with shared edges and no repeated closing vertex. Apply the tank radius once. The beam is a separate trigger. The entrance coordinate is the centre of the covered gate.
-- [mcp-tower-model.js](mcp-tower-model.js) cuts a 20.5 m radius bore through the lower shoulder and a 10.1 m radius aperture through both overlapping well floors. All fins and exterior bounds are unchanged. The 70 parts now use 113 primitives, at most 3 primitives and 12 candidate events per part. The existing low-power polygon tower works with the same replacement plinth.
+`MCP_Nexus_Rays` uses an emissive polar texture. A 60° wedge repeats six times on each cone, with the same bands continuing up `MCP_Interior_Flux` before fading into the original filaments. `MCP_Shield_Plate` uses one texture atlas for the two faces, ends and lips. Reflected light is baked into that material. All textures are embedded.
 
-## Budget and checks
+## Triangle budget and checks
 
-| Mesh region | Triangles |
-| --- | ---: |
-| Exterior and split ramp | 1,396 |
-| Gate and approach | 90 |
-| Chamber, floor and vault | 890 |
-| Shaft and rings | 832 |
-| Beam and glow | 1,008 |
-| **Interior including gate and beam** | **2,820** |
-| **Complete replacement** | **4,216** |
+| Geometry | Stored once | Drawn with full ring |
+| --- | ---: | ---: |
+| Plinth including shaft and beam | 4,216 | 4,216 |
+| Nexus | 96 | 96 |
+| Shield | 52 | 624 |
+| **Nexus and shield** | **148** | **720** |
+| **Complete interior** | **4,364** | **4,936** |
 
-The GLB is 1,052,984 bytes with four embedded PNGs. Two Blender 4.2.2 builds produced byte-identical GLB and JSON files. The builder imports the GLB into Blender, validates the mesh, compares all 88 exposed ground edges with the collision boundaries and checks headroom across the approach and around the beam. The plan projects the exported solids over an orthographic view with the floor visible through the roof.
+Two Blender 4.2.2 runs produced identical 1,224,312-byte GLBs. The builder reimports the GLB and checks the root transforms, tip and rim positions, column join, plate pivots and outward axes, mesh sharing, closed plate edges, arc spans, gaps, orbit and gate clearance. The 88 exposed ground edges still match the collision boundaries.
 
-The previews use the supplied Three.js lights and the ray-cast body on a plain courtyard. The courtyard camera is at (0, 3, 150), the approach is at z = 61 and the driving camera sits 0.8 m inside the covered gate. The upward view was also checked with the polygon body. These are asset and clearance tests in the supplied harness. Gameplay, camera tracking and stop detection belong to the host game.
+The previews use the supplied Three.js harness and game lighting. The perspective captures add soft bloom. The orthographic plan cuts at y = 9, dims the floor and projects each plate number from its pivot. The scale, orbit, collision disc and section are drawing annotations. The gate camera is offset within the opening so that plate 00 leaves the point visible through the adjacent gap. The orbit camera uses the same rotated ring as the breach view, at radius 17 and y = 3. The unshielded view hides the parent for comparison.
 
 ## Rebuild
 
-Run in this folder with Blender 4.2, Node and Chrome. The renderer reads the completed WebGL frame directly from headless Chrome.
+Run from this folder with Blender 4.2, Node and Chrome.
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P build_interior.py
-for view in courtyard quarter approach driving chamber up stop plan
+for view in gate gap low breach plan orbit open
 do
   ./render.sh "$view" "renders/$view.png"
 done
 ```
 
-Use `./render.sh up renders/up-mesh.png mesh` for the low-power view. The optional `exit` camera looks back down the drive. The pre-existing `renders/check.png` shows the earlier exterior.
+Use `./render.sh 'gate&raw' renders/gate-raw.png` to inspect the direct framebuffer without bloom. The original whole-plinth plan is available as `site`.
