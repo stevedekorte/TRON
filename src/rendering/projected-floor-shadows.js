@@ -2,7 +2,29 @@ import * as T from 'three';
 
 // Exact silhouettes share one stencil bit: overlapping wall shadows darken
 // the floor once. Main-scene MSAA filters the edge without a shadow-map blur.
-export const FLOOR_WALL_SHADOWS=Object.freeze({darkness:.88,stencilBit:4,renderOrder:-1.7});
+export const FLOOR_WALL_SHADOWS=Object.freeze({darkness:.88,stencilBit:4,renderOrder:-1.7,floorFaceMeters:.05});
+
+/**
+ * The triangles that cast a floor shadow: those reaching above floorY. A face lying
+ * on the floor would project onto itself and darken the floor without any light
+ * being blocked. The arena model has one along its east wall, a fan of slivers from
+ * the inner south-east corner, which looked like a wall shadow against the light.
+ * Returns the geometry itself when nothing is removed.
+ */
+export function floorCasterGeometry(geometry,matrixWorld,floorY){
+ const position=geometry.attributes.position,index=geometry.index,count=index?index.count:position.count;
+ const y=new Float32Array(position.count),e=matrixWorld.elements;
+ for(let i=0;i<position.count;i++)y[i]=e[1]*position.getX(i)+e[5]*position.getY(i)+e[9]*position.getZ(i)+e[13];
+ const kept=[];
+ for(let t=0;t+2<count;t+=3){
+  const a=index?index.getX(t):t,b=index?index.getX(t+1):t+1,c=index?index.getX(t+2):t+2;
+  if(Math.max(y[a],y[b],y[c])>floorY)kept.push(a,b,c);
+ }
+ if(kept.length===count-count%3)return geometry;
+ const casters=new T.BufferGeometry();casters.setAttribute('position',position);casters.setIndex(kept);
+ return casters;
+}
+
 export class ProjectedFloorShadows {
  constructor(root,sources,floors,{tapered=false}={}){
   this.root=root;this.sources=sources;this.floors=floors;this.strengths=new Float32Array([1]);
@@ -40,9 +62,15 @@ export class ProjectedFloorShadows {
   this.uniforms.arenaHalfSize.value.set((arena.geometry.parameters.width??932)/2,(arena.geometry.parameters.height??932)/2);
   for(let i=0;i<this.sources.length;i++){
    const source=this.sources[i],mesh=this.meshes[i];source.updateWorldMatrix(true,false);
-   mesh.geometry=source.geometry;mesh.visible=source.visible;mesh.matrix.multiplyMatrices(this.inverse,source.matrixWorld);
-   if(source.isInstancedMesh)mesh.count=source.count;
+   if(source.isInstancedMesh){mesh.geometry=source.geometry;mesh.count=source.count;}
+   else if(mesh.userData.source!==source.geometry){
+    // Static walls: filtered once per geometry (breaches swap in new geometry).
+    if(mesh.geometry!==mesh.userData.source)mesh.geometry.dispose();
+    mesh.userData.source=source.geometry;
+    mesh.geometry=floorCasterGeometry(source.geometry,source.matrixWorld,Math.max(this.arenaCenter.y,this.floorPoint.y)+FLOOR_WALL_SHADOWS.floorFaceMeters);
+   }
+   mesh.visible=source.visible;mesh.matrix.multiplyMatrices(this.inverse,source.matrixWorld);
   }
  }
- dispose(){this.group.removeFromParent();for(const mesh of this.meshes)if(mesh.isInstancedMesh)mesh.dispose();this.material.dispose();}
+ dispose(){this.group.removeFromParent();for(const mesh of this.meshes){if(mesh.isInstancedMesh)mesh.dispose();else if(mesh.userData.source&&mesh.geometry!==mesh.userData.source)mesh.geometry.dispose();}this.material.dispose();}
 }
