@@ -4,6 +4,8 @@ setupBoardDevice();
 import {installErrorReporter} from './analytics/error-reporter.js';
 installErrorReporter();
 import './pwa/launch.js';
+import {preventPageZoom} from './ui/no-page-zoom.js';
+preventPageZoom();
 performance.mark('tron:entry');
 if(isMobileTerminal())document.body.classList.add('mobile-terminal');
 {
