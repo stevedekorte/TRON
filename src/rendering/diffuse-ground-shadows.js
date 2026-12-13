@@ -8,7 +8,7 @@ export class DiffuseGroundShadows {
   this.tiles=[];this.ready=false;
   const c=DIFFUSE_GROUND_SHADOW;
   for(const site of map.MAZE_INSTANCES){
-   const walls=(map.WALLS||[]).filter(w=>w.mazeId===site.id);
+   const walls=(map.WALLS||[]).filter(w=>w.mazeId===site.id&&!w.hidden);
    if(!walls.length)continue;
    const points=walls.flatMap(w=>w.points),pad=c.sigmaMeters*c.paddingSigmas;
    const minX=Math.min(...points.map(p=>p.x))-pad,minZ=-Math.max(...points.map(p=>p.s))-pad;

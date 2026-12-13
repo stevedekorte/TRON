@@ -26,9 +26,11 @@ function add(name, material, shape) {
 
 // Two sloping shoulders meet the shields just beyond the ends of the arches.
 // Leave a dark well inside the upper rim, below the suspended drum.
-add('lower', 2, column(15.35, 36.1, 27.45, 36.35));
-add('upper', 6, difference(column(51.9, 72.6, 36.35, 27.45), column(53, 73, 26.65)));
-add('well', 1, difference(column(52, 72.45, 26.75), column(54, 73, 26.56)));
+// The plinth's faceted shaft fits inside the shoulder. Continue its terminal
+// aperture through both overlapping floors in the well, up to the old beam.
+add('lower', 2, difference(column(15.35, 36.1, 27.45, 36.35), column(15, 37, 20.5)));
+add('upper', 6, difference(column(51.9, 72.6, 36.35, 27.45), column(53, 73, 26.65), column(51, 55, 10.1)));
+add('well', 1, difference(column(52, 72.45, 26.75), column(54, 73, 26.56), column(51, 55, 10.1)));
 
 // Each step has a vertical wall, a bevel and a slightly wider bore.
 for (let i = 0; i < 3; i++) {

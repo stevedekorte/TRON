@@ -12,7 +12,7 @@ const pixelToWorld=([x,y])=>({x:(x-BLUEPRINT_SIZE[0]/2)*METERS_PER_PIXEL,s:(BLUE
 function cellAt(x,s){return {c:Math.floor((x+HALF)/CELL),r:Math.floor((s+HALF)/CELL)};}
 function cellCenter(c,r){return {x:(c+.5)*CELL-HALF,s:(r+.5)*CELL-HALF};}
 function edges(points){return points.map((a,i)=>{const b=points[(i+1)%points.length],dx=b.x-a.x,ds=b.s-a.s,len=Math.hypot(dx,ds);return {a,b,nx:ds/len,ns:-dx/len};});}
-const WALLS=shapes.map(({outline,holes=[]},id)=>{
+const WALLS=shapes.map(({outline,holes=[],hidden=false,height=WALL_HEIGHT},id)=>{
  let points=outline.map(pixelToWorld);
  const area=points.reduce((v,p,i)=>{const q=points[(i+1)%points.length];return v+p.x*q.s-q.x*p.s;},0);
  if(area<0)points.reverse();
@@ -32,7 +32,7 @@ const WALLS=shapes.map(({outline,holes=[]},id)=>{
   }
   t.bounds={minX:Math.min(...t.map(e=>e.a.x)),maxX:Math.max(...t.map(e=>e.a.x)),minS:Math.min(...t.map(e=>e.a.s)),maxS:Math.max(...t.map(e=>e.a.s)),expandX,expandS};
  }
- return {id,c:id,r:0,points,holes:holePoints,edges:[...edges(points),...holePoints.flatMap(edges)],triangles,height:WALL_HEIGHT,
+ return {id,c:id,r:0,hidden,points,holes:holePoints,edges:[...edges(points),...holePoints.flatMap(edges)],triangles,height,
  minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minS:Math.min(...points.map(p=>p.s)),maxS:Math.max(...points.map(p=>p.s))};
 });
 function insideWall(w,x,s){
@@ -70,7 +70,7 @@ function wallIntersection(a,b,padding=0,anyHit=false){
  if(maxX<bounds.minX-px-BOUNDARY_EPSILON_METERS||minX>bounds.maxX+px+BOUNDARY_EPSILON_METERS||maxS<bounds.minS-ps-BOUNDARY_EPSILON_METERS||minS>bounds.maxS+ps+BOUNDARY_EPSILON_METERS)continue;
  let enter=0,leave=1;
  const clip=(start,delta,limit)=>{if(Math.abs(delta)<1e-10){if(start>limit+BOUNDARY_EPSILON_METERS)enter=2;return;}const t=(limit-start)/delta;if(delta<0)enter=Math.max(enter,t);else leave=Math.min(leave,t);};
- clip(a.y,b.y-a.y,WALL_HEIGHT+padding);clip(-a.y,a.y-b.y,1);
+ clip(a.y,b.y-a.y,w.height+padding);clip(-a.y,a.y-b.y,1);
  for(const e of triangle)clip((a.x-e.a.x)*e.nx+(a.s-e.a.s)*e.ns,(b.x-a.x)*e.nx+(b.s-a.s)*e.ns,padding);
  if(enter<=leave&&leave>=0&&enter<=1&&(nearest===null||enter<nearest)){nearest=Math.max(0,enter);if(anyHit)return nearest;}
  }}

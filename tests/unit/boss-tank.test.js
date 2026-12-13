@@ -49,7 +49,7 @@ test('four bosses start around the beam and patrol within the central court',asy
  const starts=bosses.map(e=>({...e}));run.enemyTanks=bosses;run.recognizers=[];run.x=run.s=-9000;
  for(let i=0;i<1200;i++){
   run.time=i/60;updateGroundTanks(run,1/60,(e,dx,ds)=>{e.x+=dx;e.s+=ds;},cannonPose);
-  for(const e of bosses){assert(inBossCourt(e.goal,court));assert(Math.hypot(e.x-court.beamPosition.x,e.s-court.beamPosition.s)<=231);}
+  for(const e of bosses){assert(inBossCourt(e.goal,court));assert(Math.hypot(e.x-court.courtCenter.x,e.s-court.courtCenter.s)<=231);}
  }
  for(let i=0;i<bosses.length;i++)assert(Math.hypot(bosses[i].x-starts[i].x,bosses[i].s-starts[i].s)>20);
 });

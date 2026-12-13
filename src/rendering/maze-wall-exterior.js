@@ -3,7 +3,7 @@
 const SAMPLE_FRACTIONS=[.15,.5,.85],SURFACE_OFFSET_METERS=.1,EPSILON=1e-7;
 export function wallFaceGap(face,instances){
  const site=instances.find(m=>m.id===face.mazeId);if(!site?.walls?.length)return Infinity;
- const edges=site.walls.flatMap(w=>w.edges);let nearest=Infinity;
+ const edges=site.walls.filter(w=>!w.hidden).flatMap(w=>w.edges);let nearest=Infinity;
  for(const fraction of SAMPLE_FRACTIONS){
   const ox=face.a.x+(face.b.x-face.a.x)*fraction+face.nx*SURFACE_OFFSET_METERS,os=face.a.s+(face.b.s-face.a.s)*fraction+face.ns*SURFACE_OFFSET_METERS;
   for(const {a,b} of edges){

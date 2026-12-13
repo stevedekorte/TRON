@@ -34,18 +34,44 @@ test('initial tank position is half a maze width outside the southern boundary',
 
 test('central labyrinth preserves courtyard, holes and matching collision triangles',async()=>{
  const lab=await import('../../src/levels/labyrinth-maze.js');
- assert.equal(lab.WALLS.length,116);
+ // 116 traced walls plus the MCP tower's unrendered solid pieces and the shuttle's landing pad.
+ const {MCP_TOWER_COLLISION}=await import('../../src/levels/mcp-tower-collision.js'),pieces=MCP_TOWER_COLLISION.solids.length+1;
+ assert.equal(lab.WALLS.length,116+pieces);assert.equal(lab.WALLS.filter(w=>w.hidden).length,pieces);
  const area=points=>Math.abs(points.reduce((sum,p,i)=>{const q=points[(i+1)%points.length];return sum+p.x*q.s-q.x*p.s;},0))/2;
  for(const w of lab.WALLS){
   const roof=area(w.points)-w.holes.reduce((sum,h)=>sum+area(h),0);
   const triangles=w.triangles.reduce((sum,t)=>sum+area(t.map(e=>e.a)),0);
   assert.ok(Math.abs(roof-triangles)<1e-5);
  }
- const court=lab.pixelToWorld([724,514]);assert.ok(lab.freePosition(court.x,court.s,250));
+ const center=lab.pixelToWorld([724,514]);assert.deepEqual(lab.COURTYARD_CENTER,center);
+ // The tower's plinth is solid; the courtyard around it stays clear to 250 m.
+ // The plinth is solid all round except at the gate (-s side); the courtyard around it stays clear to 250 m,
+ // and the beam in the chamber is reached through the gate.
+ for(let a=0;a<360;a+=15){const r=a*Math.PI/180;assert.ok(lab.wallAt(center.x+Math.cos(r)*250,center.s+Math.sin(r)*250)===false,`${a}`);assert.ok(lab.wallAt(center.x+Math.cos(r)*72,center.s+Math.sin(r)*72)===false,`${a}`);if(Math.abs(a-270)>30)assert.ok(lab.wallAt(center.x+Math.cos(r)*50,center.s+Math.sin(r)*50),`solid ${a}`);}
+ assert.ok(lab.wallIntersection({x:center.x,s:center.s-90,y:2},{...lab.BEAM_POSITION,y:2},4,true)===null);
+ const court=lab.BEAM_POSITION;assert.ok(lab.freePosition(court.x,court.s,20));
  const {groundRoute}=await import('../../src/simulation/ground-routing.js');
- const route=groundRoute(lab.pixelToWorld([724,1100]),court,{world:lab,cellMeters:12,maxIterations:100000,detourMeters:4000,longRange:true});
+ // The game's route grid (GROUND_NAVIGATION.cellMeters); a 12 m lattice misses the pad.
+ const route=groundRoute(lab.pixelToWorld([724,1100]),court,{world:lab,cellMeters:8,maxIterations:400000,detourMeters:4000,longRange:true});
  assert.ok(route.length>0);assert.deepEqual(route.at(-1),court);
- for(let y=5;y<1086;y+=23)for(let x=5;x<1448;x+=23){const p=lab.pixelToWorld([x,y]);assert.equal(lab.wallIntersection({...p,y:10},{...p,y:11})!==null,lab.wallAt(p.x,p.s));}
+ // Above the low pad, sight and fire clip only full-height walls.
+ const tallWallAt=(x,s)=>lab.nearbyWalls(x,s,0).some(w=>w.height>11&&lab.insideWall(w,x,s));
+ for(let y=5;y<1086;y+=23)for(let x=5;x<1448;x+=23){const p=lab.pixelToWorld([x,y]);assert.equal(lab.wallIntersection({...p,y:10},{...p,y:11})!==null,tallWallAt(p.x,p.s));}
+});
+
+test('the shuttle pad in the courtyard blocks driving but not shots or sight',async()=>{
+ const lab=await import('../../src/levels/labyrinth-maze.js'),pad=lab.SHUTTLE_PAD;
+ // Tower frame (x, z; +z towards -s), as for the plinth's pieces.
+ const at=(x,z)=>({x:lab.COURTYARD_CENTER.x+x,s:lab.COURTYARD_CENTER.s-z});
+ const middle=at(pad.x,pad.z),beside=at(pad.x+pad.width/2+8,pad.z);
+ assert.ok(lab.wallAt(middle.x,middle.s));assert.ok(lab.freePosition(beside.x,beside.s,3.5));
+ const across=[at(pad.x-pad.width,pad.z),at(pad.x+pad.width,pad.z)];
+ assert.notEqual(lab.wallIntersection({...across[0],y:.3},{...across[1],y:.3}),null);
+ assert.equal(lab.wallIntersection({...across[0],y:2},{...across[1],y:2}),null);
+ assert.ok(lab.lineOfSight({...across[0],y:3},{...across[1],y:3}));
+ // It stays inside the boss tank's inner court radius (100 m) and clear of the gate side.
+ const far=Math.hypot(Math.abs(pad.x)+pad.width/2,Math.abs(pad.z)+pad.depth/2);
+ assert.ok(far<100&&Math.abs(pad.z)-pad.depth/2>70,'between the plinth and the boss court');assert.ok(pad.z<0,'opposite the gate');
 });
 
 test('fifth maze fits between four grid-aligned outer sites and participates in gameplay',async()=>{

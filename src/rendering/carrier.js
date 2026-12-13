@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import carrierUrl from '../../assets/runtime/models/tron_1982_carrier.glb?url';
 import {CARRIER,carrierFor} from '../game/carrier.js';
+import {loadShuttle,dockShuttle,flyShuttle} from './carrier-shuttle.js';
 export async function loadCarrier(){
  const {scene:root}=await new GLTFLoader().loadAsync(carrierUrl);
  await yieldToBrowser();
@@ -46,12 +47,16 @@ export async function loadCarrier(){
  });
  ship.userData.armorMaterials=[...materials].filter(m=>m.name.startsWith('TxTC01')).map(material=>({material,color:material.color.clone()}));
  ship.userData.beacons=beacons;
+ // The shuttle (control room) docked in the superstructure's green-framed slot; carrier-shuttle.js can launch it.
+ ship.userData.carrierModel=root;ship.userData.shuttle=dockShuttle(root,await loadShuttle());
  updateCarrier(ship,0);return ship;
 }
 export function updateCarrier(ship,time,health=100,hit=0,world=DEFAULT_WORLD){
  const CARRIER=carrierFor(world);
  ship.rotation.set(0,0,0);
  for(const {material,color} of ship.userData.armorMaterials||[]){material.color.copy(color).multiplyScalar(.5+.5*health/100);material.emissiveIntensity=.28+hit*2;}ship.position.set(CARRIER.startX+CARRIER.speed*time,CARRIER.altitude,-CARRIER.s);
+ // The shuttle's timed trips to the MCP's tower (Clu's game only).
+ flyShuttle(ship,time,world);
  // Approximation from the final moving shot: roughly one pulse per second,
  // with a short bright interval and groups out of phase. Outlines stay steady.
  for(const beacon of ship.userData.beacons||[]){

@@ -12,8 +12,10 @@ function skyMaterial(material){
 export class DataBeams{
  constructor(scene,world=DEFAULT_WORLD){
   const {MAZE_INSTANCES}=world;
-  this.beams=MAZE_INSTANCES.map(()=>{
+  this.beams=MAZE_INSTANCES.map(m=>{
    const group=new THREE.Group();
+   // At the MCP's tower the tower's own beam replaces the red shafts; the pad and ring stay.
+   group.userData.shaftless=!!m.mcpTower;
    for(const [radius,color,opacity] of [[1.3,0xff3210,.95],[3,0xff1805,.28],[7,0xff1000,.07]]){
     const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,fog:false});
     skyMaterial(material);
@@ -63,6 +65,7 @@ export class DataBeams{
    const color=progress<.5?RED.clone().lerp(WHITE,progress*2):WHITE.clone().lerp(BLUE,(progress-.5)*2);
    const flareAmount=active?Math.max(0,1-age/.4):0;
    for(const mesh of group.children.slice(0,3)){
+    mesh.visible=!group.userData.shaftless;
     mesh.material.color.copy(color);
     mesh.material.opacity=mesh.material.userData.baseOpacity*(1+flareAmount);
    }

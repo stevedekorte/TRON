@@ -853,6 +853,52 @@
       "unresolvedProvenance": false
     },
     {
+      "id": "asset-8c02ca75d6ff319e",
+      "category": "models",
+      "path": "assets/runtime/models/carrier_shuttle.glb",
+      "sourcePath": "assets/source/models/carrier-shuttle/shuttle.glb",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "project",
+      "author": "Steve Dekorte and project contributors",
+      "sourceUrl": "https://github.com/stevedekorte/TRON",
+      "license": "Project-generated or adapted content; underlying TRON rights remain with their owners.",
+      "provenanceRecords": [
+        "assets/source/models/carrier-shuttle/NOTES.md"
+      ],
+      "transformations": "Built procedurally for this project (Blender script) from film reference frames; no film imagery included. See the notes.",
+      "conversionCommands": [
+        "Blender -b --factory-startup -P assets/source/models/carrier-shuttle/build_shuttle.py"
+      ],
+      "bytes": 19884,
+      "sha256": "e47b7095fa31df32140cd93abe5e04829bfdb0307c19090a0e8c697af8d34005",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-44423b640df0d6a8",
+      "category": "models",
+      "path": "assets/runtime/models/mcp_tower.glb",
+      "sourcePath": "assets/source/models/mcp-tower/interior/mcp_interior.glb",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "project",
+      "author": "Steve Dekorte and project contributors",
+      "sourceUrl": "https://github.com/stevedekorte/TRON",
+      "license": "Project-generated or adapted content; underlying TRON rights remain with their owners.",
+      "provenanceRecords": [
+        "assets/source/models/mcp-tower/interior/NOTES.md"
+      ],
+      "transformations": "Built procedurally for this project (Blender script) from film reference frames; no film imagery included. See the notes.",
+      "conversionCommands": [
+        "Blender merge of the mcp-tower model (tower body and beam) with interior/mcp_interior.glb (MCP_Plinth)"
+      ],
+      "bytes": 1949256,
+      "sha256": "5705f0331c7335a9f8b7065bca713b34b422f8e844334e2753c99ab1ec74665d",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
       "id": "asset-4d21891aac580f46",
       "category": "models",
       "path": "assets/runtime/models/tron_1982_recognizer.glb",

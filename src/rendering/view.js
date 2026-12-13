@@ -28,6 +28,7 @@ import { CarrierShadows } from './carrier-shadows.js';
 import { MazeShadows } from './maze-shadows.js';
 import { RecognizerShadows } from './recognizer-shadows.js';
 import { DataBeams } from './data-beams.js';
+import { McpTowers } from './mcp-tower.js';
 import { PowerUps } from './power-ups.js';
 import { deadEndSites, DEAD_ENDS, effectActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
@@ -202,6 +203,8 @@ export class View {
     if (arena) this.scene.add(arena);
     await yieldToBrowser();
     this.dataBeams = new DataBeams(this.scene, map);
+    // The MCP's tower in the big maze's courtyard; the game plays on without it if it fails to load.
+    this.mcpTowers = await McpTowers.create(this.scene, map).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
     this.powerUps = new PowerUps(this.scene);
     this.teleportPads = createTeleporters(this.world.floor.material, createTeleportPads(map.MAZE_INSTANCES, map.WALL_HEIGHT));
     this.solarSailer = null;
@@ -501,6 +504,7 @@ export class View {
       ]);
     this.updateFog(run,x,s,dt,mode,aerialMix,preview);
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
+    this.mcpTowers.update(this.camera);
     this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode));
     this.updateGunnerTargets(run,gunner);
     this.smaa.enabled = !this.lowQuality;
@@ -782,7 +786,7 @@ export class View {
     // extra shadows stay off on low power either way.
     const lowPower=lowPowerDevice(),bareScenery=lowPower&&run.playerVehicle==='cycle';
     if(bareScenery){
-      const hidden=[this.world.slabs,this.world.seams,this.world.floor,this.horizon.mesh,this.carrier,this.teleportPads,...this.dataBeams.beams,...this.enemyTanks.map(c=>c.root),...this.carrierLights.beams.map(b=>b.mesh),
+      const hidden=[this.world.slabs,this.world.seams,this.world.floor,this.horizon.mesh,this.carrier,this.teleportPads,...this.dataBeams.beams,...this.mcpTowers.roots,...this.enemyTanks.map(c=>c.root),...this.carrierLights.beams.map(b=>b.mesh),
         ...this.recognizers.map(craft=>craft.root),...this.searchlights.beams.map(b=>b.mesh)].filter(Boolean);
       this.lowPowerShown??=new Map();
       for(const object of hidden){if(!this.lowPowerShown.has(object))this.lowPowerShown.set(object,object.visible);object.visible=false;}

@@ -8,7 +8,7 @@ export function createCreditMaze(){
  const positions=[],colors=[];
  const vertex=(p,y,color)=>{positions.push(p.x,y,-p.s);colors.push(...color);};
  const roof=[.035,.075,.19],side=[.012,.022,.047];
- for(const wall of WALLS){
+ for(const wall of WALLS){if(wall.hidden)continue;
   for(const triangle of wall.triangles)for(const edge of triangle)vertex(edge.a,WALL_HEIGHT,roof);
   for(const {a,b} of wall.edges){
    for(const [p,y] of [[a,0],[b,0],[b,WALL_HEIGHT],[a,0],[b,WALL_HEIGHT],[a,WALL_HEIGHT]])vertex(p,y,side);

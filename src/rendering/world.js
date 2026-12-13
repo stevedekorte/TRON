@@ -19,7 +19,9 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   const {MAZE_INSTANCES,WALLS,WALL_HEIGHT,HALF,FLOOR_HALF,BASIS,wallAt}=world;
   const positions=[],colors=[],exposed=[],shadowIds=[],damageFaces=[];let shadowId=0;
   function quad(a,b,c,d,tone,id=shadowId) {const start=positions.length/3;for(const p of [a,b,c,a,c,d]){positions.push(...p);colors.push(...tone);shadowIds.push(id);}return start;}
+  // Unrendered walls (the MCP tower's footprint) only collide; the tower draws itself.
   for(const w of WALLS) {
+    if(w.hidden)continue;
     shadowId++;
     const h=WALL_HEIGHT;
     const roof=[.035,.075,.19];
@@ -80,7 +82,7 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   seams.geometry.setAttribute('shadowWallId',new THREE.Float32BufferAttribute(lineShadowIds,1));
   seams.geometry.setAttribute('shadowReceiverNormal',new THREE.Float32BufferAttribute(lineNormals,3));
   seams.geometry.setAttribute('shadowSelfShadeNormal',new THREE.Float32BufferAttribute(lineSelfNormals,3));
-  const unshadedEdges=seams.geometry;seams.geometry=shadeMazeEdges(unshadedEdges,WALLS,WALL_HEIGHT,MAZE_SHADOW_STYLE.darkness);unshadedEdges.dispose();
+  const unshadedEdges=seams.geometry;seams.geometry=shadeMazeEdges(unshadedEdges,WALLS.filter(w=>!w.hidden),WALL_HEIGHT,MAZE_SHADOW_STYLE.darkness);unshadedEdges.dispose();
   seams.material.onBeforeCompile=shader=>distantFog(shader,120);
   scene.add(seams);
   const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geometry.setAttribute('shadowWallId',new THREE.Float32BufferAttribute(shadowIds,1));geometry.computeBoundingSphere();

@@ -44,6 +44,7 @@ export function createDevelopmentTools({
         mode,
         opening: view.cameraRig.opening,
         carrier: view.carrier?.position.toArray(),
+        shuttle:view.carrier?.userData.shuttle?{state:view.carrier.userData.shuttle.userData.flight?.state,position:view.carrier.userData.shuttle.getWorldPosition(new view.carrier.position.constructor()).toArray()}:null,
         carrierMaterialization:view.carrier?{opacity:view.carrier.userData.rez.opacity,panel:view.carrier.userData.rez.rectangle.visible}:null,
         solarSailer: view.solarSailer ? { visible: view.solarSailer.root.visible && view.solarSailer.ship.visible, position: view.solarSailer.ship.position.toArray() } : null,
         tankVisible: view.tank.root.visible,

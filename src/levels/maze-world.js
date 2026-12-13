@@ -23,7 +23,7 @@ export function createMazeWorld(base,seed=1982,count=4,central=null,outerMazes=t
  for(const m of instances){m.floorHalf=source(m).FLOOR_HALF||[source(m).HALF,source(m).HALF];m.basis=source(m).BASIS;}
  const toWorld=(p,m)=>({x:m.x+Math.cos(m.angle)*p.x-Math.sin(m.angle)*p.s,s:m.s+Math.sin(m.angle)*p.x+Math.cos(m.angle)*p.s});
  const toLocal=(p,m)=>({x:Math.cos(m.angle)*(p.x-m.x)+Math.sin(m.angle)*(p.s-m.s),s:-Math.sin(m.angle)*(p.x-m.x)+Math.cos(m.angle)*(p.s-m.s)});
- for(const m of instances){if(source(m).BEAM_POSITION)m.beamPosition=toWorld(source(m).BEAM_POSITION,m);m.patrols=source(m).PATROLS;}
+ for(const m of instances){if(source(m).BEAM_POSITION)m.beamPosition=toWorld(source(m).BEAM_POSITION,m);if(source(m).COURTYARD_CENTER){m.courtCenter=toWorld(source(m).COURTYARD_CENTER,m);m.mcpTower={...source(m).MCP_TOWER,yaw:m.angle};}m.patrols=source(m).PATROLS;}
  const edge=(e,m)=>({...e,a:toWorld(e.a,m),b:toWorld(e.b,m),nx:Math.cos(m.angle)*e.nx-Math.sin(m.angle)*e.ns,ns:Math.sin(m.angle)*e.nx+Math.cos(m.angle)*e.ns});
  const walls=instances.flatMap(m=>source(m).WALLS.map(w=>{
   const points=w.points.map(p=>toWorld(p,m));

@@ -33,6 +33,7 @@
 ## Plans
 
 - [Plans](plans/): Work planned or in progress, one page per plan
+- [Canyons, the arena exit and ground below the Grid](plans/canyons/): How the film-matched canyons and the cycle arena's exit route could join the game on one map, with ground that can drop below the flat Grid
 - [VR headsets (WebXR) follow-up](plans/vr/): Released without a headset to test on; shaped by player feedback
 
 ## Refactoring review and design
