@@ -76,7 +76,10 @@ export async function createGameApp() {
   const mobileBlocked=game=>game==='space'?cluTouchBlocked:mobileTerminal&&game==='mcp';
   // Programs removed from the menu for now; their code stays in place.
   // The Board console runs single-player only: no multiplayer there.
-  const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer']:[])]);
+  // WATCH THE MOVIE opens a web page, which the Board's game player can't show, so it's hidden there.
+  const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer','movie']:[])]);
+  // Disney's TRON (1982) on YouTube, where it can be rented or bought.
+  const MOVIE_LINK='https://www.youtube.com/results?search_query=TRON+1982+Disney+movie';
   for(const game of HIDDEN_PROGRAMS)document.querySelector(`#game-menu [data-game="${game}"]`).hidden=true;
   document.getElementById('clu-mobile-note').hidden=!cluTouchBlocked;
   document.getElementById('mcp-mobile-note').hidden=!mobileTerminal;
@@ -282,6 +285,7 @@ export async function createGameApp() {
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){feedback.send();return;}
+    if(mode==='ready'&&!endingStage&&selectedGame==='movie'){window.open(MOVIE_LINK,'_blank','noopener');return;}
     if(mode==='ready'&&!endingStage&&selectedGame==='controls'){keyBindingsDialog.show(run.playerVehicle==='cycle'?'arena':'tank');return;}
     const homeSelection=mode==='ready'&&!endingStage;
     if(homeSelection){
@@ -1364,6 +1368,7 @@ export async function createGameApp() {
       $('start-bit').disabled = HIDDEN_PROGRAMS.has('bit');
       $('start-mcp').disabled = mobileTerminal||HIDDEN_PROGRAMS.has('mcp');
       $('start-credits').disabled = false;
+      $('start-movie').disabled = HIDDEN_PROGRAMS.has('movie');
       $('start-controls').disabled = !keyboardBindings;
       $('start-feedback').disabled = false;
       terminal.finish();
