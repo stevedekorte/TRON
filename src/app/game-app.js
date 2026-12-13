@@ -78,8 +78,8 @@ export async function createGameApp() {
   // The Board console runs single-player only: no multiplayer there.
   // WATCH THE MOVIE opens a web page, which the Board's game player can't show, so it's hidden there.
   const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer','movie']:[])]);
-  // Disney's TRON (1982) on YouTube, where it can be rented or bought.
-  const MOVIE_LINK='https://www.youtube.com/results?search_query=TRON+1982+Disney+movie';
+  // Disney's TRON (1982) on YouTube Movies, where it can be rented or bought.
+  const MOVIE_LINK='https://www.youtube.com/watch?v=bQJ17_BA75k';
   for(const game of HIDDEN_PROGRAMS)document.querySelector(`#game-menu [data-game="${game}"]`).hidden=true;
   document.getElementById('clu-mobile-note').hidden=!cluTouchBlocked;
   document.getElementById('mcp-mobile-note').hidden=!mobileTerminal;
