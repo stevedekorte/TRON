@@ -87,3 +87,10 @@ test('horizontal damping retains blast drag without damping vertical velocity',(
   assert.ok(Math.abs(v.y+19.62)<.01);
  }finally{physics.dispose();}
 });
+
+test('harmless debris (a tank\'s wreckage) bounces off a vehicle without reporting an impact',()=>{
+ const physics=new DebrisPhysics(),p=piece();p.harmless=true;p.group.position.set(-8,10,0);p.velocity.x=60;
+ physics.syncVehicles([{key:'clu',x:0,y:10,z:0,yaw:0,velocity:{x:0,y:0,z:0},boxes:[{center:[0,0,0],half:[1,2,2]}]}]);physics.add(p,0);
+ try{let impacts=[];for(let i=0;i<120;i++){physics.update(1/120);impacts.push(...physics.drainImpacts());}
+  assert.equal(impacts.length,0);assert.ok(p.group.position.x<0,'still collides');}finally{physics.dispose();}
+});

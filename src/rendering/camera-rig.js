@@ -20,6 +20,7 @@ const PILOT_CAMERA=Object.freeze({aboveMeters:2,extraDistanceMeters:42});
 import { cannonPose } from '../simulation/run.js';
 import {CAMERA_CLEARANCE,clipCameraSegment,constrainCamera} from './camera-collision.js';
 import {ARENA_CAMERA_WALL_HEIGHT,cycleCameraWorld,cycleCameraAnchor,cycleWallFollowPosition} from './arena-camera-collision.js';
+const CAMERA_NEAR_METERS=.15;
 const CYCLE_CAMERA=Object.freeze({distanceMeters:10,heightMeters:4,wallAnchorHeightMeters:7,lookAheadMeters:8,lookHeightMeters:1,closeLookNearMeters:2.5,closeLookFarMeters:7,responsePerSecond:8,glanceRadians:Math.PI*2/3,glanceResponsePerSecond:28,roadGlanceResponsePerSecond:4,turnLookRadians:Math.PI/5,turnLookResponsePerSecond:4,turnLookFullSpeedMetersPerSecond:5});
 import {applyCycleOpening,cycleFormationBlend,CYCLE_FORMATION_CAMERA} from './cycle-opening.js';
 export {CYCLE_OPENING} from './cycle-opening.js';
@@ -52,7 +53,7 @@ const GUNNER_ZOOM_SECONDS = 0.35;
 export class CameraRig {
   constructor(world) {
     this.world = world;
-    this.camera = new THREE.PerspectiveCamera(config.fov, 1, 0.15, 2500);
+    this.camera = new THREE.PerspectiveCamera(config.fov, 1, CAMERA_NEAR_METERS, 2500);
     this.freeCamera = new FreeCamera(this.camera);
     this.aerial = false;
     this.aerialZoom = 1;
@@ -196,7 +197,7 @@ export class CameraRig {
   update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace, pilotHeight = null }) {
     if(run.multiplayer&&cycleRace?.phase==='countdown'&&this.freeCamera.active)this.freeCamera.exit();
     if(this.multiplayerFormationCamera.update(this,run,cycleRace,dt,mode))return {tankVisible:false};
-    if (this.freeCamera.active) return { tankVisible: run.playerVehicle!=='cycle' };
+    if (this.freeCamera.active) { this.camera.near = Math.max(CAMERA_NEAR_METERS, (this.camera.position.y - 480) * 0.1); this.camera.updateProjectionMatrix(); return { tankVisible: run.playerVehicle!=='cycle' }; }
     if(this.deathCamera.update(this,run,dt,mode))return {tankVisible:false};
     if(this.cycleResultCamera.update(this,run,cycleRace,dt,mode))return {tankVisible:false};
     if(run.playerVehicle==='cycle'){
@@ -429,7 +430,7 @@ export class CameraRig {
         :-speedFov*THREE.MathUtils.lerp(CYCLE_SPEED_FOV.brakeDegrees,CYCLE_SPEED_FOV.firstPersonBrakeDegrees,fp));
       const cycleFov=THREE.MathUtils.lerp(config.fov,CYCLE_FIRST_PERSON.fovDegrees,fp)+speedFovDegrees;
       this.camera.fov=this.cycleOpening===null?cycleFov:THREE.MathUtils.lerp(cycleFov,THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(CYCLE_FORMATION_CAMERA.fovDegrees/2))*Math.max(1,CYCLE_FORMATION_CAMERA.framingAspect/this.camera.aspect))),cycleFormationBlend(this.cycleOpening));
-      this.camera.updateProjectionMatrix();this.freshCamera=false;
+      this.camera.near=CAMERA_NEAR_METERS;this.camera.updateProjectionMatrix();this.freshCamera=false;
       return {tankVisible:false};
     }
     this.cycleAnchor=null;
@@ -629,6 +630,11 @@ export class CameraRig {
       if (t === 1) this.zoomTransition = null;
     }
     this.camera.far = 12000;
+    // High overhead views: push the near plane out with the camera's height. Above
+    // the carrier (the highest thing, ~460 m) nothing can be close, and a 0.15 m near
+    // plane left ~1 m of depth precision at 1.6 km: the MCP plinth's rim, 0.24 m
+    // above the Grid, flickered through the floor.
+    this.camera.near = Math.max(CAMERA_NEAR_METERS, (this.camera.position.y - 480) * 0.1);
     this.camera.fov = gunner
       ? this.zoomFov
       : (this.referenceCamera?.fov ??

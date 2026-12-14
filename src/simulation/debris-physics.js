@@ -66,7 +66,8 @@ export class DebrisPhysics {
    if(!started)return;
    const first=this.colliderOwners.get(a),second=this.colliderOwners.get(b);
    const piece=first?.piece||second?.piece,target=first?.target||second?.target;
-   if(!piece||!target||this.time-(piece.hitTimes.get(target.data.key)??-Infinity)<DEBRIS_DAMAGE.recontactSeconds)return;
+   // Harmless pieces (a tank's wreckage) still bounce off vehicles but never damage them.
+   if(!piece||!target||piece.harmless||this.time-(piece.hitTimes.get(target.data.key)??-Infinity)<DEBRIS_DAMAGE.recontactSeconds)return;
    this.world.contactPair(piece.shape,this.world.getCollider(first?.target?a:b),(manifold,flipped)=>{
     if(!manifold.numSolverContacts())return;
     const point=manifold.solverContactPoint(0),normal=new THREE.Vector3().copy(manifold.normal()).multiplyScalar(flipped?-1:1);

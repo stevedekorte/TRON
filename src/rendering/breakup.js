@@ -7,8 +7,133 @@ import {createBlast} from './blast.js';
 // Blast impulses and effect lifetimes; all detached parts use shared Earth gravity.
 const BREAKUP_MOTION={
  recognizer:{impulseScale:18,spinScale:2.2,delay:.04,flash:.1,life:5,lifeVariation:1,fade:1},
- tank:{impulseScale:1,spinScale:1,lift:3,liftVariation:5,delay:.12,flash:.22,life:10,lifeVariation:2,fade:2},
+ // A tank's wreckage clears three times as fast as it used to (10–12 s, 2 s fade), and is harmless.
+ tank:{impulseScale:1,spinScale:1,lift:3,liftVariation:5,delay:.12,flash:.22,life:10/3,lifeVariation:2/3,fade:2/3,harmless:true},
 };
+
+
+// A tank breaks as if cut by knives: each shard is the region nearest its seed (a
+// Voronoi cell, bounded by flat planes), and triangles that cross a plane are cut
+// exactly along it, every vertex attribute interpolated. Recognizers (whole blocks)
+// and unstruck parts keep whole triangles, each to its nearest seed of its part.
+// Returns, per seed, its vertex data and the cut segments (positions) on its surface.
+function knifeCut(surface,seeds,parts,cut){
+ const attributes=Object.entries(surface.geometry.attributes),position=surface.geometry.attributes.position;
+ const owners=seeds.map((_,i)=>i).filter(i=>parts[i]===surface.part);
+ const buckets=seeds.map(()=>({count:0,cuts:[],planeCuts:{},data:Object.fromEntries(attributes.map(([name])=>[name,[]]))}));
+ const vertex=index=>({values:attributes.map(([,a])=>Array.from({length:a.itemSize},(_,k)=>a.array[index*a.itemSize+k]))});
+ const positionIndex=attributes.findIndex(([name])=>name==='position'),normalIndex=attributes.findIndex(([name])=>name==='normal');
+ const point=v=>new THREE.Vector3(...v.values[positionIndex]);
+ const emit=(bucket,vs)=>{
+  for(let k=1;k+1<vs.length;k++)for(const v of [vs[0],vs[k],vs[k+1]]){attributes.forEach(([name],a)=>bucket.data[name].push(...v.values[a]));bucket.count++;}
+ };
+ // Plane between seeds i and j (i's side negative), unit normal.
+ const planes=new Map();
+ // Coincident seeds have no plane between them: the first keeps the space.
+ const plane=(i,j)=>{const key=i*1000+j;let p=planes.get(key);if(p===undefined){const n=seeds[j].clone().sub(seeds[i]),length=n.length();p=length<1e-6?null:{n:n.divideScalar(length),d:(seeds[j].lengthSq()-seeds[i].lengthSq())/(2*length)};planes.set(key,p);}return p;};
+ const lerp=(a,b,t)=>{const values=a.values.map((v,k)=>v.map((x,c)=>x+(b.values[k][c]-x)*t));
+  if(normalIndex>=0){const n=values[normalIndex],l=Math.hypot(...n)||1;values[normalIndex]=n.map(x=>x/l);}
+  return {values,cut:true};};
+ // The fast path (nearly every triangle): copy it whole, straight from the arrays.
+ const P=position.array,sx=owners.map(i=>seeds[i].x),sy=owners.map(i=>seeds[i].y),sz=owners.map(i=>seeds[i].z);
+ const home=(x,y,z)=>{let best=0,d=Infinity;for(let k=0;k<owners.length;k++){const dx=x-sx[k],dy=y-sy[k],dz=z-sz[k],e=dx*dx+dy*dy+dz*dz;if(e<d){d=e;best=k;}}return owners[best];};
+ const copy=(bucket,first)=>{
+  for(const [name,a] of attributes){const out=bucket.data[name],size=a.itemSize,array=a.array;for(let k=first*size,end=(first+3)*size;k<end;k++)out.push(array[k]);}
+  bucket.count+=3;
+ };
+ for(const tri of surface.triangles){
+  const i=tri.i;
+  if(!cut){copy(buckets[home(tri.center.x,tri.center.y,tri.center.z)],i);continue;}
+  const h0=home(P[i*3],P[i*3+1],P[i*3+2]),h1=home(P[i*3+3],P[i*3+4],P[i*3+5]),h2=home(P[i*3+6],P[i*3+7],P[i*3+8]);
+  // Cells are convex: a triangle whose corners share a cell lies wholly inside it.
+  if(h0===h1&&h1===h2){copy(buckets[h0],i);continue;}
+  const vs=[vertex(i),vertex(i+1),vertex(i+2)];
+  for(const i of owners){
+   let polygon=vs;
+   for(const j of owners){
+    if(j===i||!polygon.length)continue;
+    const cutPlane=plane(i,j);if(!cutPlane){if(j<i)polygon=[];continue;}
+    const {n,d}=cutPlane,side=v=>point(v).dot(n)-d,next=[];
+    for(let k=0;k<polygon.length;k++){
+     const a=polygon[k],b=polygon[(k+1)%polygon.length],sa=side(a),sb=side(b);
+     if(sa<=0)next.push(a);
+     if((sa<0&&sb>0)||(sa>0&&sb<0))next.push(lerp(a,b,sa/(sa-sb)));
+    }
+    polygon=next;
+   }
+   if(polygon.length<3)continue;
+   emit(buckets[i],polygon);
+   // Edges on one of the cell's planes are the knife's cut through this triangle.
+   for(let k=0;k<polygon.length;k++){
+    const a=polygon[k],b=polygon[(k+1)%polygon.length];if(!a.cut||!b.cut)continue;
+    const pa=point(a),pb=point(b);
+    const on=owners.find(j=>{const q=j===i?null:plane(i,j);if(!q)return false;const {n,d}=q;return Math.abs(pa.dot(n)-d)<1e-4&&Math.abs(pb.dot(n)-d)<1e-4;});
+    if(on!==undefined){buckets[i].cuts.push(pa.x,pa.y,pa.z,pb.x,pb.y,pb.z);(buckets[i].planeCuts[on]??=[]).push(pa,pb);}
+   }
+  }
+ }
+ return buckets;
+}
+
+// The cut faces of one shard: on each of its planes, the cut segments joined into
+// connected outlines (separate parts stay separate), each filled with its convex
+// hull. The tank's skin isn't closed everywhere, so the outlines needn't be closed
+// loops; a hull still covers the section. Faces point out of the shard.
+function capGeometry(planes,seeds,i){
+ const positions=[],normals=[],key=p=>`${Math.round(p.x*500)},${Math.round(p.y*500)},${Math.round(p.z*500)}`;
+ for(const [j,segments] of Object.entries(planes)){
+  const n=seeds[j].clone().sub(seeds[i]);if(n.lengthSq()<1e-12)continue;n.normalize();
+  const u=new THREE.Vector3(Math.abs(n.x)<.9?1:0,Math.abs(n.x)<.9?0:1,0).cross(n).normalize(),v=new THREE.Vector3().crossVectors(n,u);
+  // Union-find over segment endpoints.
+  const parent=new Map(),find=k=>{while(parent.get(k)!==k){parent.set(k,parent.get(parent.get(k)));k=parent.get(k);}return k;};
+  const points=new Map();
+  for(const p of segments){const k=key(p);if(!parent.has(k)){parent.set(k,k);points.set(k,p);}}
+  for(let s=0;s+1<segments.length;s+=2){const a=find(key(segments[s])),b=find(key(segments[s+1]));if(a!==b)parent.set(a,b);}
+  const components=new Map();
+  for(const [k,p] of points){const root=find(k);if(!components.has(root))components.set(root,[]);components.get(root).push(p);}
+  for(const component of components.values()){
+   if(component.length<3)continue;
+   const origin=component[0],flat=component.map(p=>{const d=p.clone().sub(origin);return {x:d.dot(u),y:d.dot(v),p};});
+   const hull=convexHull(flat);if(hull.length<3)continue;
+   let area=0;for(let k=1;k+1<hull.length;k++)area+=((hull[k].x-hull[0].x)*(hull[k+1].y-hull[0].y)-(hull[k+1].x-hull[0].x)*(hull[k].y-hull[0].y))/2;
+   if(area<.01)continue;
+   // Counter-clockwise in (u, v), and u × v = n: the fan faces out along n.
+   for(let k=1;k+1<hull.length;k++)for(const q of [hull[0],hull[k],hull[k+1]]){positions.push(q.p.x,q.p.y,q.p.z);normals.push(n.x,n.y,n.z);}
+  }
+ }
+ if(!positions.length)return null;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));return g;
+}
+// Andrew's monotone chain: counter-clockwise, no collinear points.
+function convexHull(points){
+ const p=[...points].sort((a,b)=>a.x-b.x||a.y-b.y);if(p.length<3)return p;
+ const cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),lower=[],upper=[];
+ for(const q of p){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],q)<=1e-9)lower.pop();lower.push(q);}
+ for(let k=p.length-1;k>=0;k--){const q=p[k];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],q)<=1e-9)upper.pop();upper.push(q);}
+ return lower.slice(0,-1).concat(upper.slice(0,-1));
+}
+
+const BREAKUP_SEAM_ANGLE_DEGREES=40;
+// Edges shared by two faces that meet at more than `angle` degrees. Unlike
+// EdgesGeometry, a shard's open (cut) boundary is left out.
+function hardEdges(geometry,angle){
+ const p=geometry.attributes.position,key=i=>`${Math.round(p.getX(i)*1e3)},${Math.round(p.getY(i)*1e3)},${Math.round(p.getZ(i)*1e3)}`;
+ const limit=Math.cos(THREE.MathUtils.degToRad(angle)),faces=new Map(),out=[];
+ const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),normal=new THREE.Vector3();
+ for(let i=0;i+2<p.count;i+=3){
+  a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);
+  normal.subVectors(c,b).cross(a.clone().sub(b));if(normal.lengthSq()<1e-12)continue;normal.normalize();
+  const keys=[key(i),key(i+1),key(i+2)];
+  for(let j=0;j<3;j++){
+   const k0=keys[j],k1=keys[(j+1)%3],edge=k0<k1?`${k0}|${k1}`:`${k1}|${k0}`,other=faces.get(edge);
+   if(!other){faces.set(edge,{normal:normal.clone(),i0:i+j,i1:i+(j+1)%3});continue;}
+   if(other.normal.dot(normal)<=limit)for(const v of [i+j,i+(j+1)%3])out.push(p.getX(v),p.getY(v),p.getZ(v));
+   faces.delete(edge);
+  }
+ }
+ if(!out.length)return null;
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));return g;
+}
 
 // Recognizers detach as intact blocks; tanks retain their fractured impact effect.
 // Preserve posed surfaces and trim, with fresh impulses for each explosion.
@@ -78,37 +203,61 @@ export class Breakups {
   }
   const groups=seeds.map(seed=>{const group=new THREE.Group();group.position.copy(seed);this.scene.add(group);return group;});
   const materials=[];
+  const cellCuts=[];
   for(const surface of surfaces){
-   const buckets=seeds.map(()=>[]);
-   for(const t of surface.triangles){
-    let nearest=0,distance=Infinity;
-    seeds.forEach((seed,i)=>{if(parts[i]!==surface.part)return;const d=seed.distanceToSquared(t.center);if(d<distance){distance=d;nearest=i;}});
-    buckets[nearest].push(t.i,t.i+1,t.i+2);
-   }
+   const buckets=knifeCut(surface,seeds,parts,fracture&&surface.part===hitPart);
+   buckets.forEach((bucket,i)=>{for(const [j,segments] of Object.entries(bucket.planeCuts))((cellCuts[i]??={})[j]??=[]).push(...segments);});
    const material=surface.material.clone();material.transparent=true;material.side=THREE.DoubleSide;
    // Do not bake the final damage flash into every falling fragment.
    if(material.name==='Base')material.emissive.setHex(0x000000);
    materials.push(material);
-   buckets.forEach((indices,bucket)=>{
-    if(!indices.length)return;
+   buckets.forEach((bucket,index)=>{
+    if(!bucket.count)return;
     const geometry=new THREE.BufferGeometry();
-    for(const [name,attribute] of Object.entries(surface.geometry.attributes)){
-     const data=new Float32Array(indices.length*attribute.itemSize);
-     indices.forEach((index,j)=>{for(let k=0;k<attribute.itemSize;k++)data[j*attribute.itemSize+k]=attribute.array[index*attribute.itemSize+k];});
-     geometry.setAttribute(name,new THREE.BufferAttribute(data,attribute.itemSize));
-    }
-    geometry.translate(-seeds[bucket].x,-seeds[bucket].y,-seeds[bucket].z);geometry.computeBoundingSphere();
-    groups[bucket].add(new THREE.Mesh(geometry,material));
+    for(const [name,values] of Object.entries(bucket.data))geometry.setAttribute(name,new THREE.Float32BufferAttribute(values,surface.geometry.attributes[name].itemSize));
+    const seed=seeds[index];
+    geometry.translate(-seed.x,-seed.y,-seed.z);geometry.computeBoundingSphere();
+    const mesh=new THREE.Mesh(geometry,material);
+    if(bucket.cuts.length){const cuts=new THREE.BufferGeometry();cuts.setAttribute('position',new THREE.Float32BufferAttribute(bucket.cuts,3));cuts.translate(-seed.x,-seed.y,-seed.z);mesh.userData.knifeCuts=cuts;}
+    groups[index].add(mesh);
    });
 
   }
   for(const geometry of new Set(surfaces.map(s=>s.geometry)))geometry.dispose();
-  const seamMaterial=new THREE.LineBasicMaterial({color:['tank','enemyTank'].includes(event.subject)?0x518da0:0xa53029,transparent:true,opacity:1,depthWrite:false});
-  materials.push(seamMaterial);
+  // Fill each knife cut so the shards read as solid: the cut faces in the hull's
+  // own glossy black (its upper hull material, cyan highlights), solid through.
+  if(fracture){
+   const black=surfaces.map(s=>s.material).find(m=>/^Upper.*Body_Black/.test(m.name))??surfaces.map(s=>s.material).find(m=>/Body_Black/.test(m.name));
+   const interior=black?black.clone():new THREE.MeshPhongMaterial({color:0x070b10,specular:0x7ed9f2,shininess:48});
+   interior.name='KnifeCut';interior.side=THREE.DoubleSide;interior.transparent=true;interior.emissive?.setHex(0);
+   materials.push(interior);
+   cellCuts.forEach((planes,i)=>{
+    if(!planes)return;
+    const cap=capGeometry(planes,seeds,i);if(!cap)return;
+    cap.translate(-seeds[i].x,-seeds[i].y,-seeds[i].z);cap.computeBoundingSphere();
+    groups[i].add(new THREE.Mesh(cap,interior));
+   });
+  }
+  // A shard's lines are the hull's own hard edges and the knife's straight cuts, in
+  // its surface's colour (red trim, gold wheels, steel blue on the black hull).
+  const seamMaterials=new Map();
+  const seamMaterial=surface=>{
+   const key=surface.color?.getHex?.()??0;
+   if(!seamMaterials.has(key)){
+    const color=new THREE.Color(key),hsl=color.getHSL({});
+    // Dark (the hull): the cyan of its highlights, dimmed; coloured trim: brighter.
+    const line=hsl.l<.08?new THREE.Color(0x2c6274):color.clone().offsetHSL(0,0,.12);
+    const m=new THREE.LineBasicMaterial({color:line,transparent:true,opacity:1,depthWrite:false});
+    seamMaterials.set(key,m);materials.push(m);
+   }
+   return seamMaterials.get(key);
+  };
   for(let i=0;i<groups.length;i++)if(fracture&&parts[i]===hitPart){
    for(const mesh of [...groups[i].children]){
-    const seams=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry,180),seamMaterial);
-    mesh.add(seams);
+    const edges=hardEdges(mesh.geometry,BREAKUP_SEAM_ANGLE_DEGREES);
+    if(edges)mesh.add(new THREE.LineSegments(edges,seamMaterial(mesh.material)));
+    // The knife's straight cuts through the paint.
+    if(mesh.userData.knifeCuts)mesh.add(new THREE.LineSegments(mesh.userData.knifeCuts,seamMaterial(mesh.material)));
    }
   }
   const groundShadow=new THREE.ShaderMaterial({
@@ -141,7 +290,7 @@ export class Breakups {
    if(!fragmented&&motion===BREAKUP_MOTION.recognizer)spin.y*=.2;
    const delay=motion===BREAKUP_MOTION.recognizer&&!fragmented?.03+Math.random()*.12:Math.random()*motion.delay;
    const lift=fracture?motion.lift+Math.random()*motion.liftVariation:0;
-   return {group,part:parts[index],fragmented,inheritedVelocity:inheritedVelocity.clone(),velocity:direction.multiplyScalar(impulse).add(inheritedVelocity).add(new THREE.Vector3(0,lift,0)),spin,delay};
+   return {group,part:parts[index],fragmented,harmless:!!motion.harmless,inheritedVelocity:inheritedVelocity.clone(),velocity:direction.multiplyScalar(impulse).add(inheritedVelocity).add(new THREE.Vector3(0,lift,0)),spin,delay};
   });
   for(const piece of pieces)this.physics.add(piece);
   while(this.bursts.length&&this.bursts.reduce((n,b)=>n+b.pieces.length,0)+pieces.length>DEBRIS_PHYSICS.maxPieces)this.remove(this.bursts[0]);

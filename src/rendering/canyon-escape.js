@@ -1,8 +1,8 @@
 // The canyon escape in Clu's game (src/levels/canyon-escape.js): Astra's model,
 // redrawn in the game's style, standing in its pit in the Grid.
 // - The model's walls and tops take the mazes' near-black blue and roof blue, shaded
-//   by facing, with the mazes' edge lines. Roads and the lower grid carry the Grid's
-//   4 m lines.
+//   by facing, with the mazes' edge lines. The roads and ledges are the walls' own
+//   colour; only the lower grid and the pit floor carry the Grid's 4 m lines.
 // - Below the roads, foundations drop to the pit floor 48 m down, so the canyon
 //   stands as a mesa; the pit has its own floor and walls. The Grid's floor is cut
 //   away over the pit (src/rendering/world.js).
@@ -31,33 +31,22 @@ function gridMaterial(color,lines){
 }
 const LOWER=gridMaterial(new T.Color(0x101a2c),new T.Color().setRGB(.3,.4,.6));
 const PIT_FLOOR=gridMaterial(new T.Color(0x080d18),new T.Color().setRGB(.18,.25,.42));
-const ROAD=new T.Color(0x2b4362),ROAD_LINES=new T.Color().setRGB(.65,.76,.95);
-// Faces shaded by which way they face, like the mazes' walls; faces at the Grid's
-// level facing up are road, with the Grid's lines (attribute `road`).
+// Faces shaded by which way they face, like the mazes' walls; wall tops take the
+// mazes' roof blue. The roads and ledges (up-facing, at the Grid's level or below)
+// are the walls' own colour: the canyon's floors are of a piece with its walls,
+// not the Grid's lined floor.
 const shaded=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
-shaded.onBeforeCompile=shader=>{
- shader.vertexShader='attribute float road;\nvarying float vRoad;\nvarying vec3 vGround;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRoad=road;vGround=(modelMatrix*vec4(position,1.)).xyz;');
- shader.fragmentShader='varying float vRoad;\nvarying vec3 vGround;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-  if(vRoad>.5){
-   vec2 cell=abs(fract(vGround.xz/${GROUND_GRID_METERS.toFixed(1)}+.5)-.5)*${GROUND_GRID_METERS.toFixed(1)};
-   vec2 aa=fwidth(vGround.xz)*${GROUND_GRID_AA_SCALE.toFixed(1)};
-   float grid=1.-min(smoothstep(${GROUND_GRID_LINE_HALF_WIDTH.toFixed(2)},${GROUND_GRID_LINE_HALF_WIDTH.toFixed(2)}+aa.x,cell.x),smoothstep(${GROUND_GRID_LINE_HALF_WIDTH.toFixed(2)},${GROUND_GRID_LINE_HALF_WIDTH.toFixed(2)}+aa.y,cell.y));
-   float fade=1.-smoothstep(160.,650.,length(cameraPosition-vGround));
-   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(${ROAD_LINES.r.toFixed(3)},${ROAD_LINES.g.toFixed(3)},${ROAD_LINES.b.toFixed(3)}),grid*fade);
-  }`);
-};
 function shade(geometry,color){
  const g=geometry.index?geometry.toNonIndexed():geometry.clone();
  g.computeVertexNormals();
- const n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3),road=new Float32Array(n.count);
+ const n=g.attributes.normal,p=g.attributes.position,colors=new Float32Array(n.count*3);
  for(let i=0;i<n.count;i+=3){
-  const up=n.getY(i)>.7,level=up&&[0,1,2].every(k=>Math.abs(p.getY(i+k))<.05)&&color!==NOTCH;
+  const up=n.getY(i)>.7,floor=up&&[0,1,2].every(k=>p.getY(i+k)<.05);
   const k=up?1:1+n.getX(i)*.25+n.getZ(i)*.12;
-  const c=level?ROAD:up&&color===WALL?ROOF:color;
-  for(let j=0;j<3;j++){colors.set([c.r*k,c.g*k,c.b*k],(i+j)*3);road[i+j]=level?1:0;}
+  const c=up&&!floor&&color!==NOTCH?ROOF:color;
+  for(let j=0;j<3;j++)colors.set([c.r*k,c.g*k,c.b*k],(i+j)*3);
  }
  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
- g.setAttribute('road',new T.Float32BufferAttribute(road,1));
  return g;
 }
 const EDGES=new T.LineBasicMaterial({color:MAZE_WALL_EDGE_STYLE.color,transparent:true,opacity:MAZE_WALL_EDGE_STYLE.opacity,depthWrite:false,toneMapped:false});
@@ -94,7 +83,7 @@ export class CanyonEscape{
    const name=o.material?.name??'';
    if(name==='Canyon_GridFloor'){o.material=LOWER;return;}
    if(name==='Canyon_Stripe'){o.material=new T.MeshBasicMaterial({color:STRIPE});return;}
-   o.geometry=shade(o.geometry,name==='Canyon_Notch'?NOTCH:name==='Canyon_Floor'?ROAD:WALL);o.material=shaded;
+   o.geometry=shade(o.geometry,name==='Canyon_Notch'?NOTCH:WALL);o.material=shaded;
    if(name!=='Canyon_Floor')o.add(new T.LineSegments(new T.EdgesGeometry(o.geometry,25),EDGES));
   });
   for(const site of sites){

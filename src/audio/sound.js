@@ -30,9 +30,8 @@ import mcpLittleProgramUrl from '../../assets/runtime/audio/mcp-little-program.m
 // time; the rest wait their turn, unless they have waited too long.
 export const MCP_VOICE=Object.freeze({gain:1,maxWait:6,
  lines:Object.freeze({enter:'mcp-part-of-me',firstHit:'mcp-sark-1',firstBreak:'mcp-sark-2',opened:'mcp-take-them',struck:'mcp-little-program'})});
-// The MCP's beam spinning in its chamber (the film's whirr, 1:25:20): a loop at
-// the beam, heard from the courtyard and loud in the chamber (Clu's game only).
-export const MCP_BEAM_SOUND=Object.freeze({gain:1.1,refDistance:14,reach:260,y:5});
+export {MCP_BEAM_SOUND} from './mcp-beam-whirr.js';
+import {MCP_BEAM_SOUND} from './mcp-beam-whirr.js';
 const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mcp-sark-2':mcpSark2Url,'mcp-take-them':mcpTakeThemUrl,'mcp-little-program':mcpLittleProgramUrl};
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
@@ -339,12 +338,12 @@ export class Sound {
       now,
       0.3,
     );
-    // The MCP's beam: silent beyond its reach, rising as the camera nears the tower.
+    // The MCP's beam: silent outside the central circle, rising as the camera nears the tower.
     const tower = run.mcpShield;
     if (tower) this.beamEmitter.position(tower.x, MCP_BEAM_SOUND.y, -tower.s, 0);
     const beamDistance = tower ? Math.hypot(tower.x - ear.x, tower.s - ear.s, MCP_BEAM_SOUND.y - ear.y) : Infinity;
     this.beamEmitter.gain.gain.setTargetAtTime(
-      cycleMode || !tower ? 0 : MCP_BEAM_SOUND.gain * Math.max(0, 1 - beamDistance / MCP_BEAM_SOUND.reach) ** 2,
+      cycleMode || !tower ? 0 : MCP_BEAM_SOUND.gain * Math.min(1, Math.max(0, (MCP_BEAM_SOUND.audibleFrom - beamDistance) / (MCP_BEAM_SOUND.audibleFrom - MCP_BEAM_SOUND.fullFrom))),
       now,
       0.3,
     );
