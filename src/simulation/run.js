@@ -185,7 +185,7 @@ export function updateWeapons(run,input,dt) {
     const length=Math.hypot(dx,ds,dy);
     // A muzzle poking into a wall cannot fire through it.
     if(lineOfSight({x:run.x,s:run.s,y},pose))run.projectiles.push({x,s,y,vx:dx/length*CLU_WEAPON.speed,vs:ds/length*CLU_WEAPON.speed,vy:dy/length*CLU_WEAPON.speed,life:CLU_WEAPON.lifetime});
-    run.cooldown=CLU_WEAPON.recharge;run.cloakUntil=0;run.radarUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
+    run.cooldown=CLU_WEAPON.recharge;run.cloakUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
   }
   for(const p of run.projectiles) {
     const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vs,p.vy)*dt/.8));

@@ -32,6 +32,7 @@ import { McpTowers } from './mcp-tower.js';
 import { PowerUps } from './power-ups.js';
 import { deadEndSites, DEAD_ENDS, effectActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
+import { fadeOutlinesWithDistance, OUTLINE_DISTANCE } from './outline-distance.js';
 import { gunnerSolution } from '../simulation/gunner-solution.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
 import { mouseTarget } from './mouse-target.js';
@@ -334,6 +335,7 @@ export class View {
     this.enemyOutline.edgeGlow = 0.35;
     this.enemyOutline.edgeThickness = 1;
     this.enemyOutline.enabled = false;
+    fadeOutlinesWithDistance(this.enemyOutline);
     this.composer.addPass(this.enemyOutline);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), config.bloom, 0.5, 0.85);
     this.composer.addPass(this.bloom);
@@ -769,9 +771,11 @@ export class View {
     this.enemyOutline.hiddenEdgeColor.setHex(radar ? RADAR_LOOK.hiddenEdgeColor : 0x000000);
     this.enemyOutline.edgeStrength = radar ? RADAR_LOOK.edgeStrength : 1.6;
     if (radar) {
+      // Nothing beyond the outline cut-off (the shader also cuts there, per pixel).
+      const near = (e) => Math.hypot(e.x - this.camera.position.x, (e.y ?? 0) - this.camera.position.y, -e.s - this.camera.position.z) < OUTLINE_DISTANCE.cutoffMeters + 40;
       this.enemyOutline.selectedObjects = [
-        ...run.enemyTanks.flatMap((enemy, i) => enemy.state === 'destroyed' ? [] : [this.enemyTanks[i].root]),
-        ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || !this.recognizers[i] ? [] : [this.recognizers[i].root]),
+        ...run.enemyTanks.flatMap((enemy, i) => enemy.state === 'destroyed' || !near(enemy) ? [] : [this.enemyTanks[i].root]),
+        ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || !this.recognizers[i] || !near(enemy) ? [] : [this.recognizers[i].root]),
       ];
     }
     if (gunner) {

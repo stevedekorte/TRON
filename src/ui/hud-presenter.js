@@ -272,14 +272,18 @@ export class HudPresenter {
         .join('\n');
     }
   }
-  /** The power-up just picked up, and radar or cloak while they last (until Clu fires). */
+  /** The power-up just picked up, and radar (timed) or cloak (until Clu fires) while they last. */
   updatePowerUps(run){
     const lines=[],notice=run.powerUpNotice;
     if(notice&&run.time-notice.at<POWER_UPS.noticeSeconds){
       if(notice.kind==='repair')lines.push(['repair',`MAX HEALTH +${maxHealth(run)-CLU_HEALTH.max}`]);
       else if(notice.kind==='rapidFire')lines.push(['rapidFire',`STORED SHOTS ${maxStoredShots(run)}`]);
     }
-    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key))lines.push([kind,`${label} · UNTIL YOU FIRE`]);
+    // Radar runs on a timer (4 minutes); cloak lasts until Clu fires.
+    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key)){
+      const left=run[key]-run.time;
+      lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU FIRE`]);
+    }
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.
     if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · E BACK TO TANK']);
     else if(effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);

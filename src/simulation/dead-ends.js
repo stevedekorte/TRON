@@ -14,13 +14,15 @@
 //   repair     cube         Clu's maximum health rises by one hit, for the rest of the run
 //   rapidFire  tetrahedron  Clu stores two more shots (filled at once) for the rest of the run;
 //                           each stored shot still takes CLU_WEAPON.reserveRecharge to refill
-//   radar      octahedron   shows every enemy through walls until Clu fires
+//   radar      octahedron   shows every enemy through walls for 4 minutes
 //   cloak      icosahedron  enemies see Clu only within the near range until Clu fires
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
 import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
 import {AIR_HULL} from './maneuver-geometry.js';
 
+// How long a timed power-up lasts (radar no longer ends when Clu fires).
+export const POWER_UP_SECONDS=Object.freeze({radar:240});
 export const DEAD_ENDS=Object.freeze({
   chances:Object.freeze({empty:.5,tank:.25,powerUp:.25,recognizer:.25}),   // recognizer: part of empty
   maxTanks:12,               // extra rendered tanks are reserved for these (view.js)
@@ -113,7 +115,7 @@ export function collectPowerUps(run){
       run.extraShots=run.maxExtraShots;run.shotRest=0;
     }
     // Radar and cloak last until Clu fires (run.js).
-    else if(p.kind==='radar')run.radarUntil=Infinity;
+    else if(p.kind==='radar')run.radarUntil=run.time+POWER_UP_SECONDS.radar;
     else if(p.kind==='cloak')run.cloakUntil=Infinity;
     run.powerUpNotice={kind:p.kind,at:run.time};
     run.events.push({type:'powerUp',kind:p.kind,id:p.id,x:p.x,y:3,s:p.s});

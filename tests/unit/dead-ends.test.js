@@ -115,8 +115,9 @@ test('power-ups: rapid fire adds two stored shots for good; radar and cloak last
  for(let i=0;i<10;i++){fast.powerUps=[{id:i,kind:'rapidFire',x:fast.x,s:fast.s,takenAt:null}];collectPowerUps(fast);}
  assert.equal(fast.maxExtraShots,POWER_UPS.rapidFire.storedShotsLimit);
  const scout=atPowerUp('radar').run;
- scout.time+=600;assert.ok(scout.radarUntil>scout.time,'radar has no time limit');
- updateWeapons(scout,{fire:true,firePressed:true},1/60);assert.equal(scout.radarUntil,0,'firing ends the radar');
+ updateWeapons(scout,{fire:true,firePressed:true},1/60);assert.ok(scout.radarUntil>scout.time,'firing no longer ends the radar');
+ scout.time+=239;assert.ok(scout.radarUntil>scout.time,'radar lasts 4 minutes');
+ scout.time+=2;assert.ok(scout.radarUntil<=scout.time,'and then ends');
  const {run}=atPowerUp('cloak');
  assert.ok(run.cloakUntil>run.time+600,'cloak has no time limit');
  const watcher={...run.enemyTanks.find(e=>!e.dormant),x:run.x,s:run.s-30,yaw:0,turretYaw:0,kind:'ground',y:3.8};
