@@ -59,7 +59,7 @@ export class MultiplayerClient{
     if(!data){if(!this.resyncPending){this.resyncPending=true;this.socket.send(JSON.stringify({type:'resync'}));}return;}
     this.resyncPending=false;
     const me=data.clients.find(c=>c.id===this.id);if(!me)return;
-    if(this.state?.race.round!==data.race.round){this.pending=[];this.control={turbo:false,brake:false};this.lastSent=0;}
+    this.resetInputsFor(data);
     // Arrivals: every human who enters the arena (and its queue) after this client did.
     const first=!this.knownClients;this.knownClients??=new Set();
     for(const c of data.clients)if(!this.knownClients.has(c.id)){this.knownClients.add(c.id);if(!first&&c.id!==this.id)this.arrivals++;}
@@ -103,6 +103,13 @@ export class MultiplayerClient{
  // Wire timestamps estimate authority time; presentation's capped lead must not
  // make valid inputs appear too old on a high-latency connection.
  estimatedTick(){return Math.floor(this.state.tick+(performance.now()-this.received+this.rtt/2)*MP.tickHz/1000);}
+ /** Before taking a new snapshot: a new round forgets earlier input; at the start of
+  *  racing (the server ignores input during the countdown), held turbo or brake is
+  *  resent at once rather than up to 250 ms later. */
+ resetInputsFor(data){
+  if(this.state?.race.round!==data.race.round){this.pending=[];this.control={turbo:false,brake:false};this.lastSent=0;}
+  else if(this.state?.race.phase==='countdown'&&data.race.phase==='racing')this.lastSent=0;
+ }
  /** Sends this frame's input. Returns false when its turn must wait for a later frame:
   *  turns go out at least MP.turnIntervalTicks apart, the spacing the server allows. */
  input(command){
@@ -112,7 +119,10 @@ export class MultiplayerClient{
   if(turn)this.lastTurnSent=now;
   if(!turn&&control.turbo===this.control.turbo&&control.brake===this.control.brake&&now-this.lastSent<250)return !wait;
   this.control=control;this.lastSent=now;
-  const predictionTick=this.estimatedRenderTick();
+  // Never stamp a turn beyond what apply() will replay (MP.maxFutureTicks past the
+  // snapshot): on a late snapshot or a high ping an uncapped stamp hid the player's
+  // own turn until the server confirmed it.
+  const predictionTick=Math.min(this.estimatedRenderTick(),this.state.tick+MP.maxFutureTicks);
   const packet={type:'input',round:this.state.race.round,seq:++this.seq,tick:this.estimatedTick(),turn,...control};
   this.socket.send(JSON.stringify(packet));
   if(this.me.seat!==null&&this.state.race.phase==='racing'&&this.state.race.cycles[this.me.seat]?.alive)this.pending.push({...packet,predictionTick});

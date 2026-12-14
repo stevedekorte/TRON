@@ -68,3 +68,30 @@ test('local keypress turns at its fractional position immediately, with a joined
   t.mock.restoreAll();
  }
 });
+
+test('a late snapshot or high ping cannot hide the player\'s own turn until the server confirms it',t=>{
+ for(const [rtt,late] of [[0,250],[300,90],[600,0]]){
+  const {room}=nearWall(1,12),state=room.state(),me=state.clients[0];
+  let now=1000;t.mock.method(performance,'now',()=>now);
+  const client=Object.create(MultiplayerClient.prototype);
+  Object.assign(client,{state,me,received:1000,rtt,pending:[],seq:0,lastSent:0,control:{turbo:false,brake:false},socket:{readyState:1,send:()=>{}}});
+  const run={cycleRace:{round:-1,site:{x:0,s:0}}};
+  now=1000+late;client.apply(run);const dir=run.cycleRace.cycles[me.seat].dir;
+  client.input({cycleTurn:1});client.apply(run);
+  assert.equal(run.cycleRace.cycles[me.seat].dir,(dir+1)%4,`turn shown at once (ping ${rtt} ms, snapshot ${late} ms old)`);
+  t.mock.restoreAll();
+ }
+});
+
+test('turbo held through the countdown is sent the moment racing starts',t=>{
+ const {room}=nearWall(1,12),racing=room.state(),me=racing.clients[0];
+ const countdown={...racing,race:{...racing.race,phase:'countdown'}};
+ let now=1000;t.mock.method(performance,'now',()=>now);
+ const sent=[],client=Object.create(MultiplayerClient.prototype);
+ Object.assign(client,{state:countdown,me,received:1000,rtt:0,pending:[],seq:0,lastSent:0,control:{turbo:false,brake:false},socket:{readyState:1,send:raw=>sent.push(JSON.parse(raw))}});
+ client.input({cycleTurbo:true});assert.equal(sent.length,1,'sent during the countdown (the server ignores it)');
+ now=1050;client.input({cycleTurbo:true});assert.equal(sent.length,1,'unchanged controls wait 250 ms');
+ client.resetInputsFor(racing);client.state=racing;
+ client.input({cycleTurbo:true});assert.equal(sent.length,2,'resent as soon as racing starts');assert.equal(sent[1].turbo,true);
+ t.mock.restoreAll();
+});

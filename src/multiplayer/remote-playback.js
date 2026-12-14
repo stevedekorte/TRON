@@ -1,6 +1,8 @@
 import {MP} from '../../shared/multiplayer/config.js';
 
-export const REMOTE_PLAYBACK=Object.freeze({bufferSeconds:.075,maxBufferSeconds:.125,arrivalWindow:64,bufferMarginSeconds:.016,historySeconds:.5,maxRateAdjustment:.02,clockCorrectionSeconds:2,maxFrameSeconds:.2,
+// Other players are drawn at least bufferSeconds in the past (raised automatically
+// for jittery deliveries, up to maxBufferSeconds). Snapshots arrive every ~33 ms.
+export const REMOTE_PLAYBACK=Object.freeze({bufferSeconds:.05,maxBufferSeconds:.125,arrivalWindow:64,bufferMarginSeconds:.016,historySeconds:.5,maxRateAdjustment:.02,clockCorrectionSeconds:2,maxFrameSeconds:.2,
  // After a delivery hold-up the clock waits at the newest pose and falls behind by the
  // hold. At ±2% a 300 ms hold took ~10 s to recover, drawing remote cycles metres
  // behind where they are. Behind by more than this, catch up faster.

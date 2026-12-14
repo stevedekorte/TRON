@@ -49,7 +49,8 @@ test('first-load rendering pause rebases both clocks instead of stepping at pack
  for(now=50;now<=2000;now+=50){client.state=state(now*MP.tickHz/1000);client.received=now;remote.push(client.state,now);}
  now=2000;let local=client.estimatedRenderTick(),sample=remote.sample(now);
  assert(Math.abs(local-(240+4.8))<1e-9,'local clock catches up before rendering resumes');
- assert(Math.abs(sample.tick-(240-REMOTE_PLAYBACK.bufferSeconds*MP.tickHz))<1e-9,'remote clock resumes inside its buffer');
+ // The buffer may have adapted above its floor to the 50 ms packet gaps.
+ assert(Math.abs(sample.tick-(240-remote.bufferSeconds*MP.tickHz))<1e-9,'remote clock resumes inside its buffer');
  let playbackTick=sample.tick;
  for(now=2000+1000/144;now<2400;now+=1000/144){
   const tick=Math.floor(now/50)*6;
@@ -147,15 +148,17 @@ test('local timer batching cannot produce visible playback speed pulses',t=>{
  let now=0;t.mock.method(performance,'now',()=>now);
  const playback=new RemotePlayback(),client=Object.create(MultiplayerClient.prototype);
  client.rtt=0;
- // A 60 Hz server pump emits 20 Hz snapshots with timer scheduling variation,
- // even when socket transit itself takes effectively zero milliseconds.
- const packets=Array.from({length:120},(_,i)=>({arrival:i*50+[0,16,8,14,2,10][i%6],state:state(i*6)}));
+ // The server's snapshots (every MP.snapshotTicks) with timer scheduling variation,
+ // even when socket transit itself takes effectively zero milliseconds. Measured
+ // once the buffer has adapted to that jitter (it starts at its low floor).
+ const period=1000*MP.snapshotTicks/MP.tickHz;
+ const packets=Array.from({length:240},(_,i)=>({arrival:i*period+[0,16,8,14,2,10][i%6],state:state(i*MP.snapshotTicks)}));
  let index=0,previous=null,worst=0;
- for(now=0;now<5900;now+=1000/144){
+ for(now=0;now<packets.at(-1).arrival-100;now+=1000/144){
   while(index<packets.length&&packets[index].arrival<=now){const p=packets[index++];playback.push(p.state,p.arrival);client.state=p.state;client.received=p.arrival;}
   if(!client.state)continue;
   const ticks=[playback.sample(now).tick,client.estimatedRenderTick()];
-  if(previous&&now>2000)for(let i=0;i<ticks.length;i++)worst=Math.max(worst,Math.abs((ticks[i]-previous[i])/(MP.tickHz/144)-1));
+  if(previous&&now>4000)for(let i=0;i<ticks.length;i++)worst=Math.max(worst,Math.abs((ticks[i]-previous[i])/(MP.tickHz/144)-1));
   previous=ticks;
  }
  assert(worst<.01,`steady motion should vary less than 1%, measured ${worst*100}%`);
