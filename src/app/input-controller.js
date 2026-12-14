@@ -20,6 +20,7 @@ export class InputController {
     this.clearKeys();
     this.mouseFire = false;
     this.fireQueued = false;
+    this.leaveQueued = false;
     this.cycleTurns = [];
     this.cycleReverseQueued = false;
     this.mouseTarget = null;
@@ -35,6 +36,7 @@ export class InputController {
   /** keepTurn: the queued cycle turn was not used this step (multiplayer spacing). */
   consume({keepTurn=false}={}) {
     this.fireQueued = false;
+    this.leaveQueued = false;
     if(!keepTurn)this.cycleTurns.shift();
     this.cycleReverseQueued = false;
     this.mouseTarget = null;
@@ -56,6 +58,9 @@ export class InputController {
       fire: held('Space') || this.mouseFire || this.fireQueued,
       turret: this.turretCenterChord?0:(Number(held('KeyL')) - Number(held('KeyJ'))) || this.gamepadAxes.turret || this.touchAxes.turret || 0,
       aimPitch: run.gunner ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || this.touchAxes.aimPitch || 0 : 0,
+      // Flying a stolen Recognizer: climb and descend on the aim keys; leave it with E.
+      lift: run.pilot ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || 0 : 0,
+      leaveCraft: held('KeyE') || this.leaveQueued,
     };
   }
   dispose() {

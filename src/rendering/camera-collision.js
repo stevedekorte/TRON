@@ -21,6 +21,7 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
  if(previous&&world.wallIntersection(point(previous),point(previous),radius)===null){
   if(recovery?.active&&world.wallIntersection(point(previous),point(anchor),radius)===null)recovery.active=false;
   const destination=position.clone();
+  if(recovery)rememberAnchor(recovery,anchor);
   // A manual aerial move no longer needs the follow-camera escape waypoint
   // once its requested path is clear, even if the tank is behind a wall.
   if(recovery?.active&&!keepSight&&world.wallIntersection(point(previous),point(destination),radius)===null)recovery.active=false;
@@ -40,8 +41,7 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
     recovery.active=true;
     // First pull in toward the vehicle, staying at or below the camera's
     // height; then a sideways detour; climbing over the wall is the last resort.
-    recovery.waypoints=pullInCameraPath(world,previous,anchor,destination,radius)
-     ??(preferLateral?lateralCameraPath(world,previous,anchor,radius):null);
+    recovery.waypoints=recoveryPath(world,previous,anchor,destination,radius,recovery,preferLateral);
     recovery.height=Math.max(world.WALL_HEIGHT??previous.y,previous.y)+radius+CAMERA_CLEARANCE.contactMarginMeters;
    }
   }
@@ -51,6 +51,11 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
    // when no local horizontal escape exists. Track the tank and resume follow
    // as soon as the tank is visible. Every recovery step is still swept.
    while(recovery.waypoints?.length&&previous.distanceTo(recovery.waypoints[0])<.05)recovery.waypoints.shift();
+   // The route ran out but the tank has driven on out of sight: find a new one
+   // before climbing.
+   // While climbing, keep looking for a way in that doesn't (the cheap ones only).
+   if(recovery.waypoints&&!recovery.waypoints.length)recovery.waypoints=recoveryPath(world,previous,anchor,destination,radius,recovery,preferLateral);
+   else if(!recovery.waypoints)recovery.waypoints=pullInCameraPath(world,previous,anchor,destination,radius)??trailCameraPath(world,previous,anchor,destination,radius,recovery.trail);
    const waypoint=recovery.waypoints?.[0]??(previous.y<recovery.height-.01
     ?new Vector3(previous.x,recovery.height,previous.z)
     :new Vector3(anchor.x,recovery.height,anchor.z));
@@ -60,6 +65,47 @@ export function constrainCamera(world,anchor,position,previous,radius=CAMERA_CLE
   }
  }
  return !position.equals(wanted);
+}
+
+// In order: straight in toward the vehicle, along the vehicle's own recent track,
+// or (CLU) a sideways detour. Null leaves climbing over the wall as the last resort.
+function recoveryPath(world,start,anchor,destination,radius,recovery,preferLateral){
+ return pullInCameraPath(world,start,anchor,destination,radius)
+  ??trailCameraPath(world,start,anchor,destination,radius,recovery.trail)
+  ??(preferLateral?lateralCameraPath(world,start,anchor,radius):null);
+}
+
+// The vehicle's recent positions (the camera's anchor), newest last: ground it has
+// just driven over, so a camera can follow it around a tight corner.
+const TRAIL=Object.freeze({spacingMeters:2,points:60});
+function rememberAnchor(recovery,anchor){
+ const trail=recovery.trail??=[],last=trail[trail.length-1];
+ if(last&&Math.hypot(last.x-anchor.x,last.z-anchor.z)<TRAIL.spacingMeters)return;
+ // A jump (respawn, teleport) starts a new track.
+ if(last&&Math.hypot(last.x-anchor.x,last.z-anchor.z)>TRAIL.spacingMeters*20)trail.length=0;
+ trail.push(anchor.clone());if(trail.length>TRAIL.points)trail.shift();
+}
+
+// Pull in to the newest point of the vehicle's track that the camera can reach,
+// then follow the track to the vehicle, at no more than the camera's height.
+export function trailCameraPath(world,start,anchor,destination,radius=CAMERA_CLEARANCE.radiusMeters,trail=[]){
+ const clear=(a,b)=>world.wallIntersection(point(a),point(b),radius)===null;
+ const height=Math.min(start.y,Math.max(anchor.y,destination.y));
+ // Up with the vehicle where it climbed (the MCP's ramps), else at the camera's height.
+ const at=v=>new Vector3(v.x,Math.max(v.y,height),v.z);
+ const track=[...trail.map(at),at(anchor)];
+ for(let i=track.length-1;i>=0;i--){
+  if(!clear(start,track[i]))continue;
+  const path=[];let from=track[i];path.push(from);
+  // Skip ahead along the track wherever the straight line is clear.
+  for(let j=i;j<track.length-1;){
+   let k=track.length-1;while(k>j+1&&!clear(from,track[k]))k--;
+   if(!clear(from,track[k]))return null;
+   from=track[k];path.push(from);j=k;
+  }
+  return path;
+ }
+ return null;
 }
 
 // The camera stalled against a wall: move in along the boom to a point above

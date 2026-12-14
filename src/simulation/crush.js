@@ -4,6 +4,7 @@ import {aircraftSweepClear} from './maneuver-geometry.js';
 import {retireTarget} from './target-memory.js';
 import {advanceFlight,advanceYaw,advanceLift,FLIGHT,flightFor,directionalFlightSpeed} from './flight.js';
 import {clamp,RECOGNIZER_SCALE} from '../game/config.js';
+import {groundAt} from '../levels/ground.js';
 
 // Meters and seconds; model-local distances track the rendered scale.
 export const CRUSH=Object.freeze({foldSeconds:1.3,dropAcceleration:85,recoverSpeed:22,cooldown:7,clearance:20*RECOGNIZER_SCALE,triggerDistance:8*RECOGNIZER_SCALE,soleHeight:22*RECOGNIZER_SCALE,hitRadius:11*RECOGNIZER_SCALE,maxCommitYawRate:.04});
@@ -55,21 +56,23 @@ export function advanceCrush(e,now,dt) {
   advanceYaw(e,dt);
   // No horizontal thrust during the committed strike; residual drift decays.
   advanceFlight(e,dt,0,1);
+  // The soles land on the ground under the craft (higher on the MCP's plinth).
+  const floor=CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
   if(a.phase==='fold') {
     advanceLift(e,dt,a.altitude);
     e.state='fold';e.fold=clamp((now-a.started)/CRUSH.foldSeconds,0,1);
     if(e.fold===1){a.phase='drop';e.state='drop';}
   } else if(a.phase==='drop') {
     e.state='drop';const before=e.vy;e.vy-=CRUSH.dropAcceleration*dt;a.velocity=-e.vy;
-    e.y=Math.max(CRUSH.soleHeight,e.y+(before+e.vy)*.5*dt);
-    if(e.y===CRUSH.soleHeight){a.phase='hold';a.started=now;a.impact=true;e.vy=0;}
+    e.y=Math.max(floor,e.y+(before+e.vy)*.5*dt);
+    if(e.y===floor){a.phase='hold';a.started=now;a.impact=true;e.vy=0;}
   } else if(a.phase==='hold') {
     e.state='recover';if(now-a.started>.65)a.phase='rise';
   } else {
     e.state='recover';advanceLift(e,dt,a.altitude,CRUSH.recoverSpeed);
     // An aborted drop still carries downward momentum until lift brakes it
     // or physical ground contact stops it.
-    if(e.y<CRUSH.soleHeight){e.y=CRUSH.soleHeight;e.vy=Math.max(0,e.vy);}
+    if(e.y<floor){e.y=floor;e.vy=Math.max(0,e.vy);}
     // Keep folded while passing the walls; open after the soles clear the roofs.
     if(e.y>WALL_HEIGHT+CRUSH.soleHeight)e.fold=Math.max(0,e.fold-dt/CRUSH.foldSeconds);
     if(Math.abs(e.y-a.altitude)<.2&&Math.abs(e.vy)<.3&&e.fold===0){e.attack=null;e.nextAttack=now+CRUSH.cooldown;e.goal=null;e.state=e.targetGone?'wander':'investigate';}
@@ -101,9 +104,10 @@ export function resolveCrush(run,e) {
   if(!e.attack?.impact)return;
   if(e.stompDisabled){e.attack.impact=false;return;}
   e.attack.impact=false;
-  run.events.push({type:'hit',x:e.x,y:.2,s:e.s});
+  const ground=groundAt(worldFor(run),e.x,e.s);
+  run.events.push({type:'hit',x:e.x,y:ground+.2,s:e.s});
   if(!run.inspection&&!run.crushed&&!run.teleport&&Math.hypot(run.x-e.x,run.s-e.s)<CRUSH.hitRadius) {
     const speed=run.speed;run.killedBy=e.id;run.crushed=true;run.speed=0;run.impact=1;retireTarget(e);
-    run.events.push({type:'destroyed',subject:'tank',x:run.x,y:0,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:run.x,y:2,z:-run.s}});
+    run.events.push({type:'destroyed',subject:'tank',x:run.x,y:groundAt(worldFor(run),run.x,run.s),s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:run.x,y:ground+2,z:-run.s}});
   }
 }

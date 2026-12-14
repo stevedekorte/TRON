@@ -1,11 +1,17 @@
 // Surface information for the existing swept wall/floor collision, in x/y/s.
 export function surfaceImpact(world,a,b){
  const wallT=world.wallIntersection(a,b);
- const floorT=b.y<0?(a.y<=0?0:a.y/(a.y-b.y)):null;
+ // The floor: the Grid at y = 0, or raised ground (the MCP's plinth).
+ const groundT=world.groundIntersection?.(a,b)??null;
+ let flatT=b.y<0?(a.y<=0?0:a.y/(a.y-b.y)):null;
+ // Over sunken ground (the canyon's pit) the Grid's level isn't there to hit.
+ if(flatT!==null&&world.groundAt&&world.groundAt(a.x+(b.x-a.x)*flatT,a.s+(b.s-a.s)*flatT)<-.5)flatT=null;
+ const floorT=groundT!==null&&(flatT===null||groundT<flatT)?groundT:flatT;
  const floor=floorT!==null&&(wallT===null||floorT<wallT),t=floor?floorT:wallT;
  if(t===null)return null;
  const point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,s:a.s+(b.s-a.s)*t};
  let normal={x:0,y:1,z:0};
+ if(floor&&floorT===groundT){const n=world.groundNormal(point.x,point.s);normal={x:n.x,y:n.y,z:-n.s};}
  if(!floor){
   let nearest=Infinity;
   for(const wall of world.nearbyWalls(point.x,point.s,.01)){

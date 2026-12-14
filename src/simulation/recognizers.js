@@ -20,6 +20,7 @@ import {advanceFlightToward,advanceFlight,advanceYaw,advanceLift,FLIGHT,flightFo
 import {beginCrush,advanceCrush,resolveCrush,CRUSH,stompTarget,stompApproach} from './crush.js';
 const {MAZE_LENGTH}=DEFAULT_WORLD;
 import { config, RECOGNIZER_SCALE, angleDelta, clamp } from '../game/config.js';
+import {groundAt} from '../levels/ground.js';
 
 // A tank that spots Clu without a fresh firsthand fix is surprised: its turret
 // holds still this long (longer when Clu appears behind it) before tracking.
@@ -38,6 +39,34 @@ export function createRecognizers(rng=Math.random,world=DEFAULT_WORLD) {
     alertUntil:0,state:p.role==='escort'?'escort':'wander',health:3,hit:0,vx:p.vx??(p.role==='escort'?CARRIER.speed:0),vs:p.vs??0,vy:0,yawVelocity:0,seed:Math.floor(rng()*4294967296),
     targetGone:false,neutralizationSent:false,attack:null,fold:0,nextAttack:0,memory:null,canSee:false,goal:null,goalUntil:0,nextSense:id*.037,nextRadio:0,lastBroadcast:-Infinity,searchIndex:0},world);});
 }
+// A parked Recognizer at a dead end (dead-ends.js): resting on the ground with its legs
+// folded, as at the bottom of a stomp; its eye dimmed. Powered down more deeply than a
+// dormant tank: it doesn't hear, and it can't see a cloaked Clu, so he can walk up and
+// take it over (recognizer-pilot.js). It wakes when it sees Clu near it, gets a radio
+// report, or is shot.
+export const PARKED_RECOGNIZER=Object.freeze({eyeColor:0x3a300c});
+export function createParkedRecognizer(spot,id,world,random=Math.random){
+ return attachWorld({x:spot.x,s:spot.s,mazeId:spot.mazeId,deadEnd:spot.deadEnd,role:'patrol',id,dormant:true,eyeColor:PARKED_RECOGNIZER.eyeColor,
+  y:CRUSH.soleHeight+groundAt(world,spot.x,spot.s),yaw:spot.yaw,alertUntil:0,state:'wander',health:3,hit:0,vx:0,vs:0,vy:0,yawVelocity:0,seed:Math.floor(random()*4294967296),
+  targetGone:false,neutralizationSent:false,attack:null,fold:1,nextAttack:0,memory:null,canSee:false,goal:null,goalUntil:0,nextSense:id*.037,nextRadio:0,lastBroadcast:-Infinity,searchIndex:0},world);
+}
+/** A parked Recognizer wakes: it brightens and rises straight up, folded, then unfolds above the walls. */
+export function wakeRecognizer(e,run){
+ const {WALL_HEIGHT}=worldFor(e);
+ e.dormant=false;e.wokeAt=run.time;delete e.eyeColor;
+ e.attack={phase:'rise',started:run.time,altitude:WALL_HEIGHT+22*RECOGNIZER_SCALE+7,velocity:0,impact:false,target:{x:e.x,s:e.s}};
+ e.state='recover';e.nextAttack=run.time+CRUSH.cooldown;
+ run.events?.push({type:'recognizerWake',id:e.id,x:e.x,y:e.y,s:e.s});
+}
+/** A parked (or abandoned) Recognizer: hold still, settle onto the ground below if there's room, wake when disturbed. */
+function idleParked(e,run,dt){
+ if(e.memory||e.health<3){wakeRecognizer(e,run);return false;}
+ e.vx=e.vs=0;e.attack=null;e.fold=Math.min(1,(e.fold||0)+dt/CRUSH.foldSeconds);
+ const floor=CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
+ if(e.y>floor+.01){const y=Math.max(floor,e.y-8*dt);if(aircraftSweepClear(e,{...e,y}))e.y=y;}
+ e.vy=0;
+ return true;
+}
 export function canSeeClu(e,clu) {
  const {lineOfSight,MAZE_LENGTH}=worldFor(e);
   if(clu.crushed||clu.teleport)return false;
@@ -50,7 +79,8 @@ export function canSeeClu(e,clu) {
   if(distance>nearRange&&Math.min(hullError,turretError)>SENSORS.fov/2)return false;
   // Powered-down dead-end tanks, and anyone looking at a cloaked Clu, see only the near range (dead-ends.js).
   if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
-  return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8});
+  if(e.dormant&&e.kind!=='ground'&&(clu.cloakUntil??0)>(clu.time??0))return false;
+  return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8+groundAt(worldFor(e),clu.x,clu.s)});
 }
 function remember(e,sighting,now) {
   if(e.targetGone)return;
@@ -225,7 +255,8 @@ export function navigate(e,now,dt,others) {
   advanceLift(e,dt,altitude);
 }
 export function updateRecognizers(run,dt) {
-  const now=run.time,active=[...run.recognizers,...(run.enemyTanks||[])].filter(e=>!e.teleport&&e.state!=='destroyed'&&e.state!=='materializing');
+  // A Recognizer Clu is flying (recognizer-pilot.js) is his, not the enemy's.
+  const now=run.time,active=[...run.recognizers,...(run.enemyTanks||[])].filter(e=>!e.teleport&&!e.piloted&&e.state!=='destroyed'&&e.state!=='materializing');
   // Deliver immutable, delayed observations without refreshing their timestamps.
   const waiting=[];
   for(const message of run.radio) {
@@ -250,6 +281,7 @@ export function updateRecognizers(run,dt) {
   }
   coordinateAttacks(active,now);
   for(const e of active.filter(e=>e.kind!=='ground')){
+    if(e.dormant&&idleParked(e,run,dt))continue;
     if(returningToArena(e,now)){flyArenaPatrol(e,now,dt);continue;}
     e.arenaPatrolling=false;
     (returningToCarrier(e,now)?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));resolveCrush(run,e);}
@@ -257,7 +289,7 @@ export function updateRecognizers(run,dt) {
   // Shoulder width and physical spacing grow together with model scale.
   const separation=48*RECOGNIZER_SCALE;
   for(let pass=0;pass<8;pass++)for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++) {
-    const a=active[i],b=active[j];if(a.kind==='ground'||b.kind==='ground')continue;const dx=a.x-b.x,ds=a.s-b.s,d=Math.hypot(dx,ds);
+    const a=active[i],b=active[j];if(a.kind==='ground'||b.kind==='ground'||a.dormant||b.dormant)continue;const dx=a.x-b.x,ds=a.s-b.s,d=Math.hypot(dx,ds);
     if(d>=separation||Math.abs(a.y-b.y)>20||a.attack&&b.attack)continue;
     const nx=d>1e-8?dx/d:Math.cos(i*17+j*7),ns=d>1e-8?ds/d:Math.sin(i*17+j*7);
     const correction=(separation-d+.001)/2;

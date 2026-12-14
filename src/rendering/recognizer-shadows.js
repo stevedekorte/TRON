@@ -5,10 +5,10 @@ import {mazeLightVisibility} from './maze-light-visibility.js';
 import * as T from 'three';
 // One compact light-space tile per aircraft: stable detail across distant mazes.
 export class RecognizerShadows {
- constructor(crafts,receivers,maxBursts=5,{size=512,prefix='recShadow',darkness=.78,excludeSelf=false,maxCrafts=Infinity,filterEdges=false,depthBias=.0002,darknessForReceiver=null,diffuseSigmaMeters=0,unusedOnLowPower=false}={}){
+ constructor(crafts,receivers,maxBursts=5,{size=512,prefix='recShadow',darkness=.78,excludeSelf=false,maxCrafts=Infinity,filterEdges=false,depthBias=.0002,darknessForReceiver=null,diffuseSigmaMeters=0,unusedOnLowPower=false,tapSpacing=1}={}){
   // Low power (the Board) switches these shadows off; keep only a token map.
   if(unusedOnLowPower&&lowPowerDevice())size=LOW_POWER.unusedShadowMapSize;
-  const soft=filterEdges==='soft',tapWidth=soft?6:2;
+  const soft=filterEdges==='soft',tapWidth=soft?6:2,spacing=soft?tapSpacing:1;
   const named=code=>code.replaceAll('recShadow',prefix);
   const count=Math.min(crafts.length,maxCrafts);
   this.size=size;this.columns=Math.min(4,count+maxBursts);this.rows=Math.ceil((count+maxBursts)/this.columns);
@@ -92,9 +92,9 @@ export class RecognizerShadows {
       float cover=0.;
       ${diffuseSigmaMeters?`if(recShadowDiffuseEnabled>.5){${diffuseDepthFilter({index:i,columns:this.columns,rows:this.rows,size:this.size,excludeSelf,depthBias})}}else{`:''}
       ${filterEdges?`vec2 texel=p.xy*${this.size}.-.5;vec2 base=floor(texel);vec2 fraction=fract(texel);`:''}
-      ${soft?Array.from({length:6},(_,k)=>`vec2 d${k}=(vec2(${k-2}.)-fraction)/1.1;vec2 w${k}=exp(-.5*d${k}*d${k});`).join('\n')+'\nvec2 weightSum=w0+w1+w2+w3+w4+w5;':''}
+      ${soft?Array.from({length:6},(_,k)=>`vec2 d${k}=(vec2(${(k-2)*spacing}.)-fraction)/${(1.1*spacing).toFixed(2)};vec2 w${k}=exp(-.5*d${k}*d${k});`).join('\n')+'\nvec2 weightSum=w0+w1+w2+w3+w4+w5;':''}
       ${Array.from({length:soft?36:filterEdges?4:1},(_,tap)=>`{
-       vec2 local=(clamp(${filterEdges?`base+vec2(${tap%tapWidth-(soft?2:0)}.,${Math.floor(tap/tapWidth)-(soft?2:0)}.)`:`floor(p.xy*${this.size}.)`},vec2(0.),vec2(${this.size-1}.))+.5)/${this.size}.;
+       vec2 local=(clamp(${filterEdges?`base+vec2(${(tap%tapWidth-(soft?2:0))*spacing}.,${(Math.floor(tap/tapWidth)-(soft?2:0))*spacing}.)`:`floor(p.xy*${this.size}.)`},vec2(0.),vec2(${this.size-1}.))+.5)/${this.size}.;
        vec2 uv=(local+vec2(${i%this.columns}.,${Math.floor(i/this.columns)}.))/vec2(${this.columns}.,${this.rows}.);
        float receiverDepth=p.z+dot(slope,local-p.xy);
        float depthBias=${depthBias.toFixed(7)}+.75*(abs(slope.x)+abs(slope.y))/${this.size}.;
@@ -115,7 +115,7 @@ export class RecognizerShadows {
     const shadeFactor=selfShadedWall?'min(vWallSelfShade,recShadowShade)/max(vWallSelfShade,.001)':'recShadowShade';
     shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',named(`float recShadowShade=1.;\n${occlusion?.code||''}\n${arenaOcclusion?.code||''}\n${tests}\n${occlusion?`recShadowShade=mix(1.,recShadowShade,${occlusion.visible});`:''}\n${arenaOcclusion?`recShadowShade=mix(1.,recShadowShade,${arenaOcclusion.visible});`:''}\n${unionAttenuation===undefined?`gl_FragColor.rgb=gl_FragColor.rgb*${shadeFactor}${emissive};`:`gl_FragColor.rgb=vec3(min(${(typeof unionAttenuation==='string'?unionAttenuation:unionAttenuation.toFixed(3))},recShadowShade)/max(recShadowShade,.001));`}\n#include <tonemapping_fragment>`));
    };
-   material.customProgramCacheKey=()=>`${previousKey}|${prefix}:${size}:${receiverDarkness}:receiver-plane-v14:${diffuseSigmaMeters}:${filterEdges}:${depthBias}:${excludeSelf}:${this.entries.length}:union${receiver.userData.shadowUnionAttenuation??'none'}:selfShade${receiver.geometry.hasAttribute('wallSelfShade')}:exactWall${!!receiver.userData.exactMazeWallShadow}:exactFloor${!!receiver.userData.exactMazeFloorShadow}:occlusion${this.occlusion?.entries.length||0}:arena${receiver.userData.arenaShadowOcclusion?.size||0}`;
+   material.customProgramCacheKey=()=>`${previousKey}|${prefix}:${size}:${receiverDarkness}:receiver-plane-v14:${diffuseSigmaMeters}:taps${tapSpacing}:${filterEdges}:${depthBias}:${excludeSelf}:${this.entries.length}:union${receiver.userData.shadowUnionAttenuation??'none'}:selfShade${receiver.geometry.hasAttribute('wallSelfShade')}:exactWall${!!receiver.userData.exactMazeWallShadow}:exactFloor${!!receiver.userData.exactMazeFloorShadow}:occlusion${this.occlusion?.entries.length||0}:arena${receiver.userData.arenaShadowOcclusion?.size||0}`;
    // A rebuilt atlas can reuse the same shader source/key. Evict the old
    // material program bindings so Three invokes onBeforeCompile again with
    // this atlas and its current matrices instead of a disposed texture.

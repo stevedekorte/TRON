@@ -7,8 +7,8 @@ const key=(code,mods={})=>({code,ctrlKey:false,metaKey:false,altKey:false,shiftK
 test('wired keys never show the hint; unwired ones do, per game',()=>{
  for(const code of ['KeyW','ArrowLeft','KeyQ','KeyE','KeyJ','KeyU','KeyI','KeyP','KeyV','KeyY','Enter','Escape'])assert.equal(unwiredKey(key(code),'cycle'),false,code);
  for(const code of ['KeyZ','KeyG','Digit1','Space','KeyF','Slash'])assert.equal(unwiredKey(key(code),'cycle'),true,code);
- for(const code of ['Space','KeyF','KeyJ','KeyI','KeyO','ArrowUp'])assert.equal(unwiredKey(key(code),'tank'),false,code);
- for(const code of ['KeyQ','KeyE','KeyZ','KeyM'])assert.equal(unwiredKey(key(code),'tank'),true,code);
+ for(const code of ['Space','KeyF','KeyJ','KeyI','KeyO','ArrowUp','KeyE'])assert.equal(unwiredKey(key(code),'tank'),false,code);
+ for(const code of ['KeyQ','KeyZ','KeyM'])assert.equal(unwiredKey(key(code),'tank'),true,code);
 });
 
 test('modifiers, function keys, shortcuts and shifted commands never show it',()=>{

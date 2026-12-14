@@ -30,6 +30,10 @@ const WALLS=shapes.map(({outline,holes=[],hidden=false,height=WALL_HEIGHT},id)=>
    const ds=Math.abs(det)>1e-12?Math.abs((a.nx-b.nx)/det):Infinity;
    expandX=Math.max(expandX,dx);expandS=Math.max(expandS,ds);
   }
+  // Bevel each corner: without these, a padded sharp corner reaches out as far as
+  // padding / sin(angle / 2), metres beyond the wall at the triangulation's thin
+  // slivers, and the follow camera found open corridor "inside" walls.
+  t.bevels=t.map((e,i)=>{const p=t[(i+2)%3],nx=e.nx+p.nx,ns=e.ns+p.ns,len=Math.hypot(nx,ns);return len>1e-9?{a:e.a,nx:nx/len,ns:ns/len}:null;}).filter(Boolean);
   t.bounds={minX:Math.min(...t.map(e=>e.a.x)),maxX:Math.max(...t.map(e=>e.a.x)),minS:Math.min(...t.map(e=>e.a.s)),maxS:Math.max(...t.map(e=>e.a.s)),expandX,expandS};
  }
  return {id,c:id,r:0,hidden,points,holes:holePoints,edges:[...edges(points),...holePoints.flatMap(edges)],triangles,height,
@@ -72,6 +76,7 @@ function wallIntersection(a,b,padding=0,anyHit=false){
  const clip=(start,delta,limit)=>{if(Math.abs(delta)<1e-10){if(start>limit+BOUNDARY_EPSILON_METERS)enter=2;return;}const t=(limit-start)/delta;if(delta<0)enter=Math.max(enter,t);else leave=Math.min(leave,t);};
  clip(a.y,b.y-a.y,w.height+padding);clip(-a.y,a.y-b.y,1);
  for(const e of triangle)clip((a.x-e.a.x)*e.nx+(a.s-e.a.s)*e.ns,(b.x-a.x)*e.nx+(b.s-a.s)*e.ns,padding);
+ if(padding)for(const e of triangle.bevels)clip((a.x-e.a.x)*e.nx+(a.s-e.a.s)*e.ns,(b.x-a.x)*e.nx+(b.s-a.s)*e.ns,padding);
  if(enter<=leave&&leave>=0&&enter<=1&&(nearest===null||enter<nearest)){nearest=Math.max(0,enter);if(anyHit)return nearest;}
  }}
  return nearest;

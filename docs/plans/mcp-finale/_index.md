@@ -68,6 +68,21 @@ subtitle: Inside the MCP's tower, a ring of shield plates guards the beam. Break
 
 The transfer stops any line still playing, so the tower-guardian clip is heard clearly.
 
+**Driving on the plinth (done):** tanks drive up the stepped disc all round the tower and up the two ramps beside the gate.
+- The ground is a formula, not a mesh search (`src/levels/mcp-plinth-ground.js`), exported by the labyrinth as `GROUND`. The world answers `groundAt`, `groundNormal` and `groundIntersection`, and its `lineOfSight` includes the plinth's rise.
+- Walls replace the solid plinth:
+  - a ring round the chamber (27.3–28.5 m), standing for the drum;
+  - the shoulders above the gate;
+  - kerbs along the ramps' sides wherever they stand more than about 1 m above the ground beside them, so tanks can't drive off.
+- Tanks carry the ground's height:
+  - in their muzzles, hit boxes, sensors and aim;
+  - in turret contact with walls;
+  - in the Recognizers' stomps.
+- An unaimed shot leaves along the barrel, tilted with the hull, and shells strike the slope.
+- The renderer sets tanks on the ground, tilted with it and eased over small steps (`src/rendering/ground-pose.js`). The follow camera rises with the tank and stays above the slope.
+- Tests: `tests/unit/mcp-plinth.test.js`.
+- This is the first use of the ground model proposed in `docs/plans/canyons/_index.md`.
+
 **Still to write:**
 
 - **Sound:**

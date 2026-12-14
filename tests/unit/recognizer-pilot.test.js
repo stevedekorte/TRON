@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createScenario} from '../../src/levels/scenario.js';
+import {createRun,step} from '../../src/simulation/run.js';
+import {CRUSH} from '../../src/simulation/crush.js';
+import {PILOT,pilotedRecognizer} from '../../src/simulation/recognizer-pilot.js';
+
+const cluWorld=()=>createScenario({layout:'blueprint',layoutSeed:7,siteCount:4,centralLabyrinth:true}).world;
+// A run with a parked Recognizer, everything else out of the way.
+function parkedRun(){
+ const world=cluWorld();
+ for(let seed=1;seed<60;seed++){
+  const run=createRun(seed,world),parked=run.recognizers.filter(e=>e.dormant);
+  if(!parked.length)continue;
+  run.recognizers=parked.slice(0,1);run.enemyTanks=[];run.powerUps=[];
+  return {run,e:run.recognizers[0]};
+ }
+ throw new Error('no parked Recognizer in 60 seeds');
+}
+// Put Clu's tank a few metres in front of the Recognizer, facing it.
+function faceIt(run,e,distance){
+ const ahead={x:-Math.sin(e.yaw),s:Math.cos(e.yaw)};   // the Recognizer faces out of its dead end
+ Object.assign(run,{x:e.x+ahead.x*distance,s:e.s+ahead.s*distance,yaw:e.yaw+Math.PI,speed:0,turretYaw:0,turretHeading:null});
+}
+const steps=(run,input,seconds)=>{for(let i=0;i<Math.round(seconds*60);i++)step(run,input,1/60);};
+
+test('parked Recognizers rest folded on the ground at wide dead ends, and stay put',()=>{
+ const world=cluWorld();let total=0;
+ for(const seed of [1,2,3,4,5]){
+  const run=createRun(seed,world),parked=run.recognizers.filter(e=>e.dormant);
+  total+=parked.length;
+  for(const e of parked){assert.equal(e.fold,1);assert.ok(Math.abs(e.y-CRUSH.soleHeight)<1e-9);assert.ok(e.deadEnd!=null);}
+ }
+ assert.ok(total>0,'some games have them');
+ const {run,e}=parkedRun(),before={x:e.x,s:e.s,y:e.y};
+ Object.assign(run,{x:e.x+400,s:e.s+400});
+ steps(run,{},3);
+ assert.deepEqual({x:e.x,s:e.s,y:e.y},before);assert.ok(e.dormant);
+});
+
+test('a shot wakes a parked Recognizer: it rises folded and unfolds above the walls',()=>{
+ const {run,e}=parkedRun();
+ Object.assign(run,{x:e.x+400,s:e.s+400});
+ e.health=2;
+ steps(run,{},6);
+ assert.equal(e.dormant,false);
+ assert.ok(e.y>run.world.WALL_HEIGHT,`risen to ${e.y}`);
+});
+
+test('its folded legs are solid; uncloaked, Clu wakes it; cloaked, he takes it over by touching them',async()=>{
+ const {moveTank}=await import('../../src/simulation/run.js');
+ let {run,e}=parkedRun();
+ faceIt(run,e,12);
+ const forward={x:-Math.sin(run.yaw),s:Math.cos(run.yaw)};
+ moveTank(run,forward.x*10,forward.s*10);
+ assert.ok(Math.hypot(run.x-e.x,run.s-e.s)>=3.5+PILOT.columnRadius-.01,'blocked by the legs');
+ faceIt(run,e,14);
+ steps(run,{throttle:1},2);
+ assert.equal(run.pilot,undefined,'not cloaked: no takeover');
+ assert.equal(e.dormant,false,'it saw Clu and woke');
+ ({run,e}=parkedRun());
+ faceIt(run,e,14);run.cloakUntil=Infinity;
+ steps(run,{throttle:1},2);
+ assert.equal(pilotedRecognizer(run),e);
+ assert.ok(e.piloted&&!e.dormant);
+});
+
+test('Clu flies it, climbs, stomps an enemy tank and goes back to his tank',async()=>{
+ const {run,e}=parkedRun();
+ faceIt(run,e,7);run.cloakUntil=Infinity;
+ steps(run,{},.1);
+ assert.ok(run.pilot);
+ const tank={x:run.x,s:run.s};
+ // Climb above the walls, fly forward.
+ steps(run,{lift:1},5);
+ assert.ok(e.y-CRUSH.soleHeight>run.world.WALL_HEIGHT,`above the walls: ${e.y}`);
+ assert.ok(e.fold<.01,'legs open above the walls');
+ const start={x:e.x,s:e.s};
+ steps(run,{throttle:1},3);
+ assert.ok(Math.hypot(e.x-start.x,e.s-start.s)>40,'flies');
+ assert.deepEqual({x:run.x,s:run.s},tank,'the tank waits');
+ // An enemy tank on open ground under it: stomp.
+ const {createDormantTank}=await import('../../src/simulation/ground-tanks.js');
+ const below=run.world.OPEN_CELLS.find(p=>Math.hypot(p.x-e.x,p.s-e.s)<400&&run.world.freePosition(p.x,p.s,16));
+ Object.assign(e,{x:below.x,s:below.s,vx:0,vs:0,pilotSpeed:0});
+ const enemy=createDormantTank({x:below.x+2,s:below.s,yaw:0,mazeId:0},0,run.world,Math.random);
+ run.enemyTanks=[enemy];
+ steps(run,{fire:true},.1);steps(run,{},3);
+ assert.equal(enemy.state,'destroyed');
+ assert.ok(run.events.length>=0);
+ // Leave: back in the tank; the Recognizer stays, parked.
+ steps(run,{leaveCraft:true},.1);
+ assert.equal(run.pilot,null);
+ assert.ok(e.dormant&&!e.piloted);
+ assert.deepEqual({x:run.x,s:run.s},tank);
+});

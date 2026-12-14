@@ -13,6 +13,10 @@ import * as THREE from 'three';
 import { BeamCamera } from './beam-camera.js';
 import { config, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
 import { TANK } from '../game/tank.js';
+import { groundAt } from '../levels/ground.js';
+const CAMERA_GROUND_CLEARANCE=1.5;
+// Behind a stolen Recognizer: its hull is about 23 m across.
+const PILOT_CAMERA=Object.freeze({aboveMeters:2,extraDistanceMeters:42});
 import { cannonPose } from '../simulation/run.js';
 import {CAMERA_CLEARANCE,clipCameraSegment,constrainCamera} from './camera-collision.js';
 import {ARENA_CAMERA_WALL_HEIGHT,cycleCameraWorld,cycleCameraAnchor,cycleWallFollowPosition} from './arena-camera-collision.js';
@@ -189,7 +193,7 @@ export class CameraRig {
     this.frame = { cinematic, aerialMix, preview, gunner };
     return this.frame;
   }
-  update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace }) {
+  update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace, pilotHeight = null }) {
     if(run.multiplayer&&cycleRace?.phase==='countdown'&&this.freeCamera.active)this.freeCamera.exit();
     if(this.multiplayerFormationCamera.update(this,run,cycleRace,dt,mode))return {tankVisible:false};
     if (this.freeCamera.active) return { tankVisible: run.playerVehicle!=='cycle' };
@@ -437,10 +441,19 @@ export class CameraRig {
     const encounterWeight=1-THREE.MathUtils.smoothstep(aerialMix,0,ENCOUNTER_FRAMING.fadeOutAerialMix);
     let tankVisible = !run.crushed && !gunner;
     let overhead = null;
+    // On the MCP's plinth the tank is raised: the camera rises with it, eased over steps.
+    // Flying a stolen Recognizer (pilotHeight: its height): follow it, higher and farther back.
+    const piloting = pilotHeight != null;
+    const groundTarget = piloting ? pilotHeight + PILOT_CAMERA.aboveMeters : run.fall ? run.fall.y : groundAt(this.world, x, s);
+    this.cameraGround = !previousCamera || this.cameraGround == null || Math.abs(groundTarget - this.cameraGround) > 4
+      ? groundTarget
+      : THREE.MathUtils.damp(this.cameraGround, groundTarget, piloting ? 6 : 10, dt);
+    const ground = this.cameraGround;
     const cameraYaw = cinematic?.yaw ?? yaw + turretYaw;
     if (
       !cinematic &&
       !preview &&
+      !piloting &&
       encounterWeight > 0 &&
       this.opening == null &&
       !this.referenceCamera
@@ -453,7 +466,7 @@ export class CameraRig {
         const ahead = -Math.sin(cameraYaw) * dx - Math.cos(cameraYaw) * dz;
         const side = Math.abs(Math.cos(cameraYaw) * dx - Math.sin(cameraYaw) * dz);
         if (distance > 110 || ahead < -8 || side > 30 + Math.max(0, ahead) * 0.7) continue;
-        if (!lineOfSight({ x, s, y: config.cameraHeight }, { x: e.x, s: e.s, y: e.y })) continue;
+        if (!lineOfSight({ x, s, y: config.cameraHeight + ground }, { x: e.x, s: e.s, y: e.y })) continue;
         if (!overhead || distance < overhead.distance) overhead = { e, distance };
       }
     }
@@ -469,17 +482,17 @@ export class CameraRig {
     } else {
       // A little extra distance makes room for both the tank and an overhead
       // craft; tilting alone would put Clu below the bottom of the frame.
-      const distance = (config.cameraDistance + 32 * this.encounterFocus);
+      const distance = (config.cameraDistance + 32 * this.encounterFocus) + (piloting ? PILOT_CAMERA.extraDistanceMeters : 0);
       this.desired.set(
         x + Math.sin(cameraYaw) * distance,
-        config.cameraHeight,
+        config.cameraHeight + ground,
         -s + Math.cos(cameraYaw) * distance,
       );
-      this.lookDesired.set(x - Math.sin(cameraYaw) * 30, 5.1, -s - Math.cos(cameraYaw) * 30);
+      this.lookDesired.set(x - Math.sin(cameraYaw) * 30, 5.1 + ground, -s - Math.cos(cameraYaw) * 30);
     }
     if (!preview && this.opening == null && !this.referenceCamera) {
       // Clip the driving endpoint before blending so descent stays continuous near walls.
-      clipCameraSegment(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters,-s),this.desired);
+      clipCameraSegment(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters+ground,-s),this.desired);
       const distance = AERIAL_CAMERA.distance * aerialScale;
       this.desired.lerp(
         new THREE.Vector3(
@@ -501,7 +514,7 @@ export class CameraRig {
     this.camera.position.copy(this.followPosition);
     this.look.lerp(this.lookDesired, blend);
     if (!preview && aerialMix === 0) {
-      clipCameraSegment(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters,-s),this.camera.position);
+      clipCameraSegment(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters+ground,-s),this.camera.position);
     }
     if (this.opening != null) {
       const t = THREE.MathUtils.smoothstep(this.opening, 0, 1);
@@ -532,7 +545,7 @@ export class CameraRig {
         Math.hypot(this.look.x - this.camera.position.x, this.look.z - this.camera.position.z),
       );
       const tankPitch = Math.atan2(
-        2 - this.camera.position.y,
+        2 + ground - this.camera.position.y,
         Math.hypot(x - this.camera.position.x, -s - this.camera.position.z),
       );
       const craftPitch = overhead
@@ -575,13 +588,14 @@ export class CameraRig {
       const pose = {
         x: x + Math.cos(yaw) * TANK.pivot[0] + Math.sin(yaw) * TANK.pivot[2],
         s: s + Math.sin(yaw) * TANK.pivot[0] - Math.cos(yaw) * TANK.pivot[2],
-        y: TANK.muzzle[1],
+        y: TANK.muzzle[1] + ground,
         yaw: yaw + turretYaw,
       };
       const pitch =
         (previous.aimPitch ?? run.aimPitch) +
         (run.aimPitch - (previous.aimPitch ?? run.aimPitch)) * alpha;
       const obstruction = wallIntersection({ x, s, y: pose.y }, pose, 0.2);
+      // (The gunner's sight sits at the turret, so the plinth's slope can't come between.)
       if (obstruction !== null) {
         const t = Math.max(0, obstruction - 0.02);
         pose.x = x + (pose.x - x) * t;
@@ -643,7 +657,7 @@ export class CameraRig {
       tankVisible =
         !run.crushed &&
         (Math.hypot(this.camera.position.x - x, this.camera.position.z + s) > 7 ||
-          this.camera.position.y > 5);
+          this.camera.position.y > 5 + ground);
       if (t === 1) {
         this.gunnerTransition = null;
         if (gunner) tankVisible = false;
@@ -651,8 +665,10 @@ export class CameraRig {
     }
     if(!preview&&!this.referenceCamera){
       const radius=gunner?CAMERA_CLEARANCE.gunnerRadiusMeters:CAMERA_CLEARANCE.radiusMeters;
-      const corrected=constrainCamera(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters,-s),this.camera.position,previousCamera,radius,aerialMix===0&&this.opening===null,this.collisionRecovery,dt,!gunner&&aerialMix===0&&this.opening==null);
+      const corrected=constrainCamera(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters+ground,-s),this.camera.position,previousCamera,radius,aerialMix===0&&this.opening===null,this.collisionRecovery,dt,!gunner&&aerialMix===0&&this.opening==null);
       if(corrected&&!gunner&&!this.gunnerTransition)this.camera.lookAt(this.look);
+      // Keep the follow camera above raised ground behind the tank (the plinth's slope).
+      if(!gunner){const floor=groundAt(this.world,this.camera.position.x,-this.camera.position.z)+CAMERA_GROUND_CLEARANCE;if(this.camera.position.y<floor){this.camera.position.y=floor;if(!this.gunnerTransition)this.camera.lookAt(this.look);}}
       if(!gunner&&!this.gunnerTransition)this.followPosition.copy(this.camera.position);
     }
     this.camera.updateProjectionMatrix();

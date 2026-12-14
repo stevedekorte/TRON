@@ -53,6 +53,8 @@ import { createWorld } from './world.js';
 import { createRecognizer, cloneEnemyTank } from './models.js';
 import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
 import { vrMode } from '../xr/vr-mode.js';
+import {placeOnGround} from './ground-pose.js';
+import {CanyonEscape} from './canyon-escape.js';
 
 
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
@@ -205,6 +207,7 @@ export class View {
     this.dataBeams = new DataBeams(this.scene, map);
     // The MCP's tower in the big maze's courtyard; the game plays on without it if it fails to load.
     this.mcpTowers = await McpTowers.create(this.scene, map).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
+    this.canyonEscape = await CanyonEscape.create(this.scene, map).catch((error) => { console.error('Canyon escape', error); return new CanyonEscape(); });
     this.powerUps = new PowerUps(this.scene);
     this.teleportPads = createTeleporters(this.world.floor.material, createTeleportPads(map.MAZE_INSTANCES, map.WALL_HEIGHT));
     this.solarSailer = null;
@@ -474,7 +477,7 @@ export class View {
     this.arenaFloor?.material.uniforms.fadeRange.value.set(160 + 1640 * aerialMix, 650 + 2350 * aerialMix);
     this.world.floor.position.set(x, -0.06, -s);
     this.world.floor.scale.setScalar(aerialMix > 0 ? Math.max(1,this.cameraRig.cluAerialFraming(modeAerialMix).scale) : 1);
-    this.updateEnemies(run,previous,alpha,preview);
+    this.updateEnemies(run,previous,alpha,preview,mode==='paused'?0:dt);
     this.updateParticles(run,dt,mode,preview);
     const fragments = this.breakups.bursts
       .filter((b) => b.age < 3)
@@ -484,13 +487,17 @@ export class View {
         center.multiplyScalar(1 / b.pieces.length);
         return { x: center.x, s: -center.z, y: center.y, state: 'debris' };
       });
+    // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js): the camera follows it.
+    const pilot = run.pilot && !run.crushed ? run.recognizers.find((e) => e.id === run.pilot.id) : null;
+    const pilotPose = pilot ? recognizerPose(pilot, previous.recognizers?.find((old) => old.id === pilot.id), alpha) : null;
     const cameraResult = this.cameraRig.update(run, previous, alpha, dt, mode, {
-      x,
-      s,
-      yaw,
-      turretYaw: this.tank.turret.rotation.y,
+      x: pilotPose?.x ?? x,
+      s: pilotPose?.s ?? s,
+      yaw: pilotPose?.yaw ?? yaw,
+      turretYaw: pilotPose ? 0 : this.tank.turret.rotation.y,
       fragments,
       cycleRace,
+      pilotHeight: pilotPose?.y ?? null,
     });
     this.cluCannonBolts.update(run.projectiles,this.camera);
     this.updateCockpits(run,cycleRace);
@@ -559,10 +566,15 @@ export class View {
     const x = previous.x + (run.x - previous.x) * alpha;
     const s = previous.s + (run.s - previous.s) * alpha;
     const yaw = previous.yaw + angleDelta(previous.yaw, run.yaw) * alpha;
-    this.tank.root.position.set(x, 0, -s);
+    placeOnGround(this.tank.root, this.map, x, s, yaw, this.tank, mode === 'paused' ? 0 : dt);
+    // Over a cliff (src/simulation/falls.js): drop, tipping nose-down.
+    if (run.fall) {
+      const age = run.time - run.fall.startedAt;
+      this.tank.root.position.y = run.fall.y;
+      this.tank.root.rotation.set(-Math.min(1.2, age * 0.9), yaw, 0, 'YXZ');
+    }
     this.tank.root.visible = !run.crushed && !gunner;
     this.tank.root.scale.y = 1;
-    this.tank.root.rotation.set(0, yaw, 0);
     this.tank.turret.rotation.y =
       previous.turretYaw + angleDelta(previous.turretYaw, run.turretYaw) * alpha;
     this.tank.barrel.rotation.x = 0;
@@ -595,7 +607,7 @@ export class View {
   }
 
   /** Recognizers, enemy tanks and enemy shots. */
-  updateEnemies(run,previous,alpha,preview){
+  updateEnemies(run,previous,alpha,preview,dt=0){
     this.ensureRecognizers(run.recognizers.length);
     this.recognizers.forEach((c, i) => {
       if (!run.recognizers[i]) {
@@ -628,8 +640,7 @@ export class View {
     run.enemyTanks.forEach((e, i) => {
       const craft = this.enemyTanks[i];
       craft.root.visible = !preview && e.state !== 'destroyed';
-      craft.root.position.set(e.x, 0, -e.s);
-      craft.root.rotation.set(0, e.yaw, 0);
+      placeOnGround(craft.root, this.map, e.x, e.s, e.yaw, craft, dt);
       craft.turret.rotation.y = e.turretYaw;
       craft.barrel.position.z = e.recoil * 0.35;
       craft.flash.visible = !e.teleport && e.recoil > 0.75;

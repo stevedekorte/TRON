@@ -188,7 +188,7 @@ test('maze tanks follow a Recognizer radio contact without seeing hidden Clu',as
 test('an unreachable contact permits bounded partial progress without crossing a wall',async()=>{
  const {createScenario}=await import('../../src/levels/scenario.js');
  const {world}=createScenario({layout:'blueprint',layoutSeed:1982});
- const start={x:153.26666666666677,s:69.66666666666674},goal=world.OPEN_CELLS.find(p=>p.mazeId===0);
+ const start={x:264.73333333333335,s:-41.799999999999955},goal=world.OPEN_CELLS.find(p=>p.mazeId===0);
  assert.equal(groundRoute(start,goal,{world}).length,0);
  const path=groundRoute(start,goal,{world,cellMeters:8,maxIterations:12000,detourMeters:4000,allowPartial:true});
  assert.ok(path.length);

@@ -34,8 +34,8 @@ test('initial tank position is half a maze width outside the southern boundary',
 
 test('central labyrinth preserves courtyard, holes and matching collision triangles',async()=>{
  const lab=await import('../../src/levels/labyrinth-maze.js');
- // 116 traced walls plus the MCP tower's unrendered solid pieces and the shuttle's landing pad.
- const {MCP_TOWER_COLLISION}=await import('../../src/levels/mcp-tower-collision.js'),pieces=MCP_TOWER_COLLISION.solids.length+1;
+ // 116 traced walls plus the MCP plinth's unrendered walls (ring, shoulders, ramp kerbs) and the shuttle's landing pad.
+ const {plinthWalls}=await import('../../src/levels/mcp-plinth-ground.js'),pieces=plinthWalls().length+1;
  assert.equal(lab.WALLS.length,116+pieces);assert.equal(lab.WALLS.filter(w=>w.hidden).length,pieces);
  const area=points=>Math.abs(points.reduce((sum,p,i)=>{const q=points[(i+1)%points.length];return sum+p.x*q.s-q.x*p.s;},0))/2;
  for(const w of lab.WALLS){
@@ -44,10 +44,13 @@ test('central labyrinth preserves courtyard, holes and matching collision triang
   assert.ok(Math.abs(roof-triangles)<1e-5);
  }
  const center=lab.pixelToWorld([724,514]);assert.deepEqual(lab.COURTYARD_CENTER,center);
- // The tower's plinth is solid; the courtyard around it stays clear to 250 m.
- // The plinth is solid all round except at the gate (-s side); the courtyard around it stays clear to 250 m,
- // and the beam in the chamber is reached through the gate.
- for(let a=0;a<360;a+=15){const r=a*Math.PI/180;assert.ok(lab.wallAt(center.x+Math.cos(r)*250,center.s+Math.sin(r)*250)===false,`${a}`);assert.ok(lab.wallAt(center.x+Math.cos(r)*72,center.s+Math.sin(r)*72)===false,`${a}`);if(Math.abs(a-270)>30)assert.ok(lab.wallAt(center.x+Math.cos(r)*50,center.s+Math.sin(r)*50),`solid ${a}`);}
+ // Tanks drive on the plinth: only the ring round the chamber (about 27.3–28.5 m) is solid,
+ // except at the gate (-s side); the courtyard around it stays clear to 250 m, and the beam
+ // in the chamber is reached through the gate.
+ for(let a=0;a<360;a+=15){const r=a*Math.PI/180,at=d=>[center.x+Math.cos(r)*d,center.s+Math.sin(r)*d];
+  for(const d of [250,72,50])assert.equal(lab.wallAt(...at(d)),false,`${a} at ${d} m`);
+  // Beside the gate, the shoulders between the ramps' tops and the drum are solid.
+  if(Math.abs(a-270)>40){assert.equal(lab.wallAt(...at(33)),false,`${a} at 33 m`);assert.ok(lab.wallAt(...at(27.9)),`${a} ring`);}}
  assert.ok(lab.wallIntersection({x:center.x,s:center.s-90,y:2},{...lab.BEAM_POSITION,y:2},4,true)===null);
  const court=lab.BEAM_POSITION;assert.ok(lab.freePosition(court.x,court.s,20));
  const {groundRoute}=await import('../../src/simulation/ground-routing.js');
@@ -88,7 +91,8 @@ test('fifth maze fits between four grid-aligned outer sites and participates in 
   const r=createRun(1982,world);assert.equal(r.dataBeams.length,5);assert.equal(r.teleportPads.length,0);
   assert.equal(r.enemyTanks.filter(e=>e.mazeId===4&&!e.boss&&!e.dormant).length,24);
   for(const p of r.teleportPads)assert.ok(world.freePosition(p.x,p.s,34));
-  assert.equal(r.recognizers.filter(e=>e.mazeId===4).length,6);
+  // (plus the parked Recognizers at dead ends)
+  assert.equal(r.recognizers.filter(e=>e.mazeId===4&&e.deadEnd==null).length,6);
   const {inPatrolRegion}=await import('../../src/levels/patrol-region.js');
   for(const units of [r.enemyTanks,r.recognizers])for(const e of units.filter(e=>e.mazeId===4&&!e.boss&&!e.dormant))assert.ok(inPatrolRegion(e,center));
   const b=r.dataBeams[4];assert.equal(b.x,center.beamPosition.x);assert.equal(b.s,center.beamPosition.s);assert.ok(world.freePosition(b.x,b.s,20));

@@ -280,6 +280,9 @@ export class HudPresenter {
       else if(notice.kind==='rapidFire')lines.push(['rapidFire',`STORED SHOTS ${maxStoredShots(run)}`]);
     }
     for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key))lines.push([kind,`${label} · UNTIL YOU FIRE`]);
+    // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.
+    if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · E BACK TO TANK']);
+    else if(effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
     const box=$('power-up-status');
     if(this.powerUpHtml!==html){this.powerUpHtml=html;box.innerHTML=html;box.hidden=!lines.length;}

@@ -2,6 +2,17 @@ import { createMazeWorld } from './maze-world.js';
 import * as authored from './authored-maze.js';
 import {blueprintSource} from './blueprint-source.js';
 import * as labyrinth from './labyrinth-maze.js';
+import * as canyonEscape from './canyon-escape.js';
+
+// Clu's game: the film's canyon escape stands in its pit on the open Grid, east of
+// Clu's start and south of the labyrinth (src/levels/canyon-escape.js). Its entrance
+// faces west; the route runs east, then back south to its exit.
+export const CANYON_SITE=Object.freeze({eastOfLabyrinthCentreMeters:665,southOfLabyrinthMeters:630,angle:-Math.PI/2});
+function canyonFeatures(instances){
+  const maze=instances.find(m=>m.kind==='labyrinth');if(!maze)return [];
+  const b=maze.bounds,snap=v=>Math.round(v/4)*4;
+  return [{id:'canyon',kind:'canyonEscape',source:canyonEscape,x:snap((b.minX+b.maxX)/2+CANYON_SITE.eastOfLabyrinthCentreMeters),s:snap(b.minS-CANYON_SITE.southOfLabyrinthMeters),angle:CANYON_SITE.angle}];
+}
 
 /** A serializable recipe. Browser preferences are resolved by bootstrap, never here. */
 export function scenarioSpec({
@@ -30,7 +41,7 @@ export function scenarioSpec({
 export function createScenario(options = {}) {
   const spec = scenarioSpec(options);
   const base = spec.layout === 'blueprint' ? blueprintSource(spec.outerMazes) : authored;
-  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,spec.centralLabyrinth?labyrinth:null,spec.outerMazes);
+  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,spec.centralLabyrinth?labyrinth:null,spec.outerMazes,spec.centralLabyrinth?canyonFeatures:[]);
   const FLOOR_HALF = base.FLOOR_HALF || [base.HALF, base.HALF];
   const MAZE_LENGTH = Math.max(
     2 * FLOOR_HALF[0] * Math.hypot(base.BASIS.a, base.BASIS.c),

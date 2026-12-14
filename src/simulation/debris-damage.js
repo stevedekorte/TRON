@@ -1,3 +1,5 @@
+import {worldFor} from '../levels/scenario.js';
+import {groundAt} from '../levels/ground.js';
 import {RECOGNIZER_SCALE} from '../game/config.js';
 import {CARRIER} from '../game/carrier.js';
 
@@ -40,7 +42,7 @@ export function applyDebrisImpacts(run,impacts){
   if(e.health>0)continue;
   const speed=e.speed||0;
   if(clu){run.crushed=true;run.speed=0;}else{e.state='destroyed';e.canSee=false;e.memory=null;run.kills++;}
-  run.events.push({type:'destroyed',subject,id:e.id,x:e.x,y:subject==='recognizer'?e.y:0,s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,fold:e.fold||0,
+  run.events.push({type:'destroyed',subject,id:e.id,x:e.x,y:subject==='recognizer'?e.y:groundAt(worldFor(run),e.x,e.s),s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,fold:e.fold||0,
    vx:clu?-Math.sin(e.yaw)*speed:e.vx,vs:clu?Math.cos(e.yaw)*speed:e.vs,vy:e.vy||0,hit,source:'debris'});
  }
 }

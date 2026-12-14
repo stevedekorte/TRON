@@ -6,7 +6,7 @@ const maze=createOutlineMaze({size:[100,100],metersPerPixel:1,shapes:[
  {outline:[[0,0],[100,1],[45,6],[45,80],[0,100]],holes:[[[10,20],[20,20],[20,40],[10,40]]]},
  {outline:[[55,20],[90,20],[90,90],[55,90]]},
 ]});
-// Unaccelerated clipping oracle: preserve nearest hits and acute padded corners.
+// Unaccelerated clipping oracle: preserve nearest hits and the bevelled padded corners.
 function original(a,b,padding){
  let nearest=null;
  for(const w of maze.WALLS){
@@ -16,6 +16,7 @@ function original(a,b,padding){
    const clip=(start,delta,limit)=>{if(Math.abs(delta)<1e-10){if(start>limit+1e-8)enter=2;return;}const t=(limit-start)/delta;if(delta<0)enter=Math.max(enter,t);else leave=Math.min(leave,t);};
    clip(a.y,b.y-a.y,54+padding);clip(-a.y,a.y-b.y,1);
    for(const e of triangle)clip((a.x-e.a.x)*e.nx+(a.s-e.a.s)*e.ns,(b.x-a.x)*e.nx+(b.s-a.s)*e.ns,padding);
+   if(padding)for(const e of triangle.bevels)clip((a.x-e.a.x)*e.nx+(a.s-e.a.s)*e.ns,(b.x-a.x)*e.nx+(b.s-a.s)*e.ns,padding);
    if(enter<=leave&&leave>=0&&enter<=1&&(nearest===null||enter<nearest))nearest=Math.max(0,enter);
   }
  }

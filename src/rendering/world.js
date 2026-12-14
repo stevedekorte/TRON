@@ -6,6 +6,7 @@ import {appendWallPattern,appendWallPatternEdges,MAZE_WALL_EDGE_STYLE,MAZE_WALL_
 import {DEFAULT_WORLD,worldFor} from '../levels/scenario.js';
 import {GROUND_GRID_METERS,GROUND_GRID_LINE_HALF_WIDTH,GROUND_GRID_AA_SCALE} from '../levels/ground-grid.js';
 import * as THREE from 'three';
+import {pitFootprints} from '../levels/canyon-escape.js';
 
 // Match the approved revision 7's near-black blue walls in linear RGB.
 // Keep roof/molding tops blue so their silhouette carries the relief.
@@ -120,14 +121,17 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   const arenaFootprint={value:new THREE.Vector3(arena?.position.x??0,arena?.position.z??0,arena?466:0)};
   // Optional extra rectangles (centre x/z, half extents) for development studies.
   const studyFootprint={value:[new THREE.Vector4(0,0,0,0),new THREE.Vector4(0,0,0,0)]};
+  // The canyon escape's pit (src/levels/canyon-escape.js): the Grid isn't there.
+  const pit=pitFootprints(world)[0];
+  const canyonPit={value:new THREE.Vector4(pit?.x??0,pit?.z??0,pit?.halfX??0,pit?.halfZ??0)};
   const floorMaterial=new THREE.MeshBasicMaterial({color:0x2b4362});
   floorMaterial.onBeforeCompile=shader=>{
     distantFog(shader);
     shader.uniforms.aerialView=aerialView;
     {
-      shader.uniforms.arenaFootprint=arenaFootprint;shader.uniforms.studyFootprint=studyFootprint;
-      shader.fragmentShader='uniform vec3 arenaFootprint;\nuniform vec4 studyFootprint[2];\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))||all(lessThan(abs(vGround.xz-studyFootprint[0].xy),studyFootprint[0].zw))||all(lessThan(abs(vGround.xz-studyFootprint[1].xy),studyFootprint[1].zw))) discard;');
+      shader.uniforms.arenaFootprint=arenaFootprint;shader.uniforms.studyFootprint=studyFootprint;shader.uniforms.canyonPit=canyonPit;
+      shader.fragmentShader='uniform vec3 arenaFootprint;\nuniform vec4 studyFootprint[2];\nuniform vec4 canyonPit;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))||all(lessThan(abs(vGround.xz-studyFootprint[0].xy),studyFootprint[0].zw))||all(lessThan(abs(vGround.xz-studyFootprint[1].xy),studyFootprint[1].zw))||all(lessThan(abs(vGround.xz-canyonPit.xy),canyonPit.zw))) discard;');
     }
     shader.uniforms.floorHighTint={value:new THREE.Color(0x233560)};
     shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader;

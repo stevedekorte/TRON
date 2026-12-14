@@ -147,6 +147,8 @@ body.home-opening #game{visibility:visible}
 
 .terminal .game-choice:disabled{cursor:not-allowed}
 .terminal .game-choice[hidden]{display:none}
+/* A blank line between the programs and the rest (controls, credits, …). */
+#game-menu #start-controls{margin-top:1.3em}
 #clu-mobile-note,#mcp-mobile-note{opacity:.65}
 html.mobile-terminal .terminal .game-choice{min-height:44px}
 html.mobile-terminal #game-menu{width:100%}

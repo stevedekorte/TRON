@@ -19,6 +19,10 @@ import {stabilizeTurret} from './turret.js';
 import {raiseAlert} from './alertness.js';
 import {CARRIER,carrierFor} from '../game/carrier.js';
 import {clamp,angleDelta,config} from '../game/config.js';
+import {groundAt} from '../levels/ground.js';
+import {overDrop} from './falls.js';
+// A ground tank's sensors, above the ground under it (e.y; the plinth raises it).
+const SENSOR_HEIGHT=3.8;
 const {MAZE_INSTANCES}=DEFAULT_WORLD;
 import {SENSORS,SURPRISE,predict} from './recognizers.js';
 import {formationTarget} from './formation.js';
@@ -219,17 +223,20 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   e.speed+=clamp(targetSpeed-e.speed,-18*dt,8*dt);
   const x=e.x,s=e.s,moveX=-Math.sin(e.yaw)*e.speed*dt,moveS=Math.cos(e.yaw)*e.speed*dt;
   // Steering must obey the same swept margin as pathfinding, including while turning.
-  if(clear(e,{x:x+moveX,s:s+moveS}))moveTank(e,moveX,moveS);
+  // Never over a cliff edge (the canyon escape's drops: falls.js).
+  const reach=Math.hypot(moveX,moveS)>1e-9?4/Math.hypot(moveX,moveS):0;
+  if(clear(e,{x:x+moveX,s:s+moveS})&&!overDrop(worldFor(e),x+moveX*reach,s+moveS*reach,groundAt(worldFor(e),x,s)))moveTank(e,moveX,moveS);
   else {e.speed=0;e.nextRoute=Math.min(e.nextRoute,run.time+.25);}
   if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2)||!run.crushed&&!run.teleport&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
   e.vx=(e.x-x)/dt;e.vs=(e.s-s)/dt;
+  e.y=SENSOR_HEIGHT+groundAt(worldFor(e),e.x,e.s);
   if(Math.hypot(e.vx,e.vs)<e.speed*.1)e.speed=0;
   if(e.role==='patrol'&&!e.memory){
    e.stalledSeconds=Math.hypot(e.vx,e.vs)<.5?(e.stalledSeconds||0)+dt:0;
    if(e.stalledSeconds>GROUND_PATROL.stuckSeconds){e.patrolGoal=null;e.path=[];e.nextRoute=0;e.stalledSeconds=0;}
   }
   let aim=null;
-  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));aim=intercept(cannonPose(e),{...target,y:2.3},{x:e.memory.vx,s:e.memory.vs,y:0});}
+  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));aim=intercept(cannonPose(e),{...target,y:groundAt(worldFor(e),target.x,target.s)+2.3},{x:e.memory.vx,s:e.memory.vs,y:0});}
   const muzzle=cannonPose(e);
   // Surprised: the turret holds while the crew takes in what it saw.
   const surprised=run.time<(e.surprisedUntil||0);
@@ -239,7 +246,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>.3||e.cooldown>0||Math.hypot(aim.x-e.x,aim.s-e.s)>ESCORT.fireRange)continue;
   const bearing=-Math.atan2(aim.x-pose.x,aim.s-pose.s);
   if(Math.abs(angleDelta(pose.yaw,bearing))>.035||!clearShot(e,pose,aim,active))continue;
-  const muzzles=e.boss?bossMuzzlePoses(e):[pose];
+  const muzzles=e.boss?bossMuzzlePoses(e).map(m=>({...m,y:m.y+groundAt(worldFor(e),e.x,e.s)})):[pose];
   const shots=muzzles.map(muzzle=>({pose:muzzle,shot:enemyShot(e,muzzle,aim,aimSpreadMultiplier(run.time-(e.trackingSince??run.time)))}));
   if(shots.some(({pose,shot})=>!clearShot(e,pose,shot.target,active))){e.cooldown=.25;continue;}
   for(const {pose,shot} of shots){
@@ -250,8 +257,8 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
  }
 }
 function clearShot(e,pose,aim,others){
- const {wallIntersection}=worldFor(e);
- if(wallIntersection({x:e.x,s:e.s,y:pose.y},pose)!==null||wallIntersection(pose,aim)!==null)return false;
+ const {wallIntersection,lineOfSight}=worldFor(e);
+ if(wallIntersection({x:e.x,s:e.s,y:pose.y},pose)!==null||!lineOfSight(pose,aim))return false;
  const dx=aim.x-pose.x,ds=aim.s-pose.s,length=dx*dx+ds*ds;
  return !others.some(o=>{if(o===e)return false;const t=clamp(((o.x-pose.x)*dx+(o.s-pose.s)*ds)/length,0,1);return Math.hypot(o.x-pose.x-dx*t,o.s-pose.s-ds*t)<5;});
 }

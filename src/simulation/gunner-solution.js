@@ -2,6 +2,7 @@ import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {cannonPose} from './run.js';
 import {CLU_WEAPON,RECOGNIZER_SCALE} from '../game/config.js';
 import {enemyHitPart} from './hit-parts.js';
+import {groundAt} from '../levels/ground.js';
 // Predict the current barrel's shot, not an auto-aim correction. Enemy motion is
 // extrapolated linearly; turns, acceleration and changing folds can invalidate it.
 export function gunnerSolution(run){
@@ -14,7 +15,7 @@ export function gunnerSolution(run){
  const obstruction=wallIntersection(muzzle,end),limit=CLU_WEAPON.lifetime*(obstruction??1);
  let best=null;
  for(const enemy of [...run.recognizers,...run.enemyTanks]){
-  if(enemy.state==='destroyed'||!lineOfSight(muzzle,{x:enemy.x,s:enemy.s,y:enemy.kind==='ground'?2.3:enemy.y}))continue;
+  if(enemy.state==='destroyed'||!lineOfSight(muzzle,{x:enemy.x,s:enemy.s,y:enemy.kind==='ground'?2.3+groundAt(worldFor(run),enemy.x,enemy.s):enemy.y}))continue;
   const radius=enemy.kind==='ground'?8:Math.hypot(18,22)*RECOGNIZER_SCALE;
   const relative={x:velocity.x-(enemy.vx||0),s:velocity.s-(enemy.vs||0),y:velocity.y-(enemy.vy||0)};
   const offset={x:muzzle.x-enemy.x,s:muzzle.s-enemy.s,y:muzzle.y-(enemy.kind==='ground'?1.4:enemy.y)};

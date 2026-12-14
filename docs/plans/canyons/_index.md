@@ -29,6 +29,34 @@ The canyon models were built as research, not for the game. This plan is how the
 - **The Recognizer canyon is a sunken trench that vehicles can drive into**, not a flight-only space. Recognizers fly in it too.
 - **Big drops are fatal.** A tank or cycle that goes over the cliff, into the lower grid or into a well is destroyed, as cycles are in the pit floor's pits now. There is no landing with damage.
 
+## Later the same day: the escape canyon in Clu's game (built)
+
+The player asked to drive the tank through the canyons, so the escape canyon now also stands in Clu's game, on its own map. This changes two of the decisions above for that game only. The cycle plan above is unchanged.
+
+**Placement.** The canyon sits on the open Grid, east of Clu's start and south of the labyrinth (`CANYON_SITE` in `src/levels/scenario.js`). It is clear of the mazes with or without the outer mazes, and clear of the cycle arena.
+
+**The pit.**
+- The canyon stands as a mesa in a pit cut into the Grid, 48 m deep (`src/levels/canyon-escape.js`).
+- Its roads are level with the Grid. The corridor's open end and the long wall's exit meet the pit's edge, so the tank drives in and out at grade.
+- The lower grid is 25 m down, the triangular shelf 8.5 m.
+- The wells are narrower than a tank, which bridges them.
+
+**Collision and ground.**
+- The geometry is ported from Astra's build script.
+- Walls join the world as hidden walls through a new "features" list in `src/levels/maze-world.js`: features have walls and ground, but no patrols, beams or pads.
+- The ground uses the same `groundAt` as the MCP's plinth.
+
+**Falls are fatal** (`src/simulation/falls.js`).
+- A tank whose centre goes over a drop keeps its heading and speed and falls under gravity. It is destroyed where it lands, with the usual explosion; the magenta cliff-fall effect below is still to do.
+- Enemy tanks won't drive within 4 m of an edge.
+
+**Drawing.**
+- Astra's model, copied unchanged to `assets/runtime/models/canyon_escape.glb`.
+- `src/rendering/canyon-escape.js` restyles it in the mazes' wall and roof colours with their edge lines, and gives the roads the Grid's lines.
+- That module also adds foundations down to the pit floor, the pit's floor and walls. `src/rendering/world.js` cuts the Grid floor away over the pit.
+
+**Tests:** `tests/unit/canyon-escape.test.js` drives the whole route without falling, drives off the ledge, and checks shells over the pit.
+
 ## The idea: one datum, things stand on it or are cut into it
 
 Keep **y = 0 as the Grid's datum**, the plain that most of the game drives on. Every piece either **stands on** the datum (maze walls, the tower, the canyon escape's walls) or is **cut into** it (pits, wells, the lower grid, a sunken canyon). Seen from the plain, a sunken canyon is a slot in the floor with a rim. From inside, its sides are walls rising to the rim.

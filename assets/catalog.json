@@ -14901,6 +14901,29 @@
       "sha256": "8f725a32515adb26c78724fb187001575ce64db2febb712e7c15d7060095f292",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-c1290db0eea94c49",
+      "category": "models",
+      "path": "assets/runtime/models/canyon_escape.glb",
+      "sourcePath": "assets/source/models/canyon-escape/canyon.glb",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "project",
+      "author": "Steve Dekorte and project contributors",
+      "sourceUrl": "https://github.com/stevedekorte/TRON",
+      "license": "Project-generated or adapted content; underlying TRON rights remain with their owners.",
+      "provenanceRecords": [
+        "assets/source/models/canyon-escape/NOTES.md"
+      ],
+      "transformations": "Built procedurally for this project (Blender script) from film reference frames; no film imagery included. Copied unchanged; restyled at runtime. See the notes.",
+      "conversionCommands": [
+        "cp assets/source/models/canyon-escape/canyon.glb assets/runtime/models/canyon_escape.glb"
+      ],
+      "bytes": 43672,
+      "sha256": "0bee7dfee05575c0b9c776235628a21ef7984474b33abb88533bb9b55de066e2",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
     }
   ],
   "duplicateContent": [

@@ -1,6 +1,9 @@
 // What waits at the dead ends of the central labyrinth (src/levels/labyrinth-dead-ends.js).
 // Each game rolls a die for every dead end: half are empty, a quarter hold a dormant enemy
-// tank, a quarter a power-up. The roll uses its own stream from the run seed, so the rest of
+// tank, a quarter a power-up. A quarter of them (taken from the empty half, where a dead
+// end is wide enough) hold a parked Recognizer: resting on the ground with its legs folded,
+// as at the bottom of a stomp. It wakes like the tanks (sight, sound, radio, a hit) and rises
+// to hunt; Clu, cloaked, can take it over by touching it (recognizer-pilot.js). The roll uses its own stream from the run seed, so the rest of
 // the run's seeded draws (tank patrols, Recognizers) are unchanged and replays match.
 //
 // Dormant tanks sit powered down at the end of their corridor, facing out. They see only
@@ -16,10 +19,12 @@
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
 import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
+import {AIR_HULL} from './maneuver-geometry.js';
 
 export const DEAD_ENDS=Object.freeze({
-  chances:Object.freeze({empty:.5,tank:.25,powerUp:.25}),
+  chances:Object.freeze({empty:.5,tank:.25,powerUp:.25,recognizer:.25}),   // recognizer: part of empty
   maxTanks:12,               // extra rendered tanks are reserved for these (view.js)
+  maxRecognizers:8,
   spawnClearanceMeters:120,  // nothing within this of Clu's start
   tankSpacingMeters:30,      // from other tanks' starts
   seedSalt:0x6d2b79f5,
@@ -49,13 +54,30 @@ function tankSpot(site,world,tankRadius){
   return null;
 }
 
-/** Rolls every dead end. Returns {tanks:[{x,s,yaw,mazeId,deadEnd}], powerUps:[{id,kind,x,s,deadEnd}]}. */
+/** Room for a parked Recognizer (its hull spans the corridor): the end or a little way back. */
+function recognizerSpot(site,world){
+  for(let back=0;back<=Math.min(40,site.depthMeters);back+=2){
+    const p={x:site.x-Math.sin(site.yaw)*back,s:site.s+Math.cos(site.yaw)*back};
+    if(world.freePosition(p.x,p.s,AIR_HULL.halfWidth+.5))return p;
+  }
+  return null;
+}
+
+/**
+ * Rolls every dead end. Returns {tanks:[{x,s,yaw,mazeId,deadEnd}], powerUps:[{id,kind,x,s,deadEnd}],
+ * recognizers:[{x,s,yaw,mazeId,deadEnd}]}.
+ */
 export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupied=[]}={}){
   const random=seededRandom((seed^DEAD_ENDS.seedSalt)>>>0),{chances}=DEAD_ENDS;
-  const tanks=[],powerUps=[],taken=[...occupied];
+  const tanks=[],powerUps=[],recognizers=[],taken=[...occupied];
   for(const site of deadEndSites(world)){
     const roll=random(),kindRoll=random(); // two draws per site whatever the outcome, so sites stay independent
     if(spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)continue;
+    if(roll<chances.recognizer&&recognizers.length<DEAD_ENDS.maxRecognizers){
+      const spot=recognizerSpot(site,world);
+      if(spot&&!taken.some(q=>Math.hypot(q.x-spot.x,q.s-spot.s)<DEAD_ENDS.tankSpacingMeters)){taken.push(spot);recognizers.push({...spot,yaw:site.yaw,mazeId:site.mazeId,deadEnd:site.index});}
+      continue;
+    }
     if(roll<chances.empty)continue;
     if(roll<chances.empty+chances.tank){
       if(tanks.length>=DEAD_ENDS.maxTanks)continue;
@@ -67,7 +89,7 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
       powerUps.push({id:powerUps.length,kind,x:site.x,s:site.s,deadEnd:site.index,takenAt:null});
     }
   }
-  return {tanks,powerUps};
+  return {tanks,powerUps,recognizers};
 }
 
 export const effectActive=(run,key)=>(run[key]??0)>run.time;

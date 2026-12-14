@@ -1,6 +1,7 @@
 import {radioRangeFor} from '../game/communication.js';
 import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {CARRIER,carrierFor} from '../game/carrier.js';
+import {groundAt} from '../levels/ground.js';
 const {MAZE_LENGTH}=DEFAULT_WORLD;
 export const CARRIER_SEARCH=Object.freeze({radioRadius:radioRangeFor(null),radioInterval:1,radioDelay:.45,detectHalfLength:650,detectHalfWidth:180,trackRadius:800,turnRate:.8,lockAngle:.02,underside:102});
 export function createCarrierSearch(){return {nextRadio:0,illuminated:false,lights:[-1,1].map(side=>({side,x:0,s:0,y:0,dx:0,dy:-1,ds:0,strength:0,target:null,tracking:false,lit:false}))};}
@@ -23,7 +24,7 @@ export function updateCarrierSearch(run,dt){
  for(const light of sensor.lights){
   light.x=center.x+light.side*240;light.s=center.s+light.side*55;light.y=CARRIER.altitude-CARRIER_SEARCH.underside;
   const inRange=Math.hypot(run.x-center.x,run.s-center.s)<CARRIER_SEARCH.trackRadius;
-  const visible=run.carrierHealth>0&&!run.crushed&&!run.teleport&&inRange&&(beneath||light.tracking)&&lineOfSight(light,{x:run.x,s:run.s,y:2.8});
+  const visible=run.carrierHealth>0&&!run.crushed&&!run.teleport&&inRange&&(beneath||light.tracking)&&lineOfSight(light,{x:run.x,s:run.s,y:2.8+groundAt(worldFor(run),run.x,run.s)});
   light.tracking=visible;light.lit=false;
   if(visible){
    light.target={x:run.x,s:run.s,vx:-Math.sin(run.yaw)*run.speed,vs:Math.cos(run.yaw)*run.speed,seenAt:run.time,source:'carrier'};

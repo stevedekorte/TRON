@@ -793,6 +793,7 @@ export async function createGameApp() {
     if (key === 'KeyT') return;
     if (['running', 'entering'].includes(mode)) {
       if (key === 'Space') inputController.fireQueued = true;
+      if (key === 'KeyE') inputController.leaveQueued = true;
       if (['KeyS', 'ArrowDown'].includes(key)) run.cruiseThrottle = false;
       keys.add(key);
     }
