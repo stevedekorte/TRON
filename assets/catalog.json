@@ -893,8 +893,8 @@
       "conversionCommands": [
         "Blender merge of the mcp-tower model (tower body and beam) with interior/mcp_interior.glb (MCP_Plinth)"
       ],
-      "bytes": 2116448,
-      "sha256": "1ee38993d27ceef999b99baac738ee2450f26126a405deeeee7625ebaf53a2c6",
+      "bytes": 1568956,
+      "sha256": "d92995b61a970f2d4b523e3f71ae3759bb24b86fc7ad1f75084b98743977f5a4",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": false
     },
@@ -14857,6 +14857,48 @@
       ],
       "bytes": 83202,
       "sha256": "08d6b763012e4cb8d81efcea724895eddcca23884ef63daa0f58206a3e1519ce",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-c280987ee2e55f43",
+      "category": "audio",
+      "path": "public/assets/audio/mcp-beam-whirr.wav",
+      "sourcePath": "public/assets/audio/mcp-beam-whirr.wav",
+      "legacyPaths": [],
+      "runtimeUrl": "assets/audio/mcp-beam-whirr.wav",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "public/assets/audio/mcp-beam-whirr-source.json"
+      ],
+      "transformations": "The whirr under the MCP chamber shots in the user's copy of TRON (1982), 1:25:20.4-1:25:27.7, surround channels only; slow level smoothing, 1.0 s equal-power loop crossfade, 24 kHz 16-bit stereo. See mcp-beam-whirr-source.json.",
+      "conversionCommands": [],
+      "bytes": 604878,
+      "sha256": "ae3589c37f9239941a9d387e191386bade0b8cfa732b9604484878464d4bd52b",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-ab33169d964caaa7",
+      "category": "support",
+      "path": "public/assets/audio/mcp-beam-whirr-source.json",
+      "sourcePath": "public/assets/audio/mcp-beam-whirr-source.json",
+      "legacyPaths": [],
+      "runtimeUrl": "assets/audio/mcp-beam-whirr-source.json",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "public/assets/audio/mcp-beam-whirr-source.json"
+      ],
+      "transformations": "Source record for mcp-beam-whirr.wav.",
+      "conversionCommands": [],
+      "bytes": 670,
+      "sha256": "8f725a32515adb26c78724fb187001575ce64db2febb712e7c15d7060095f292",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": true
     }

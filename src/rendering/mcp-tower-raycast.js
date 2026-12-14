@@ -26,17 +26,40 @@ ${csgKernelGLSL}
 ${compileCsgModel(towerParts,{name:'towerHit',bounds:TOWER_BOUNDS})}
 vec3 albedo(int m){${materialTable('color','vec3(1.,0.,1.)')}}
 vec3 emission(int m){${materialTable('emissive','vec3(0.)')}}
-void main(){
-  vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw*2.-1.;vec4 dir=inverseProjection*vec4(uv,1.,1.);
-  vec3 worldOrigin=cameraWorld[3].xyz,worldDirection=normalize(mat3(cameraWorld)*(dir.xyz/dir.w));
-  vec3 ro=(towerInverse*vec4(worldOrigin,1.)).xyz,rd=normalize(mat3(towerInverse)*worldDirection);
-  Hit h=towerHit(ro,rd);if(h.material==0)discard;
-  vec3 p=ro+rd*h.t,n=h.n;
+vec3 shade(vec3 p,vec3 n,int material,float keyVisible){
   vec3 keyDir=vec3(${key.d}),fillDir=vec3(${fill.d});
-  float keyVisible=towerHit(p+n*.02,keyDir).material==0?1.:0.;
   vec3 irradiance=mix(vec3(${color(LIGHTS.ground)}),vec3(${color(LIGHTS.sky)}),n.y*.5+.5)*${LIGHTS.hemi.toFixed(3)}
     +vec3(${key.c})*${key.i}*max(dot(n,keyDir),0.)*keyVisible+vec3(${fill.c})*${fill.i}*max(dot(n,fillDir),0.);
-  gl_FragColor=vec4(albedo(h.material)*irradiance*0.31830989+emission(h.material),1.);
+  return albedo(material)*irradiance*0.31830989+emission(material);
+}
+// The pale ribs (mcp-tower-model.js 'edge', material 3) are 0.4 m plates in
+// the vertical planes through the axis every 22.5°, narrower than a pixel from
+// afar: a single ray would catch or miss them from frame to frame. Instead each
+// pixel blends in the share of its footprint the nearest rib covers.
+vec3 surfaceUnderRib(vec3 p,float radius){return vec3(radius>35.5&&p.y>22.4&&p.y<65.6?1.:p.y<44.?2.:6.,0.,0.);}
+void main(){
+  vec2 uv=(gl_FragCoord.xy-viewport.xy)/viewport.zw*2.-1.;vec4 dir=inverseProjection*vec4(uv,1.,1.);
+  vec3 worldDirection=normalize(mat3(cameraWorld)*(dir.xyz/dir.w));
+  vec3 ro=(towerInverse*vec4(cameraWorld[3].xyz,1.)).xyz,rd=normalize(mat3(towerInverse)*worldDirection);
+  float pixelAngle=length(fwidth(rd));   // before any branch: derivatives need the whole pixel quad
+  Hit h=towerHit(ro,rd);if(h.material==0)discard;
+  vec3 p=ro+rd*h.t,n=h.n;
+  bool keyVisible=towerHit(p+n*.02,vec3(${key.d})).material==0;
+  float key=keyVisible?1.:0.;
+  vec3 colour=shade(p,n,h.material,key);
+  float radius=length(p.xz);
+  if(radius>26.9&&radius<36.8&&p.y>15.3&&p.y<72.7){
+    float pitch=${(2*Math.PI/16).toFixed(9)},phi=atan(p.x,p.z),a=round(phi/pitch)*pitch;
+    vec3 across=vec3(cos(a),0.,-sin(a));
+    float d=dot(p,across);   // signed distance from the rib's mid-plane
+    float footprint=h.t*pixelAngle/max(.25,sqrt(max(0.,1.-dot(rd,across)*dot(rd,across))));
+    if(abs(d)<.2+footprint){
+      float coverage=clamp((min(d+footprint*.5,.2)-max(d-footprint*.5,-.2))/footprint,0.,1.);
+      int under=h.material==3?int(surfaceUnderRib(p,radius).x):h.material;
+      colour=mix(shade(p,n,under,key),shade(p,n,3,key),coverage);
+    }
+  }
+  gl_FragColor=vec4(colour,1.);
   vec4 clip=viewProjection*towerWorld*vec4(p,1.);gl_FragDepth=clip.z/clip.w*.5+.5;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

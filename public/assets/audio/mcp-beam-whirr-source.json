@@ -1,0 +1,10 @@
+{
+  "source": "TRON (1982), the user's copy (not in the repository)",
+  "start": 5120.4,
+  "end": 5127.7,
+  "channels": "surround left and right only (5.1 channels 5 and 6), kept as stereo",
+  "filters": "slow level smoothing (0.8 s RMS window) so the loop holds steady; the 34 Hz and 5 Hz pulsing is untouched; equal-power crossfade of the last 1.0 s into the start; 24 kHz 16-bit",
+  "crossfade_seconds": 1.0,
+  "duration": 6.3,
+  "note": "The whirr under the MCP chamber shots (the giant Sark beside the beam, 1:25:20-1:25:28): a low roar pulsing about 34 times a second. Mixed film soundtrack, not an isolated stem; chosen by analysis. Auditory approval pending."
+}

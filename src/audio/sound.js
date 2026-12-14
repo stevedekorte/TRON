@@ -30,6 +30,9 @@ import mcpLittleProgramUrl from '../../assets/runtime/audio/mcp-little-program.m
 // time; the rest wait their turn, unless they have waited too long.
 export const MCP_VOICE=Object.freeze({gain:1,maxWait:6,
  lines:Object.freeze({enter:'mcp-part-of-me',firstHit:'mcp-sark-1',firstBreak:'mcp-sark-2',opened:'mcp-take-them',struck:'mcp-little-program'})});
+// The MCP's beam spinning in its chamber (the film's whirr, 1:25:20): a loop at
+// the beam, heard from the courtyard and loud in the chamber (Clu's game only).
+export const MCP_BEAM_SOUND=Object.freeze({gain:1.1,refDistance:14,reach:260,y:5});
 const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mcp-sark-2':mcpSark2Url,'mcp-take-them':mcpTakeThemUrl,'mcp-little-program':mcpLittleProgramUrl};
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
@@ -46,6 +49,7 @@ const files = [
   'cannon',
   'clu-cannon',
   'carrier-drone',
+  'mcp-beam-whirr',
   'data-ring-close',
   'data-ring-open',
 ];
@@ -157,6 +161,8 @@ export class Sound {
     this.carrierFilter.type = 'lowpass';
     this.carrierFilter.frequency.value = 900;
     this.carrierFilter.connect(this.carrierEmitter.input);
+    this.beamEmitter = stereoEmitter(c, this.master, MCP_BEAM_SOUND.refDistance);
+    this.beamEmitter.gain.gain.value = 0;
     this.tankEmitter = stereoEmitter(c, this.master, 18);
     this.tankEmitter.gain.gain.value = 1;
     this.turretServo = createTurretServo(c, this.tankEmitter.input);
@@ -241,6 +247,8 @@ export class Sound {
     }
     if (this.samples['carrier-drone'])
       this.carrierSample = this.source(this.samples['carrier-drone'], this.carrierFilter, true);
+    if (this.samples['mcp-beam-whirr'])
+      this.beamSample = this.source(this.samples['mcp-beam-whirr'], this.beamEmitter.input, true);
     this.recognizerVoices.loadSamples();
   }
 
@@ -328,6 +336,15 @@ export class Sound {
         { x: carrierX, s: CARRIER.s, y: CARRIER.altitude, vx: CARRIER.speed, vs: 0, vy: 0 },
         ear,
       ),
+      now,
+      0.3,
+    );
+    // The MCP's beam: silent beyond its reach, rising as the camera nears the tower.
+    const tower = run.mcpShield;
+    if (tower) this.beamEmitter.position(tower.x, MCP_BEAM_SOUND.y, -tower.s, 0);
+    const beamDistance = tower ? Math.hypot(tower.x - ear.x, tower.s - ear.s, MCP_BEAM_SOUND.y - ear.y) : Infinity;
+    this.beamEmitter.gain.gain.setTargetAtTime(
+      cycleMode || !tower ? 0 : MCP_BEAM_SOUND.gain * Math.max(0, 1 - beamDistance / MCP_BEAM_SOUND.reach) ** 2,
       now,
       0.3,
     );

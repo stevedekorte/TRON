@@ -38,6 +38,39 @@ function beamMaterial(material){
  return material;
 }
 
+// The beam in the chamber (MCP_Beam_Spin) spins about its axis, as in the
+// film. Its 16 flutes are 22.5° apart: below half a flute per frame (11.25°,
+// 5.9 rad/s at 30 fps) the turn reads as a spin rather than strobing.
+export const MCP_BEAM_SPIN=Object.freeze({radiansPerSecond:5});
+
+// Fine detail (MCP_Detail_* materials: lines, grooves, light strips) fades into
+// the surface it sits on with distance, so it never shrinks below a pixel and
+// shimmers. Detail material → the surface material under it (Astra's NOTES.md).
+const MCP_DETAIL_SURFACES={
+ MCP_Detail_Step:'MCP_Deck',MCP_Detail_RampSpine:'MCP_Ramp',MCP_Detail_RampRed:'MCP_Ramp',
+ MCP_Detail_CasingLamp:'MCP_Casing',MCP_Detail_CasingRail:'MCP_Casing',
+ MCP_Detail_ApproachJoint:'MCP_Approach',MCP_Detail_ApproachLight:'MCP_Approach',
+ MCP_Detail_PanelSlot:'MCP_Interior_Panels',MCP_Detail_PanelPilot:'MCP_Interior_Panels',MCP_Detail_PanelLine:'MCP_Interior_Panels',
+ MCP_Detail_ShaftLight:'MCP_Interior_Panels',MCP_Detail_ShaftRed:'MCP_Interior_Panels',MCP_Detail_ShaftRing:'MCP_Interior_Vault',
+ MCP_Detail_Stop:'MCP_Interior_Apron',MCP_Detail_DialJoint:'MCP_Interior_Circuit',MCP_Detail_DialIndex:'MCP_Interior_Dial',
+ MCP_Detail_DialRed:'MCP_Interior_Circuit',MCP_Detail_OrbitRed:'MCP_Interior_Orbit',MCP_Detail_OrbitLight:'MCP_Interior_Orbit',
+};
+export const MCP_DETAIL_FADE=Object.freeze({near:45,far:110});
+function fadeDetail(material,surfaceColour){
+ const uniforms={detailSurface:{value:surfaceColour},detailNear:{value:MCP_DETAIL_FADE.near},detailFar:{value:MCP_DETAIL_FADE.far}};
+ const previous=material.onBeforeCompile;
+ material.onBeforeCompile=(shader,renderer)=>{
+  previous?.call(material,shader,renderer);
+  Object.assign(shader.uniforms,uniforms);
+  shader.fragmentShader='uniform vec3 detailSurface;uniform float detailNear,detailFar;\n'+shader.fragmentShader
+   .replace('#include <color_fragment>','#include <color_fragment>\nfloat detailFade=smoothstep(detailNear,detailFar,length(vViewPosition));\ndiffuseColor.rgb=mix(diffuseColor.rgb,detailSurface,detailFade);')
+   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.-detailFade;');
+ };
+ const key=material.customProgramCacheKey?.bind(material);
+ material.customProgramCacheKey=()=>(key?.()??'')+'|mcp-detail-fade';
+ material.needsUpdate=true;
+}
+
 // Broken plates are knocked outwards, tumble and drop, then vanish.
 const BROKEN_PLATE_SECONDS=1.6;
 function applyShield({shieldNode,plates},shield,time){
@@ -91,8 +124,6 @@ export class McpTowers{
     if(!o.isMesh)return;
     if(/^MCP_Beam/.test(o.name)){o.material=beamMaterial(o.material.clone());o.frustumCulled=false;o.renderOrder=2;}
     if(/^MCP_Tower/.test(o.name)){body=o;o.visible=!rayCast;}
-    // The chamber floor lies exactly on the maze floor (y = 0): pull it forward in depth.
-    for(const m of [].concat(o.material))if(/^MCP_Interior_(Circuit|Contact)/.test(m.name)){m.polygonOffset=true;m.polygonOffsetFactor=-2;m.polygonOffsetUnits=-4;}
    });
    if(site.mcpTower.shuttlePad){
     const materials={};
@@ -110,7 +141,24 @@ export class McpTowers{
     if(seen.has(m)||!/^MCP_(Beam|Nexus|Interior_(Core|Flux|Halo))/.test(m.name))continue;
     seen.add(m);tintBlue(m,beamBlue);
    }});
-   scene.add(root);towers.towers.push({root,ray,body,shieldNode,plates,beamBlue});
+   // Detail materials fade into their surface with distance (see fadeDetail):
+   // the surface's colour times its average (greyscale) vertex colour.
+   const byName=new Map(),shade=new Map(),faded=new Set();
+   root.traverse(o=>{
+    if(!o.isMesh)return;
+    for(const m of [].concat(o.material))byName.set(m.name,m);
+    const c=o.geometry.attributes.color;if(!c||Array.isArray(o.material))return;
+    let sum=0;for(let i=0;i<c.count;i++)sum+=(c.getX(i)+c.getY(i)+c.getZ(i))/3;
+    const [total,n]=shade.get(o.material.name)??[0,0];shade.set(o.material.name,[total+sum,n+c.count]);
+   });
+   for(const [name,m] of byName){
+    if(!/^MCP_Detail_/.test(name)||faded.has(m))continue;
+    const surfaceName=MCP_DETAIL_SURFACES[name],surface=byName.get(surfaceName);if(!surface)continue;
+    const [total,n]=shade.get(surfaceName)??[1,1];
+    faded.add(m);fadeDetail(m,surface.color.clone().multiplyScalar(total/n));
+   }
+   const beamSpin=root.getObjectByName('MCP_Beam_Spin')??null;
+   scene.add(root);towers.towers.push({root,ray,body,shieldNode,plates,beamBlue,beamSpin});
   }
   return towers;
  }
@@ -124,6 +172,7 @@ export class McpTowers{
    root.visible=visible;
    if(visible&&shield)applyShield(tower,shield,time);
    if(visible)applyBeamColour(tower,beam,time);
+   if(visible&&tower.beamSpin)tower.beamSpin.rotation.y=(time*MCP_BEAM_SPIN.radiansPerSecond)%(2*Math.PI);
    if(!ray||!visible)continue;
    this.sphere.copy(BODY_SPHERE).applyMatrix4(root.matrixWorld);
    ray.visible=this.frustum.intersectsSphere(this.sphere);

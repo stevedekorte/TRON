@@ -154,6 +154,7 @@ export function createDevelopmentTools({
         cycleOpeningAudio: [...(sound.cycleOpeningAudio?.active.keys()??[])],
         audioSamples: Object.keys(sound.samples),
         audioSampleErrors: [...sound.sampleErrors],
+        mcpBeamSound: sound.beamEmitter?{gain:+sound.beamEmitter.gain.gain.value.toFixed(3),playing:!!sound.beamSample}:null,
         mcpVoice: {playing:Object.keys(sound.samples).find(k=>k.startsWith('mcp-')&&sound.samples[k]===sound.mcpVoicePlaying?.buffer)??null,queued:(sound.mcpVoiceQueue??[]).map(q=>q.line)},
         audioNodes: sound.sources.size,
         terminalSamples: Object.keys(sound.keySamples),
