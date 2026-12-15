@@ -14872,12 +14872,12 @@
       "sourceUrl": null,
       "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
       "provenanceRecords": [],
-      "transformations": "Original, synthesized in code (src/audio/mcp-beam-whirr.js): blade-pass pulses of band-passed noise at 24 Hz, a 48 Hz motor hum with harmonics, a faint 720 Hz whine and a 6 Hz stereo sweep; a seamless 5 s loop, 24 kHz 16-bit stereo.",
+      "transformations": "Original, synthesized in code (src/audio/mcp-beam-whirr.js): a low tonal roar (narrow beating bands around 96-480 Hz over a dark noise bed, random-phase spectrum through one inverse FFT) swelling about 9.5 times a second, with a slow stereo sway; a seamless 5.46 s (2^17-sample) loop, 24 kHz 16-bit stereo.",
       "conversionCommands": [
         "node tools/assets/generate-mcp-beam-whirr.mjs"
       ],
-      "bytes": 480044,
-      "sha256": "9ead949885966a90953f9ec23ea96f0a997407791c65e71801825109ecb1b3d0",
+      "bytes": 524332,
+      "sha256": "262cffdaa5b5c53803806509569ec5cd5c7365e907003f998b36c39e26945d99",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": true
     },
