@@ -27,6 +27,7 @@ import {RECOGNIZER_TINTS} from '../game/recognizer-appearance.js';
 import {PARKED_RECOGNIZER} from './recognizers.js';
 import {clamp,RECOGNIZER_SCALE,TURBO} from '../game/config.js';
 import {damageVehicle} from './vehicle-damage.js';
+import {stompRate} from './dead-ends.js';
 
 export const PILOT=Object.freeze({
  touchMeters:8,              // tank centre to the Recognizer's folded legs, to take it over
@@ -81,6 +82,8 @@ export function leaveRecognizer(run){
  const e=pilotedRecognizer(run);run.pilot=null;
  if(!e)return;
  run.leftRecognizer=e.id;
+ // It sleeps on until Clu has gone and comes back uncloaked, or it is hit (idleParked, recognizers.js).
+ e.leftBehind=true;e.restHealth=e.health;
  Object.assign(e,{piloted:false,dormant:e.state!=='destroyed',state:e.state==='destroyed'?'destroyed':'wander',eyeColor:PARKED_RECOGNIZER.eyeColor,
   pilotSpeed:0,pilotStomp:null,memory:null,canSee:false,vx:0,vs:0,vy:0,nextAttack:run.time+CRUSH.cooldown});
  delete e.tintColor;
@@ -102,7 +105,7 @@ function stomp(run,e,dt){
  const st=e.pilotStomp,floor=floorUnder(e);
  e.vx=e.vs=0;e.pilotSpeed=0;
  if(st.phase==='fold'){
-  e.fold=Math.min(1,e.fold+dt/PILOT.stompFoldSeconds);
+  e.fold=Math.min(1,e.fold+dt*stompRate(e)/PILOT.stompFoldSeconds);
   if(e.fold>=1)st.phase='drop';
   return;
  }
@@ -114,7 +117,7 @@ function stomp(run,e,dt){
   if(e.y<=floor+1e-6){st.phase='hold';st.started=run.time;e.vy=0;impact(run,e);}
   return;
  }
- if(run.time-st.started>=PILOT.stompHoldSeconds)e.pilotStomp=null;
+ if(run.time-st.started>=PILOT.stompHoldSeconds/stompRate(e))e.pilotStomp=null;
 }
 
 // The stomp lands: enemy tanks under the feet are crushed.
@@ -185,7 +188,7 @@ export function flyRecognizer(run,input,dt){
  e.vx=-Math.sin(e.yaw)*e.pilotSpeed;e.vs=Math.cos(e.yaw)*e.pilotSpeed;
  // Climb and descend.
  const lift=clamp(input.lift||0,-1,1),floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
- e.vy+=(lift*PILOT.climbRate-e.vy)*Math.min(1,PILOT.climbResponse*dt);
+ e.vy+=(lift*PILOT.climbRate*(lift>0?stompRate(e):1)-e.vy)*Math.min(1,PILOT.climbResponse*dt);
  const y=clamp(e.y+e.vy*dt,floor,ceiling);
  if(!tryMove(e,{y}))e.vy=0;
  if(e.y<=floor+1e-6&&e.vy<0)e.vy=0;

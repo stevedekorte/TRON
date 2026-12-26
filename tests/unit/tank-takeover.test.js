@@ -6,6 +6,7 @@ import {CRUSH} from '../../src/simulation/crush.js';
 import {groundAt} from '../../src/levels/ground.js';
 import {aircraftPoseClear} from '../../src/simulation/maneuver-geometry.js';
 import {TACTICAL} from '../../src/game/tactical.js';
+import {radarActive} from '../../src/simulation/dead-ends.js';
 import {tankOffer} from '../../src/simulation/tank-takeover.js';
 
 const {world}=createScenario({layout:'blueprint',centralLabyrinth:true,outerMazes:false});
@@ -39,16 +40,42 @@ test('landed beside a sleeping tank, Clu takes it over with Enter, without a clo
  assert.equal(run.leftTank.x,old.x);assert.equal(craft.piloted,false);assert.equal(craft.state==='destroyed',false);
 });
 
-test('a sleeping super tank too; repair power-ups come along',()=>{
- const {run}=scene({boss:true});run.maxHealth=5;run.health=1;
+test('a sleeping super tank too; power-ups stay with the old tank',()=>{
+ const {run}=scene({boss:true});Object.assign(run,{maxHealth:5,health:1,maxExtraShots:8,radarUntil:1e9,cloakUntil:Infinity});
  step(run,{takeCraft:true},1/60);
- assert.ok(run.boss);assert.equal(run.maxHealth,14);assert.equal(run.health,14);
+ assert.ok(run.boss);assert.equal(run.maxHealth,12);assert.equal(run.health,12);
+ assert.equal(run.maxExtraShots,4);assert.equal(run.radarUntil,0);assert.equal(run.cloakUntil,0);
 });
 
 test('from the super tank into an ordinary one gives up its armour and second cannon',()=>{
  const {run}=scene();Object.assign(run,{boss:true,takenTankId:140,superTankHealth:9,maxHealth:13,health:13});
  step(run,{takeCraft:true},1/60);
- assert.equal(run.boss,false);assert.equal(run.maxHealth,4);assert.equal(run.health,4);assert.equal(run.leftTank.id,140);
+ assert.equal(run.boss,false);assert.equal(run.maxHealth,3);assert.equal(run.health,3);assert.equal(run.leftTank.id,140);
+});
+
+test('a Recognizer takes the power-ups it touches, for itself only',()=>{
+ const {run,craft}=scene({height:20}),at={x:craft.x+5,s:craft.s},give=(kind,p=at)=>{run.powerUps=[{id:0,kind,...p,takenAt:null}];step(run,{},1/60);return run.powerUps[0].takenAt!=null;};
+ run.enemyTanks=[];
+ assert.equal(give('repair'),false,'too high');
+ steps(run,{lift:-1},2);
+ assert.equal(craft.health,4);assert.equal(run.maxHealth,3,"the tank's stays with the tank");assert.equal(run.health,3);
+ assert.equal(give('radar',{x:run.x,s:run.s}),false,'the parked tank picks up nothing');
+ assert.equal(radarActive(run),false);assert.ok(give('radar'));assert.ok(radarActive(run));assert.equal(run.radarUntil,0);
+ assert.equal(give('cloak'),false,'no use for a cloak: it stays there');
+ const cycle=()=>{step(run,{fire:true,firePressed:true},1/60);let n=0;while(craft.pilotStomp&&n<600){step(run,{},1/60);n++;}return n;};
+ const normal=cycle();assert.ok(give('rapidFire'));assert.equal(run.maxExtraShots,4);
+ assert.ok(cycle()<normal*.9,'quicker stomp');
+ step(run,{leaveCraft:true},1/60);step(run,{},1/60);
+ assert.equal(run.pilot,null);assert.equal(craft.health,4);assert.equal(craft.repairs,1);assert.equal(radarActive(run),false);
+});
+
+test('a Recognizer left beside the new tank sleeps until Clu has gone and comes back uncloaked, or it is hit',()=>{
+ const {run,craft}=scene();craft.health=2;
+ step(run,{takeCraft:true},1/60);steps(run,{},2);
+ assert.ok(craft.dormant,'even damaged');
+ const near={x:run.x,s:run.s};Object.assign(run,{x:run.x+400,s:run.s+400});steps(run,{},.2);
+ Object.assign(run,near);steps(run,{},1);assert.equal(craft.dormant,false);
+ const other=scene();step(other.run,{takeCraft:true},1/60);other.craft.health-=1;steps(other.run,{},.1);assert.equal(other.craft.dormant,false);
 });
 
 test('not while it is awake, moving or stomping',()=>{
@@ -58,8 +85,8 @@ test('not while it is awake, moving or stomping',()=>{
 });
 
 test('cloaked, he can drive out past the Recognizer, or take it again',()=>{
- const {run,e,craft}=scene();run.cloakUntil=Infinity;
- step(run,{takeCraft:true},1/60);assert.equal(run.takenTankId,e.id);
+ const {run,e,craft}=scene();
+ step(run,{takeCraft:true},1/60);run.cloakUntil=Infinity;assert.equal(run.takenTankId,e.id);
  steps(run,{throttle:1},4);
  assert.ok(run.pilot||Math.hypot(run.x-craft.x,run.s-craft.s)>15);assert.ok(run.health>0);
 });

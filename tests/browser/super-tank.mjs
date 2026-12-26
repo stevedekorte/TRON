@@ -10,7 +10,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));
  const shot=name=>page.screenshot({path:`test-results/super-tank/${name}.png`});
  const simulate=async seconds=>{const t=await page.evaluate(()=>__tron.state.time);await page.waitForFunction(t=>__tron.state.time>=t,t+seconds,{timeout:60000});};
- await page.goto(process.env.TRON_URL||'http://127.0.0.1:5173');
+ await page.goto(`${process.env.TRON_URL||'http://127.0.0.1:5173'}/?runSeed=1982`); // the same dead ends every time
  await page.waitForFunction(()=>window.__tron&&!document.querySelector('#start').disabled,null,{timeout:120000});
  await page.locator('#start').click();
  await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:60000});
@@ -62,11 +62,19 @@ try{
  }
  assert.match(await status(),/ENTER \/ TAKE THE TANK/);
  await shot('landed');
+ // It takes the power-ups it touches; its health is on the meter.
+ for(const kind of ['repair','radar','rapidFire']){
+  await page.evaluate(kind=>{const c=__tron.state.recognizers[0];__tron.place({powerUps:[{id:0,kind,x:c.x+3,s:c.s,takenAt:null}]});},kind);
+  await simulate(.2);
+ }
+ assert.match(await page.locator('#clu-health span').textContent(),/HEALTH \+1/);
+ assert.match(await status(),/STOMP \+ CLIMB 25% FASTER/);assert.match(await status(),/RADAR · [34]:/);
+ await shot('landed-powered');
  await page.keyboard.press('Enter');
  await page.waitForFunction(()=>__tron.state.takenTankId!=null);
  await simulate(.4);await shot('landed-taken');
  const moved=await page.evaluate(()=>__tron.state);
- assert.equal(moved.pilot,null);assert.equal(moved.boss,false);assert.equal(moved.enemyTanks.length,0);
+ assert.equal(moved.pilot,null);assert.equal(moved.boss,false);assert.equal(moved.radarUntil,0);assert.equal(moved.enemyTanks.length,0);
  await simulate(2);await shot('landed-later');
  assert.deepEqual(errors,[]);
  console.log('Super tank and Recognizer flight passed; turbo speed',fast.toFixed(1));

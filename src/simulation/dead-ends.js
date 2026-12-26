@@ -19,10 +19,18 @@
 //                           each stored shot still takes CLU_WEAPON.reserveRecharge to refill
 //   radar      octahedron   shows every enemy through walls for 4 minutes
 //   cloak      icosahedron  enemies see Clu only within the near range until Clu fires
+//
+// A power-up belongs to the vehicle that touches it, not to Clu: his tank's are kept in the
+// run's fields, a Recognizer's on the Recognizer. A Recognizer he flies (recognizer-pilot.js)
+// takes one by coming down onto it: repair is a hit more, rapidFire quickens its stomp and
+// climb, radar is the same. It leaves cloaks alone: the enemy already take it for their own.
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
 import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
 import {AIR_HULL} from './maneuver-geometry.js';
+import {RECOGNIZER_HEALTH} from './vehicle-damage.js';
+import {worldFor} from '../levels/scenario.js';
+import {groundAt} from '../levels/ground.js';
 
 // How long a timed power-up lasts (radar no longer ends when Clu fires).
 export const POWER_UP_SECONDS=Object.freeze({radar:240});
@@ -38,6 +46,10 @@ export const DEAD_ENDS=Object.freeze({
 export const POWER_UPS=Object.freeze({
   kinds:Object.freeze(['repair','rapidFire','radar','cloak']),
   pickupRadiusMeters:6,
+  // From a flown Recognizer: under its hull or this close to it, with its soles this low.
+  flying:Object.freeze({marginMeters:1.3,soleHeightMeters:4}),
+  stompQuickening:.25,       // per rapidFire: added to a flown Recognizer's stomp and climb rate
+  recognizerLimit:3,         // of each kind, per Recognizer
   repair:Object.freeze({maxHealthGain:1,maxHealthLimit:CLU_HEALTH.max+3}),
   rapidFire:Object.freeze({storedShotsGain:2,storedShotsLimit:CLU_WEAPON.maxExtraShots+6}),
   noticeSeconds:4,           // the pickup's line on the HUD
@@ -112,24 +124,56 @@ export const effectActive=(run,key)=>(run[key]??0)>run.time;
 export const maxHealth=run=>run.maxHealth??CLU_HEALTH.max;
 export const maxStoredShots=run=>run.maxExtraShots??CLU_WEAPON.maxExtraShots;
 
-/** Picks up any power-up Clu drives through. */
+/** The Recognizer Clu flies, or null. */
+const flown=run=>run.pilot?run.recognizers.find(e=>e.id===run.pilot.id&&e.state!=='destroyed')??null:null;
+/** Whether the vehicle Clu is in has radar. */
+export const radarActive=run=>((flown(run)??run).radarUntil??0)>run.time;
+/** How much faster than normal a Recognizer stomps and climbs. */
+export const stompRate=e=>1+POWER_UPS.stompQuickening*(e.quickenings??0);
+
+function recognizerTouches(e,p){
+  const world=worldFor(e),{marginMeters,soleHeightMeters}=POWER_UPS.flying;
+  if(e.y-AIR_HULL.bottom-groundAt(world,e.x,e.s)>soleHeightMeters)return false;
+  const dx=p.x-e.x,ds=p.s-e.s,c=Math.cos(e.yaw),n=Math.sin(e.yaw);
+  return Math.hypot(Math.max(0,Math.abs(dx*c+ds*n)-AIR_HULL.halfWidth),Math.max(0,Math.abs(ds*c-dx*n)-AIR_HULL.halfDepth))<=marginMeters;
+}
+/** Gives the power-up to a Recognizer. Returns false if it has no use for it. */
+function giveRecognizer(run,e,kind){
+  const limit=POWER_UPS.recognizerLimit;
+  if(kind==='repair'){
+    const more=Math.min(limit,(e.repairs??0)+1)-(e.repairs??0);
+    e.repairs=(e.repairs??0)+more;e.health=Math.min(RECOGNIZER_HEALTH+e.repairs,e.health+POWER_UPS.repair.maxHealthGain);
+  }
+  else if(kind==='rapidFire')e.quickenings=Math.min(limit,(e.quickenings??0)+1);
+  else if(kind==='radar')e.radarUntil=run.time+POWER_UP_SECONDS.radar;
+  else return false;
+  return true;
+}
+function giveTank(run,kind){
+  if(kind==='repair'){
+    // The new hit point arrives filled; the rest heals as before.
+    const before=maxHealth(run);run.maxHealth=Math.min(POWER_UPS.repair.maxHealthLimit+(run.superTankHealth??0),before+POWER_UPS.repair.maxHealthGain);
+    run.health=Math.min(run.maxHealth,run.health+run.maxHealth-before);
+  }
+  else if(kind==='rapidFire'){
+    run.maxExtraShots=Math.min(POWER_UPS.rapidFire.storedShotsLimit,maxStoredShots(run)+POWER_UPS.rapidFire.storedShotsGain);
+    run.extraShots=run.maxExtraShots;run.shotRest=0;
+  }
+  else if(kind==='radar')run.radarUntil=run.time+POWER_UP_SECONDS.radar;
+  // Lasts until Clu fires (run.js).
+  else if(kind==='cloak')run.cloakUntil=Infinity;
+  return true;
+}
+
+/** Picks up any power-up touched by the vehicle Clu is in. */
 export function collectPowerUps(run){
   if(run.crushed||run.teleport||!run.powerUps?.length)return;
+  const craft=flown(run);
+  if(run.pilot&&!craft)return;
   for(const p of run.powerUps){
-    if(p.takenAt!=null||Math.hypot(run.x-p.x,run.s-p.s)>POWER_UPS.pickupRadiusMeters)continue;
+    if(p.takenAt!=null||!(craft?recognizerTouches(craft,p):Math.hypot(run.x-p.x,run.s-p.s)<=POWER_UPS.pickupRadiusMeters))continue;
+    if(!(craft?giveRecognizer(run,craft,p.kind):giveTank(run,p.kind)))continue;
     p.takenAt=run.time;
-    if(p.kind==='repair'){
-      // The new hit point arrives filled; the rest heals as before.
-      const before=maxHealth(run);run.maxHealth=Math.min(POWER_UPS.repair.maxHealthLimit+(run.superTankHealth??0),before+POWER_UPS.repair.maxHealthGain);
-      run.health=Math.min(run.maxHealth,run.health+run.maxHealth-before);
-    }
-    else if(p.kind==='rapidFire'){
-      run.maxExtraShots=Math.min(POWER_UPS.rapidFire.storedShotsLimit,maxStoredShots(run)+POWER_UPS.rapidFire.storedShotsGain);
-      run.extraShots=run.maxExtraShots;run.shotRest=0;
-    }
-    // Radar and cloak last until Clu fires (run.js).
-    else if(p.kind==='radar')run.radarUntil=run.time+POWER_UP_SECONDS.radar;
-    else if(p.kind==='cloak')run.cloakUntil=Infinity;
     run.powerUpNotice={kind:p.kind,at:run.time};
     run.events.push({type:'powerUp',kind:p.kind,id:p.id,x:p.x,y:3,s:p.s});
   }

@@ -6,7 +6,9 @@ import {Vector3} from 'three';
 import {assistedRecognizerTarget,ASSIST_MARKER} from '../rendering/assist-target.js';
 import { tankOffer } from '../simulation/tank-takeover.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
-import {POWER_UPS,effectActive,maxHealth,maxStoredShots} from '../simulation/dead-ends.js';
+import {POWER_UPS,effectActive,maxHealth,maxStoredShots,radarActive,stompRate} from '../simulation/dead-ends.js';
+import {pilotedRecognizer} from '../simulation/recognizer-pilot.js';
+import {RECOGNIZER_HEALTH} from '../simulation/vehicle-damage.js';
 // Active power-ups, each with its HUD line (src/simulation/dead-ends.js).
 const POWER_UP_LINES=[['radar','radarUntil','RADAR'],['cloak','cloakUntil','CLOAK']];
 const $ = (id) => document.getElementById(id);
@@ -196,11 +198,13 @@ export class HudPresenter {
     const cycleBike=cycleMode?(race.cycles.find(b=>b.id===watchedCycleId)??race.cycles[race.playerId]):null;
     const roadHealthBike=cycleBike?.escaped?cycleBike:null;
     document.body.classList.toggle('cycle-road',!!roadHealthBike);
-    const healthFraction = roadHealthBike ? (roadHealthBike.roadHealth??1) : run.crushed ? 0 : Math.max(0, Math.min(1, run.health / maxHealth(run))),
+    // Flying a stolen Recognizer, the meter is the Recognizer's.
+    const flown = cycleMode ? null : pilotedRecognizer(run);
+    const healthFraction = roadHealthBike ? (roadHealthBike.roadHealth??1) : run.crushed ? 0 : Math.max(0, Math.min(1, flown ? flown.health / (RECOGNIZER_HEALTH + (flown.repairs ?? 0)) : run.health / maxHealth(run))),
       healthPercent = Math.ceil(healthFraction * 100);
     $('health-fill').style.transform = `scaleX(${healthFraction})`;
     // Repair power-ups raise Clu's maximum health (dead-ends.js); the label counts the extra hits.
-    const extraHealth = roadHealthBike ? 0 : maxHealth(run) - CLU_HEALTH.max;
+    const extraHealth = roadHealthBike ? 0 : flown ? flown.repairs ?? 0 : maxHealth(run) - CLU_HEALTH.max;
     if (this.extraHealth !== extraHealth) { this.extraHealth = extraHealth; $('clu-health').querySelector('span').textContent = extraHealth > 0 ? `HEALTH +${extraHealth}` : 'HEALTH'; }
     $('health-meter').setAttribute('aria-valuenow', String(healthPercent));
     $('clu-health').dataset.level =
@@ -275,14 +279,14 @@ export class HudPresenter {
   }
   /** The power-up just picked up, and radar (timed) or cloak (until Clu fires) while they last. */
   updatePowerUps(run){
-    const lines=[],notice=run.powerUpNotice;
+    const lines=[],notice=run.powerUpNotice,flown=pilotedRecognizer(run);
     if(notice&&run.time-notice.at<POWER_UPS.noticeSeconds){
-      if(notice.kind==='repair')lines.push(['repair',`MAX HEALTH +${maxHealth(run)-CLU_HEALTH.max}`]);
-      else if(notice.kind==='rapidFire')lines.push(['rapidFire',`STORED SHOTS ${maxStoredShots(run)}`]);
+      if(notice.kind==='repair')lines.push(['repair',`MAX HEALTH +${flown?flown.repairs??0:maxHealth(run)-CLU_HEALTH.max}`]);
+      else if(notice.kind==='rapidFire')lines.push(['rapidFire',flown?`STOMP + CLIMB ${Math.round((stompRate(flown)-1)*100)}% FASTER`:`STORED SHOTS ${maxStoredShots(run)}`]);
     }
     // Radar runs on a timer (4 minutes); cloak lasts until Clu fires.
-    for(const [kind,key,label] of POWER_UP_LINES)if(effectActive(run,key)){
-      const left=run[key]-run.time;
+    for(const [kind,key,label] of POWER_UP_LINES)if(kind==='radar'?radarActive(run):!flown&&effectActive(run,key)){
+      const left=(flown??run)[key]-run.time;
       lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU FIRE`]);
     }
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.

@@ -3556,3 +3556,10 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 
 - [x] The Recognizer's outline is modelled as strips about 13 cm wide, a pixel or two on screen from some 50 m away, so it was drawn as beads, or as dashes at quality levels without multisampling. The strips now have a minimum width on screen (`src/rendering/recognizer-trim.js`): the vertex shader widens them about their middle, the black panels shrink to match, and the glow dims as they widen. Near craft look as before; distant ones have continuous, slightly heavier lines.
 - [x] Checks: before/after captures in headless Chrome at 50, 120, 250 and 450 m, at 1.5×/4× and at 1× without multisampling; new `tests/unit/recognizer-trim.test.js`.
+
+## Power-ups belong to the vehicle, Recognizers included — December 25
+
+- [x] A power-up goes to the vehicle that touches it, not to Clu. A flown Recognizer takes one by coming down onto it (every dead end leaves room for that): repair is one more hit, rapid fire makes its stomp and climb 25% quicker, radar works as in the tank; up to three of each count. It leaves cloaks where they are, since the enemy already ignore a stolen Recognizer. Its power-ups stay on it when Clu leaves. The health meter shows the Recognizer's health while flying.
+- [x] Taking over a tank starts with that tank's own armour and shots: the old tank's power-ups, cloak included, go with it.
+- [x] A Recognizer Clu has just left stays asleep, even if damaged, until he has gone more than 30 m away and returns uncloaked, or it is hit. Without the cloak it would otherwise attack him the moment he took the tank beside it.
+- [x] Checks: unit tests in `tests/unit/tank-takeover.test.js`; `tests/browser/super-tank.mjs` in headless Chrome.

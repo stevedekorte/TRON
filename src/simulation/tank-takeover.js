@@ -2,15 +2,14 @@
 //   from his tank        the sleeping super tank (super-tank.js), when cloaked and close by
 //   from a Recognizer    any sleeping tank he has landed beside. The tanks take the
 //                        stolen Recognizer for one of their own, so no cloak is needed.
-// He gets the tank's armour and cannons, and the tank he had derezzes. A Recognizer he
+// He gets the tank's armour and cannons; the tank he had derezzes with its power-ups. A Recognizer he
 // came in stays parked where it landed, as when he leaves it with E. (A stomp close by is
 // loud enough to wake an ordinary sleeping tank.)
 import {worldFor} from '../levels/scenario.js';
 import {BOSS_TANK} from '../game/boss-tank.js';
-import {CLU_HEALTH} from '../game/config.js';
-import {effectActive,maxHealth} from './dead-ends.js';
+import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
+import {effectActive} from './dead-ends.js';
 import {hasLanded,leaveRecognizer,pilotedRecognizer} from './recognizer-pilot.js';
-import {fullHealth} from './vehicle-damage.js';
 
 // Between the vehicles' centres. A Recognizer needs the longer reach: its hull is 23 m wide.
 export const TAKEOVER=Object.freeze({reachMeters:12,landedReachMeters:20,promptMeters:40});
@@ -38,11 +37,11 @@ export function takeTank(run){
  if(run.pilot)leaveRecognizer(run);
  run.enemyTanks=run.enemyTanks.filter(t=>t!==e);
  run.leftTank={id:run.takenTankId??null,x:run.x,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,at:run.time};
- // Repair power-ups come along on top of the tank's own armour.
- const repairs=maxHealth(run)-CLU_HEALTH.max-(run.superTankHealth??0);
+ // Power-ups belong to the tank he leaves: this one starts with its own armour and shots.
  run.superTankHealth=e.boss?BOSS_TANK.health-CLU_HEALTH.max:0;
- run.maxHealth=CLU_HEALTH.max+run.superTankHealth+repairs;
- run.health=Math.min(run.maxHealth,e.health+run.maxHealth-fullHealth(run,e));
+ run.maxHealth=CLU_HEALTH.max+run.superTankHealth;
+ run.health=Math.min(run.maxHealth,e.health);
+ Object.assign(run,{maxExtraShots:CLU_WEAPON.maxExtraShots,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,radarUntil:0,cloakUntil:0});
  Object.assign(run,{boss:!!e.boss,takenTankId:e.id,x:e.x,s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,turretHeading:null,
   speed:0,steer:0,cruiseThrottle:false,turboRemaining:0,barrelJam:null});
  run.events.push({type:'tankTaken',id:e.id,x:e.x,y:2,s:e.s});

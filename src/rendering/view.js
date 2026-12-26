@@ -30,7 +30,7 @@ import { RecognizerShadows } from './recognizer-shadows.js';
 import { DataBeams } from './data-beams.js';
 import { McpTowers } from './mcp-tower.js';
 import { PowerUps } from './power-ups.js';
-import { deadEndSites, DEAD_ENDS, effectActive } from '../simulation/dead-ends.js';
+import { deadEndSites, DEAD_ENDS, effectActive, radarActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { fadeOutlinesWithDistance, OUTLINE_DISTANCE } from './outline-distance.js';
 import { gunnerSolution } from '../simulation/gunner-solution.js';
@@ -799,7 +799,7 @@ export class View {
   /** Gunner view: enemy outlines and the aim solution. */
   updateGunnerTargets(run,gunner){
     // Radar power-up (dead-ends.js): every enemy outlined, through walls too.
-    const radar = effectActive(run, 'radarUntil');
+    const radar = radarActive(run);
     this.enemyOutline.enabled = gunner || radar;
     this.enemyOutline.hiddenEdgeColor.setHex(radar ? RADAR_LOOK.hiddenEdgeColor : 0x000000);
     this.enemyOutline.edgeStrength = radar ? RADAR_LOOK.edgeStrength : 1.6;
@@ -808,7 +808,7 @@ export class View {
       const near = (e) => Math.hypot(e.x - this.camera.position.x, (e.y ?? 0) - this.camera.position.y, -e.s - this.camera.position.z) < OUTLINE_DISTANCE.cutoffMeters + 40;
       this.enemyOutline.selectedObjects = [
         ...run.enemyTanks.flatMap((enemy) => enemy.state === 'destroyed' || !near(enemy) ? [] : [this.enemyTanks[enemy.id - 100].root]),
-        ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || !this.recognizers[i] || !near(enemy) ? [] : [this.recognizers[i].root]),
+        ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || enemy.piloted || !this.recognizers[i] || !near(enemy) ? [] : [this.recognizers[i].root]),
       ];
     }
     if (gunner) {

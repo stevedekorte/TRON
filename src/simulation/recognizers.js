@@ -44,7 +44,7 @@ export function createRecognizers(rng=Math.random,world=DEFAULT_WORLD) {
 // dormant tank: it doesn't hear, and it can't see a cloaked Clu, so he can walk up and
 // take it over (recognizer-pilot.js). It wakes when it sees Clu near it, gets a radio
 // report, or is shot.
-export const PARKED_RECOGNIZER=Object.freeze({eyeColor:0x3a300c});
+export const PARKED_RECOGNIZER=Object.freeze({forgetMeters:30,eyeColor:0x3a300c});
 export function createParkedRecognizer(spot,id,world,random=Math.random){
  return attachWorld({x:spot.x,s:spot.s,mazeId:spot.mazeId,deadEnd:spot.deadEnd,role:'patrol',id,dormant:true,eyeColor:PARKED_RECOGNIZER.eyeColor,
   y:CRUSH.soleHeight+groundAt(world,spot.x,spot.s),yaw:spot.yaw,alertUntil:0,state:'wander',health:3,hit:0,vx:0,vs:0,vy:0,yawVelocity:0,seed:Math.floor(random()*4294967296),
@@ -60,7 +60,8 @@ export function wakeRecognizer(e,run){
 }
 /** A parked (or abandoned) Recognizer: hold still, settle onto the ground below if there's room, wake when disturbed. */
 function idleParked(e,run,dt){
- if(e.memory||e.health<3){wakeRecognizer(e,run);return false;}
+ if(e.leftBehind&&Math.hypot(run.x-e.x,run.s-e.s)>PARKED_RECOGNIZER.forgetMeters)e.leftBehind=false;
+ if(e.memory||e.health<(e.restHealth??3)){wakeRecognizer(e,run);return false;}
  e.vx=e.vs=0;e.attack=null;e.fold=Math.min(1,(e.fold||0)+dt/CRUSH.foldSeconds);
  const floor=CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
  if(e.y>floor+.01){const y=Math.max(floor,e.y-8*dt);if(aircraftSweepClear(e,{...e,y}))e.y=y;}
@@ -79,6 +80,7 @@ export function canSeeClu(e,clu) {
   if(distance>nearRange&&Math.min(hullError,turretError)>SENSORS.fov/2)return false;
   // Powered-down dead-end tanks, and anyone looking at a cloaked Clu, see only the near range (dead-ends.js).
   if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
+  if(e.dormant&&e.leftBehind)return false;
   if(e.dormant&&(e.kind!=='ground'||e.boss)&&(clu.cloakUntil??0)>(clu.time??0))return false;
   return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8+groundAt(worldFor(e),clu.x,clu.s)});
 }
