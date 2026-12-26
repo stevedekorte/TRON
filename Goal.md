@@ -29,7 +29,7 @@ The blueprint trace loads by default (also available with ?maze=blueprint). Twen
 
 Recognizers now attack visually located Clu by turning and closing their legs, then dropping vertically. The attack commits before descent and can miss. A direct crush leaves an immobile wreck; R resets the simulation, with no score or game-over screen.
 
-Recognizer horizontal propulsion follows its facing direction only. It retains momentum through yaw turns, slows through drag/braking, and stays level without helicopter-style pitch or roll. Vertical lift and the crush drop remain independent.
+Recognizer horizontal propulsion follows its facing direction only. It retains momentum through yaw turns, slows through drag/braking, and has no helicopter-style pitch. When flying fast it swings outward in turns as if hung on a string from a point just above it, and sways before settling (December 25, superseding the earlier no-roll rule); when slow it stays level. Vertical lift and the crush drop remain independent.
 
 The tank program is titled CLU within ENCOM TERMINAL. TRON remains the film and visual reference.
 

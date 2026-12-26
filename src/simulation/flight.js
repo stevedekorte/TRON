@@ -1,4 +1,5 @@
 import {clamp,angleDelta,RECOGNIZER_SCALE} from '../game/config.js';
+import {turboFlight} from './recognizer-turbo.js';
 
 // Thrust/lift acceleration: m/s²; yaw rate: rad/s; yaw acceleration: rad/s²;
 // response and drag: inverse seconds; vertical speed: m/s.
@@ -60,7 +61,7 @@ export function advanceLift(e,dt,altitude,maxSpeed=flightFor(e).liftSpeed){
  e.y+=(before+e.vy)*.5*dt;
 }
 
-export const flightFor=e=>e?.settings?.flight || FLIGHT;
+export const flightFor=e=>{const flight=e?.settings?.flight || FLIGHT;return e?.turbo?turboFlight(flight):flight;};
 
 // Keep a turn's radius inside the remaining approach distance. A distant goal
 // allows full cruise even behind the craft; nearby goals require a slower arc.

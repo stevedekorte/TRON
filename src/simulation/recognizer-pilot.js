@@ -56,6 +56,8 @@ const grounded=e=>e.y-floorUnder(e)<=PILOT.groundedMeters;
 const available=e=>!e.teleport&&!e.piloted&&!['destroyed','materializing'].includes(e.state);
 /** The flown Recognizer is standing on the ground: down, still and not stomping. */
 export const hasLanded=e=>grounded(e)&&!e.pilotStomp&&Math.abs(e.pilotSpeed||0)<=PILOT.landedSpeed&&e.state!=='destroyed';
+/** Fully parked, flown or not: sitting on the ground, legs folded, doing nothing. */
+export const isParked=e=>e.fold>=.99&&!e.attack&&(e.piloted?hasLanded(e):!!e.dormant&&grounded(e));
 /** Recognizers standing on the ground, solid to the tank. */
 export const groundedRecognizers=run=>(run.recognizers||[]).filter(e=>available(e)&&grounded(e));
 export const pilotedRecognizer=run=>run.pilot?run.recognizers.find(e=>e.id===run.pilot.id)??null:null;

@@ -8,6 +8,7 @@ import {hearingReports,hearingTarget,hearingGoal} from './hearing.js';
 import {HEARING,hearingFor} from '../game/hearing.js';
 import {config,angleDelta} from '../game/config.js';
 import {TACTICAL} from '../game/tactical.js';
+import {turboSpeed} from './recognizer-turbo.js';
 import {advanceFlightToward,advanceFlight,advanceYaw,advanceLift} from './flight.js';
 import {beginCrush,crushOpportunity,advanceCrush,stompTarget,stompIntercept,CRUSH} from './crush.js';
 import {aircraftPoseClear,aircraftSweepClear,overheadRoute,corridorRoute,SAFE_ALTITUDE,AIR_HULL} from './maneuver-geometry.js';
@@ -231,7 +232,7 @@ export function navigateTactical(e,now,dt,others,budget=null){
     if(Math.abs(angleDelta(previous.yaw,next.yaw))>.08||Math.abs(previous.y-next.y)>.3)break;
     travelDistance+=distance(previous,next);previous=next;
    }
-   const max=e.y<SAFE_ALTITUDE?TACTICAL.lowSpeed:config.enemySpeed*TACTICAL.cruiseSpeedMultiplier;
+   const max=e.y<SAFE_ALTITUDE?TACTICAL.lowSpeed:turboSpeed(e,config.enemySpeed*TACTICAL.cruiseSpeedMultiplier);
    // Cruise faces travel; hull-aligned corridor strafing stays at maneuver speed.
    const target=moving?Math.min(max,travelDistance*.8):0;
    advanceFlightToward(e,dt,waypoint.x-e.x,waypoint.s-e.s,target);

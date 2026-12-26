@@ -157,6 +157,7 @@ export async function loadRecognizer() {
   }
   return root;
 }
+const RECOGNIZER_TURBO_GLOW=2.2;   // added to the outline's normal brightness at full turbo
 export const RECOGNIZER_FOLD=Object.freeze({plateHalfWidthMeters:4});
 
 export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eyeColor=RECOGNIZER_EYE.color}={}) {
@@ -200,7 +201,10 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
   for(const m of materials.values())configureRecognizerTrim(m);
   const setTintColor=color=>material.color.set(color);
   setTintColor(tintColor);
-  return {root,material,legs,pose,setTintColor,...eye};
+  // Turbo: the outline burns brighter, 0 to 1.
+  const trim=[...materials.values()].filter(m=>m.name!=='Base').map(m=>({m,base:m.emissiveIntensity}));
+  const setTurboGlow=glow=>{for(const {m,base} of trim)m.emissiveIntensity=base*(1+RECOGNIZER_TURBO_GLOW*glow);};
+  return {root,material,legs,pose,setTintColor,setTurboGlow,...eye};
 }
 
 // Release a completed sibling load if the other file fails.

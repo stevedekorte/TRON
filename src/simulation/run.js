@@ -26,6 +26,7 @@ import { TANK } from '../game/tank.js';
 import { config, CLU_HEALTH, CLU_WEAPON, GUNNER, gunnerAimScale, TURBO, RECOGNIZER_SCALE, clamp, damp, angleDelta } from '../game/config.js';
 import { createRecognizers, updateRecognizers, perceive, createParkedRecognizer } from './recognizers.js';
 import {createSuperTank} from './super-tank.js';
+import {updateRecognizerSwing} from './recognizer-swing.js';
 import {takeTank} from './tank-takeover.js';
 import {updateRecognizerCollisions} from './recognizer-collisions.js';
 import {tryCapture,flyRecognizer,leaveRecognizer,groundedRecognizers,PILOT} from './recognizer-pilot.js';
@@ -328,7 +329,7 @@ export function step(run,input,dt) {
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
   if(pilotInput)flyRecognizer(run,pilotInput,dt);else tryCapture(run);
   if(falling)advanceFall(run,dt);else startFall(run);
-  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateTeleporters(run);updateHearing(run);
+  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateTeleporters(run);updateHearing(run);
   if(run.crushed)run.health=0;
   else if(run.health>0&&run.health<maxHealth(run))run.health=Math.min(maxHealth(run),run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
 }
@@ -336,6 +337,6 @@ export function step(run,input,dt) {
 /** Resume the outside world without advancing the tank controller or objectives. */
 export function stepCycleWorld(run,dt){
  updateHearing(run);
- updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);
+ updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateRecognizerSwing(run.recognizers,dt);
  updateGroundTanks(run,dt,moveTank,cannonPose);updateWeapons(run,{},dt);updateHearing(run);
 }

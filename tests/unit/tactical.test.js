@@ -99,7 +99,8 @@ test('all five opening pursuers close on a moving Clu without returning to their
   for(const [i,e] of r.recognizers.slice(0,5).entries()){
    assert.ok(Math.hypot(e.x-r.x,e.s-r.s)<initial[i]-40,`unit ${i} must close on moving contact`);
    assert.ok(Math.hypot(e.vx,e.vs)>config.maxSpeed,`unit ${i} must maintain pursuit speed`);
-   assert.equal(e.tactical.plan.kind,'pursue');
+   // With its turbo one can already be close enough to plan its strike.
+   assert.ok(['pursue','strike'].includes(e.tactical.plan.kind),e.tactical.plan.kind);
   }
  });
 });

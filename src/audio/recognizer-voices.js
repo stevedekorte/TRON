@@ -1,4 +1,5 @@
 import { stereoEmitter, doppler } from './spatial.js';
+import { isParked } from '../simulation/recognizer-pilot.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
 /** Spatial voices own their nodes; decoded samples and source tracking are borrowed. */
 export class RecognizerVoices {
@@ -44,7 +45,8 @@ export class RecognizerVoices {
     run.recognizers.forEach((e, i) => {
       const v = this.voices[i],
         distance = Math.hypot(e.x - ear.x, e.s - ear.s, e.y - ear.y),
-        present = !e.teleport && e.state !== 'destroyed' && e.state !== 'materializing';
+        // Parked, legs folded on the ground: its engine is off.
+        present = !e.teleport && !isParked(e) && e.state !== 'destroyed' && e.state !== 'materializing';
       const clear =
         present && distance < 900 && this.world.lineOfSight({ x: e.x, s: e.s, y: e.y }, ear);
       const attacking = ['fold', 'drop', 'recover'].includes(e.state),
@@ -57,7 +59,8 @@ export class RecognizerVoices {
       v.filter.frequency.setTargetAtTime(clear ? 6500 : 550, now, 0.2);
       v.flightGain.gain.setTargetAtTime(v.attack ? 1 - mix * 0.6 : 1, now, 0.2);
       v.attackGain.gain.setTargetAtTime(mix, now, 0.2);
-      const rate = doppler(e, ear) * (1 + (i % 12) * 0.009);
+      const boosting = e.piloted ? run.turboRemaining > 0 : e.turbo;
+      const rate = doppler(e, ear) * (1 + (i % 12) * 0.009) * (boosting ? 1.18 : 1);
       v.flight?.playbackRate.setTargetAtTime(rate, now, 0.12);
       v.attack?.playbackRate.setTargetAtTime(rate * (e.state === 'drop' ? 1.08 : 1), now, 0.12);
       v.position(e.x, e.y, -e.s, e.yaw);

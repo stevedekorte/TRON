@@ -10,6 +10,7 @@ export function recognizerPose(current,previous,alpha){
   y:previous.y+(current.y-previous.y)*t,
   s:previous.s+(current.s-previous.s)*t,
   yaw:previous.yaw+angleDelta(previous.yaw,current.yaw)*t,
+  roll:(previous.roll||0)+((current.roll||0)-(previous.roll||0))*t,
   fold:(previous.fold||0)+((current.fold||0)-(previous.fold||0))*t,
  };
 }

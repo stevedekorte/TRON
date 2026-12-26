@@ -58,6 +58,7 @@ import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
 import { vrMode } from '../xr/vr-mode.js';
 import {placeOnGround} from './ground-pose.js';
 import {CanyonEscape} from './canyon-escape.js';
+import {swungPosition} from '../simulation/recognizer-swing.js';
 
 
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
@@ -653,8 +654,9 @@ export class View {
       craft.id = e.id;
       craft.root.visible = e.state !== 'destroyed';
       const pose=recognizerPose(e,previous.recognizers?.find(old=>old.id===e.id),alpha);
-      craft.root.position.set(pose.x, pose.y, -pose.s);
-      craft.root.rotation.set(0, pose.yaw, 0);
+      const at = swungPosition(pose);
+      craft.root.position.set(at.x, at.y, -at.s);
+      craft.root.rotation.set(0, pose.yaw, pose.roll || 0, 'YXZ');
       craft.pose(pose.fold || 0);
       craft.setEyeColor(e.eyeColor??config.recognizerEyeColor);
       craft.setTintColor(e.tintColor ?? (e.role==='arena-patrol'?config.arenaPatrolTintColor:config.recognizerTintColor));
@@ -662,6 +664,9 @@ export class View {
         e.state === 'materializing' ? run.time - e.rezStarted : null,
         vehicleTeleportPad(e, run.teleportPads, true),
       );
+      const boosting = e.piloted ? run.turboRemaining > 0 : e.turbo;
+      craft.turboGlow = THREE.MathUtils.damp(craft.turboGlow ?? 0, boosting ? 1 : 0, 5, dt);
+      craft.setTurboGlow(craft.turboGlow);
       craft.material.emissive.setRGB(e.hit * 0.65, e.hit * 0.16, e.hit * 0.08);
     });
     // Tanks are drawn by id: the super tank's model is always the last one.

@@ -1,6 +1,7 @@
 import {BOSS_TANK as B} from '../game/boss-tank.js';
 import {TANK} from '../game/tank.js';
 import {RECOGNIZER_SCALE} from '../game/config.js';
+import {swingOffset} from './recognizer-swing.js';
 // Collision regions independent of rendering; turret bounds follow the imported model.
 // Tank subdivisions are approximate armor zones, not triangle-level model hits.
 export function enemyHitPart(enemy,point){
@@ -25,7 +26,9 @@ export function enemyHitPart(enemy,point){
   if(Math.abs(x)>2.4)return x<0?'left-track':'right-track';
   return 'hull';
  }
- const lx=x/RECOGNIZER_SCALE,lz=(Math.sin(enemy.yaw)*dx+Math.cos(enemy.yaw)*dz)/RECOGNIZER_SCALE,ly=(point.y-enemy.y)/RECOGNIZER_SCALE;
+ // Swinging (recognizer-swing.js): into the tilted craft's own frame.
+ const roll=enemy.roll||0,swing=swingOffset(roll),px=x-swing.across,dy=point.y-enemy.y-swing.up,across=Math.cos(roll)*px+Math.sin(roll)*dy,up=Math.cos(roll)*dy-Math.sin(roll)*px;
+ const lx=across/RECOGNIZER_SCALE,lz=(Math.sin(enemy.yaw)*dx+Math.cos(enemy.yaw)*dz)/RECOGNIZER_SCALE,ly=up/RECOGNIZER_SCALE;
  if(Math.abs(lz)>=4.35)return null;
  const hull=Math.abs(lx)<18&&ly>-4&&ly<5,crown=Math.abs(lx)<7&&ly>=5&&ly<8;
  if(hull||crown)return Math.abs(lx)>9?(lx<0?'left-shoulder':'right-shoulder'):(ly>1?'crown':'crossbar');

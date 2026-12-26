@@ -1,10 +1,14 @@
+import {swungPosition} from './recognizer-swing.js';
 import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {RECOGNIZER_SCALE,angleDelta,clamp} from '../game/config.js';
 import {groundAt} from '../levels/ground.js';
 const {MAZE_LENGTH}=DEFAULT_WORLD;
 
 export const SEARCHLIGHT=Object.freeze({range:MAZE_LENGTH,scanRange:260,halfWidth:14,sweepPeriod:11,sweepAngle:.32,yawRate:.5,pitchRate:.4,acquireYawRate:1.2,acquirePitchRate:.9,trackYawRate:1.8,trackPitchRate:1.2,lockAngle:.025,minimumAcquire:.25,closeRange:120,fadeSeconds:.8});
-export function projectorOrigin(e){return {x:e.x-Math.sin(e.yaw)*3*RECOGNIZER_SCALE,y:e.y+7*RECOGNIZER_SCALE,s:e.s+Math.cos(e.yaw)*3*RECOGNIZER_SCALE};}
+export function projectorOrigin(e){
+ const roll=e.roll||0,at=swungPosition(e),up=7*RECOGNIZER_SCALE,across=-Math.sin(roll)*up;
+ return {x:at.x-Math.sin(e.yaw)*3*RECOGNIZER_SCALE+Math.cos(e.yaw)*across,y:at.y+Math.cos(roll)*up,s:at.s+Math.cos(e.yaw)*3*RECOGNIZER_SCALE+Math.sin(e.yaw)*across};
+}
 export function scanAngles(e,time){
  const goal=e.goal||e.memory,base=goal?-Math.atan2(goal.x-e.x,goal.s-e.s):e.yaw;
  return {yaw:e.yaw+clamp(angleDelta(e.yaw,base),-.55,.55)+Math.sin(time*Math.PI*2/SEARCHLIGHT.sweepPeriod+e.id*1.9)*SEARCHLIGHT.sweepAngle,

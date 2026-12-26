@@ -1,3 +1,4 @@
+import {swungPosition} from '../simulation/recognizer-swing.js';
 import {occludeProjectedShadow} from './maze-light-visibility.js';
 import {DEFAULT_WORLD,worldFor} from '../levels/scenario.js';
 import * as THREE from 'three';
@@ -143,7 +144,9 @@ export class Breakups {
   const motion=BREAKUP_MOTION[['tank','enemyTank'].includes(event.subject)?'tank':'recognizer'];
   const fracture=motion===BREAKUP_MOTION.tank;
   if(this.bursts.length>=5)this.remove(this.bursts[0]);
-  craft.root.position.set(event.x,event.y,-event.s);craft.root.rotation.y=event.yaw;
+  // A Recognizer breaks up as it was last drawn, swung out or not.
+  const at=fracture?event:swungPosition({...event,roll:craft.root.rotation.z});
+  craft.root.position.set(at.x,at.y,-at.s);craft.root.rotation.y=event.yaw;
   craft.pose?.(event.fold);craft.root.updateMatrixWorld(true);
   const surfaces=[],centers=[];
   const impact=new THREE.Vector3(event.hit?.x??event.x,event.hit?.y??event.y,event.hit?.z??-event.s);

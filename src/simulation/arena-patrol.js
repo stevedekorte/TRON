@@ -2,6 +2,7 @@ import {raiseAlert} from './alertness.js';
 import { ARENA_PATROL, arenaPatrolRoute } from '../game/arena-patrol.js';
 import { configFor } from '../game/config.js';
 import { worldFor } from '../levels/scenario.js';
+import { updateRecognizerSwing } from './recognizer-swing.js';
 import { hearingGoal } from './hearing.js';
 import { AIR_HULL, aircraftSweepClear } from './maneuver-geometry.js';
 import { advanceFlightToward, advanceLift, advanceYaw } from './flight.js';
@@ -47,6 +48,8 @@ export function updateCycleArenaPatrol(run, dt) {
     e.hit = Math.max(0, (e.hit || 0) - dt * 3);
     flyArenaPatrol(e, run.time, dt);
   }
+  // The others are frozen during a match.
+  updateRecognizerSwing(run.recognizers.filter(e => e.role === 'arena-patrol'), dt);
 }
 
 /** The grid's breach alarm supplies one fixed observation, not live tracking. */

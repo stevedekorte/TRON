@@ -1,3 +1,4 @@
+import {updateRecognizerTurbo,turboSpeed} from './recognizer-turbo.js';
 import { returningToArena, flyArenaPatrol } from './arena-patrol.js';
 import {inPatrolRegion} from '../levels/patrol-region.js';
 import {enemyPlanningBudget} from './planning-budget.js';
@@ -244,12 +245,12 @@ export function navigate(e,now,dt,others) {
   }
   const desired=-Math.atan2(headingX,headingS);
   advanceYaw(e,dt,settling||yielding?null:desired);
-  const cruise=e.state==='escort'?CARRIER.speed+8:config.enemySpeed*(e.state==='pursue'?1.15:e.state==='wander'?.57:.7)*(formation?.speedScale??1);
+  const cruise=e.state==='escort'?CARRIER.speed+8:config.enemySpeed*(e.state==='pursue'?1.15:e.turbo?1.15:e.state==='wander'?.57:.7)*(formation?.speedScale??1);
   // A visible moving intercept point needs velocity matching plus closure.
   // Distance-only arrival settles behind it at the target's cruising speed.
   const targetMotion=e.canSee&&e.memory&&distance>0
     ?Math.max(0,((e.memory.vx||0)*dx+(e.memory.vs||0)*ds)/distance):0;
-  const targetSpeed=Math.min(cruise,targetMotion+distance*.6);
+  const targetSpeed=Math.min(turboSpeed(e,cruise),targetMotion+distance*.6);
   const hold=settling||yielding;
   advanceFlightToward(e,dt,headingX,headingS,hold?0:targetSpeed);
   // Feet clear the slabs, so patrols can physically fly across the whole maze.
@@ -284,9 +285,11 @@ export function updateRecognizers(run,dt) {
   coordinateAttacks(active,now);
   for(const e of active.filter(e=>e.kind!=='ground')){
     if(e.dormant&&idleParked(e,run,dt))continue;
-    if(returningToArena(e,now)){flyArenaPatrol(e,now,dt);continue;}
+    const toCarrier=returningToCarrier(e,now),toArena=returningToArena(e,now);
+    updateRecognizerTurbo(e,now,dt,!toCarrier&&!toArena);
+    if(toArena){flyArenaPatrol(e,now,dt);continue;}
     e.arenaPatrolling=false;
-    (returningToCarrier(e,now)?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));resolveCrush(run,e);}
+    (toCarrier?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));resolveCrush(run,e);}
   // Physical clearance backs up steering avoidance when several observers converge.
   // Shoulder width and physical spacing grow together with model scale.
   const separation=48*RECOGNIZER_SCALE;
