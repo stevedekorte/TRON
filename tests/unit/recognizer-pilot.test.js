@@ -94,3 +94,24 @@ test('Clu flies it, climbs, stomps an enemy tank and goes back to his tank',asyn
  assert.ok(e.dormant&&!e.piloted);
  assert.deepEqual({x:run.x,s:run.s},tank);
 });
+
+test('a sleeping Recognizer approached uncloaked wakes, hunts Clu and stomps',()=>{
+ const {run,e}=parkedRun();
+ faceIt(run,e,20);
+ const events=[];
+ for(let i=0;i<60*40&&!run.crushed;i++){step(run,{},1/60);events.push(...run.events.splice(0));}
+ assert.ok(events.some(v=>v.type==='recognizerWake'));
+ assert.equal(e.dormant,false);
+ assert.ok(run.crushed||e.attack||e.memory,'it goes after Clu');
+ assert.equal(run.killedBy,e.id,'its stomp lands on a Clu who stays put');
+});
+
+test('leaving a Recognizer beside the tank does not take it straight back',()=>{
+ const {run,e}=parkedRun();
+ faceIt(run,e,7);run.cloakUntil=Infinity;
+ steps(run,{},.1);assert.ok(run.pilot);
+ steps(run,{leaveCraft:true},.1);steps(run,{},1);
+ assert.equal(run.pilot,null);
+ faceIt(run,e,14);steps(run,{},.1);faceIt(run,e,7);steps(run,{},.1);
+ assert.ok(run.pilot,'driving away and back takes it again');
+});

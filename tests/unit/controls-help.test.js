@@ -10,7 +10,7 @@ test('controls help: the cycle and tank panels have their own groups, controller
  assert.ok(cycle[0].includes('HOLD Q/E / SIDESTEP LEFT/RIGHT'));
  assert.ok(controlsHelpGroups({cycle:true,road:true})[0].includes('S OR DOWN / BRAKE / REVERSE'));
  const tank=controlsHelpGroups({cycle:false});
- assert.deepEqual(headings(tank),['DRIVING','WEAPONS','CAMERA','CONTROLLER (STANDARD MAPPING)','GAME']);
+ assert.deepEqual(headings(tank),['DRIVING','WEAPONS','CAMERA','WHEN CLOAKED','CONTROLLER (STANDARD MAPPING)','GAME']);
  assert.ok(tank.at(-2).includes('LEFT STICK / TURRET + GUNNER AIM'));
  assert.deepEqual(tank.at(-1),['GAME','ESC / HOME','CONTROLS ON THE PROGRAM MENU / CHANGE KEYS']);
 });

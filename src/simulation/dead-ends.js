@@ -6,6 +6,9 @@
 // to hunt; Clu, cloaked, can take it over by touching it (recognizer-pilot.js). The roll uses its own stream from the run seed, so the rest of
 // the run's seeded draws (tank patrols, Recognizers) are unchanged and replays match.
 //
+// One more dead end in every game holds the sleeping super tank: a double-turret tank that
+// Clu, cloaked, can take over (super-tank.js). A game that has one always has a cloak too.
+//
 // Dormant tanks sit powered down at the end of their corridor, facing out. They see only
 // within the near range all around (SENSORS.groundNearRange) and wake when they see Clu
 // there, hear Clu, get a radio report, or are shot; then they patrol like the rest.
@@ -30,6 +33,7 @@ export const DEAD_ENDS=Object.freeze({
   spawnClearanceMeters:120,  // nothing within this of Clu's start
   tankSpacingMeters:30,      // from other tanks' starts
   seedSalt:0x6d2b79f5,
+  superTankSalt:0x3c6ef372,  // its own stream, so the other rolls don't change
 });
 export const POWER_UPS=Object.freeze({
   kinds:Object.freeze(['repair','rapidFire','radar','cloak']),
@@ -67,7 +71,7 @@ function recognizerSpot(site,world){
 
 /**
  * Rolls every dead end. Returns {tanks:[{x,s,yaw,mazeId,deadEnd}], powerUps:[{id,kind,x,s,deadEnd}],
- * recognizers:[{x,s,yaw,mazeId,deadEnd}]}.
+ * recognizers:[{x,s,yaw,mazeId,deadEnd}], superTank:{x,s,yaw,mazeId,deadEnd}|null}.
  */
 export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupied=[]}={}){
   const random=seededRandom((seed^DEAD_ENDS.seedSalt)>>>0),{chances}=DEAD_ENDS;
@@ -91,7 +95,16 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
       powerUps.push({id:powerUps.length,kind,x:site.x,s:site.s,deadEnd:site.index,takenAt:null});
     }
   }
-  return {tanks,powerUps,recognizers};
+  // The super tank: at a dead end the roll left empty, or else in place of a dormant tank.
+  const pick=seededRandom((seed^DEAD_ENDS.superTankSalt)>>>0),used=new Set([...tanks,...powerUps,...recognizers].map(p=>p.deadEnd));
+  const free=deadEndSites(world).flatMap(site=>{
+    if(used.has(site.index)||spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)return [];
+    const spot=tankSpot(site,world,tankRadius);
+    return spot&&!taken.some(q=>Math.hypot(q.x-spot.x,q.s-spot.s)<DEAD_ENDS.tankSpacingMeters)?[{...spot,yaw:site.yaw,mazeId:site.mazeId,deadEnd:site.index}]:[];
+  });
+  const superTank=free.length?free[Math.floor(pick()*free.length)]:tanks.pop()??null;
+  if(superTank&&powerUps.length&&!powerUps.some(p=>p.kind==='cloak'))powerUps[Math.floor(pick()*powerUps.length)].kind='cloak';
+  return {tanks,powerUps,recognizers,superTank};
 }
 
 export const effectActive=(run,key)=>(run[key]??0)>run.time;
@@ -107,7 +120,7 @@ export function collectPowerUps(run){
     p.takenAt=run.time;
     if(p.kind==='repair'){
       // The new hit point arrives filled; the rest heals as before.
-      const before=maxHealth(run);run.maxHealth=Math.min(POWER_UPS.repair.maxHealthLimit,before+POWER_UPS.repair.maxHealthGain);
+      const before=maxHealth(run);run.maxHealth=Math.min(POWER_UPS.repair.maxHealthLimit+(run.superTankHealth??0),before+POWER_UPS.repair.maxHealthGain);
       run.health=Math.min(run.maxHealth,run.health+run.maxHealth-before);
     }
     else if(p.kind==='rapidFire'){

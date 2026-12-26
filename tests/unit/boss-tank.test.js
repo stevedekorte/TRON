@@ -43,7 +43,7 @@ test('four bosses start around the beam and patrol within the central court',asy
  const {browserScenario}=await import('../../src/game/browser-scenario.js');
  const {inBossCourt,bossCourtSector}=await import('../../src/game/boss-tank.js');
  const {world}=browserScenario({pathname:'/',search:'?layoutSeed=1982'}),court=world.MAZE_INSTANCES.find(m=>m.patrols);
- const run=createRun(1982,world),bosses=run.enemyTanks.filter(e=>e.boss);
+ const run=createRun(1982,world),bosses=run.enemyTanks.filter(e=>e.boss&&!e.dormant);
  assert.equal(bosses.length,4);assert.deepEqual(bosses.map(e=>bossCourtSector(e,court)),[0,1,2,3]);
  for(const boss of bosses)assert(bosses.every(other=>other===boss||Math.hypot(boss.x-other.x,boss.s-other.s)>30));
  const starts=bosses.map(e=>({...e}));run.enemyTanks=bosses;run.recognizers=[];run.x=run.s=-9000;

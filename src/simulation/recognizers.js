@@ -79,7 +79,7 @@ export function canSeeClu(e,clu) {
   if(distance>nearRange&&Math.min(hullError,turretError)>SENSORS.fov/2)return false;
   // Powered-down dead-end tanks, and anyone looking at a cloaked Clu, see only the near range (dead-ends.js).
   if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
-  if(e.dormant&&e.kind!=='ground'&&(clu.cloakUntil??0)>(clu.time??0))return false;
+  if(e.dormant&&(e.kind!=='ground'||e.boss)&&(clu.cloakUntil??0)>(clu.time??0))return false;
   return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8+groundAt(worldFor(e),clu.x,clu.s)});
 }
 function remember(e,sighting,now) {

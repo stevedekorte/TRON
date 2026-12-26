@@ -39,6 +39,7 @@ export function controlsHelpGroups({cycle,road=false,multiplayer=false,board=fal
     ['DRIVING',l(['forward','left','reverse','right'],'DRIVE'),l(['turbo'],'HOLD TURBO')],
     ['WEAPONS',l(['turretLeft','turretRight'],'TURRET'),l(['center'],'CENTER + LEVEL',{chord:['turretLeft','turretRight']}),l(['fire'],'FIRE'),l(['aimUp','aimDown'],'GUNNER AIM')],
     ['CAMERA',l(['gunner'],'GUNNER VIEW'),l(['gunnerZoom'],'GUNNER ZOOM'),l(['aerial'],'AERIAL'),l(['aimUp','aimDown'],'AERIAL ZOOM')],
+    ['WHEN CLOAKED','TOUCH / TAKE A GROUNDED RECOGNIZER','ENTER / TAKE THE SLEEPING SUPER TANK','ENTER / TAKE A SLEEPING TANK YOU LAND A RECOGNIZER BESIDE',l(['leaveCraft'],'LEAVE RECOGNIZER')],
   ];
   if(cycle&&multiplayer)groups.push(
     ['ROSTER','COLORED GROUPS / TEAMS','FILLED CIRCLE / ACTIVE CYCLE','EMPTY COLORED CIRCLE / ELIMINATED CYCLE','WHITE OUTLINE / YOUR CYCLE','GRAY CIRCLES AT LEFT / PLAYERS WAITING TO JOIN','DOTS BELOW / WALL KILLS','HOLLOW DOTS / TRAP ASSISTS','DOT COLOR / OPPONENT TEAM'],

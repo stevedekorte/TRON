@@ -37,6 +37,8 @@ import { gunnerSolution } from '../simulation/gunner-solution.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
 import { mouseTarget } from './mouse-target.js';
 import { groundTankCount, bossTankIndices } from '../simulation/ground-tanks.js';
+import { superTankIndex } from '../simulation/super-tank.js';
+import { BOSS_TANK } from '../game/boss-tank.js';
 import { Searchlights } from './searchlights.js';
 import { updateCarrier } from './carrier.js';
 import { SceneryClock } from './scenery-clock.js';
@@ -60,6 +62,8 @@ import {CanyonEscape} from './canyon-escape.js';
 
 const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 });
 // Dead-end tanks and power-ups (src/simulation/dead-ends.js).
+// Clu's old tank fades away once he has taken over another.
+const LEFT_TANK_FADE_SECONDS = 1.5;
 const DORMANT_LOOK = Object.freeze({ power: .18, wakeSeconds: 1.2 });
 const RADAR_LOOK = Object.freeze({ hiddenEdgeColor: 0xffe45c, edgeStrength: 3 });
 const CLOAK_LOOK = Object.freeze({ opacity: .3, shimmer: .12, shimmerHz: .8 });
@@ -174,7 +178,7 @@ export class View {
     if(groundShadowOption==='sharp'||groundShadowOption==='diffuse')config.diffuseGroundShadows=groundShadowOption==='diffuse';
     const RECOGNIZER_STARTS = recognizerStarts(map),
       // Room for the dormant tanks a game may roll at the labyrinth's dead ends (dead-ends.js).
-      GROUND_TANK_COUNT = groundTankCount(map) + (deadEndSites(map).length ? DEAD_ENDS.maxTanks : 0);
+      GROUND_TANK_COUNT = groundTankCount(map) + (deadEndSites(map).length ? DEAD_ENDS.maxTanks + 1 : 0); // + 1: the super tank, last
     installShaderLogFilter();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -220,13 +224,13 @@ export class View {
     }
     await yieldToBrowser();
     this.clouds = null;
-    this.tank = tank;
+    this.tank = this.cluTank = tank; // this.tank becomes the model of the tank Clu takes over
     this.scene.add(this.tank.root);
     this.muzzleFlash = createMuzzleFlash();
     this.scene.add(this.muzzleFlash);
     if(boss){boss.root.visible=false;this.scene.add(boss.root);}
     this.enemyTanks = Array.from({ length: GROUND_TANK_COUNT }, (_,index) => {
-      const craft = cloneEnemyTank(bossTankIndices(map).includes(index)&&boss?boss:tank);
+      const craft = cloneEnemyTank((bossTankIndices(map).includes(index)||index===superTankIndex(map))&&boss?boss:tank);
       this.scene.add(craft.root);
       return craft;
     });
@@ -473,7 +477,8 @@ export class View {
       if(run.playerVehicle==='cycle'||run.cycleEntryRequested)this.carrier.userData.rez.update();
       else this.carrier.userData.rez.updateTransit(sceneryTime, carrierFor(this.map).speed);
     }
-    if (run.teleport) previous = { ...run };
+    // Teleporting, or just moved into another tank: nothing to interpolate from.
+    if (run.teleport || previous.takenTankId !== run.takenTankId) previous = { ...run };
     const {x,s,yaw}=this.updateTank(run,previous,alpha,dt,mode,gunner);
 
     this.arenaFloor?.material.uniforms.fadeRange.value.set(160 + 1640 * aerialMix, 650 + 2350 * aerialMix);
@@ -500,6 +505,7 @@ export class View {
       fragments,
       cycleRace,
       pilotHeight: pilotPose?.y ?? null,
+      pilotSpeed: pilot?.pilotSpeed ?? 0,
     });
     this.cluCannonBolts.update(run.projectiles,this.camera);
     this.updateCockpits(run,cycleRace);
@@ -544,6 +550,8 @@ export class View {
       this.muzzleFlash.material.uniforms.seed.value = run.shots * 2.399;
       this.tank.root.updateMatrixWorld(true);
       this.tank.flash.getWorldPosition(this.muzzleFlash.position);
+      // The super tank's flash node is at its turret's pivot; move out to the muzzles.
+      if (run.boss) this.tank.flash.localToWorld(this.muzzleFlash.position.set(0, 0, BOSS_TANK.muzzles[0][2] - BOSS_TANK.pivot[2]));
       this.muzzleFlash.quaternion.copy(this.camera.quaternion);
       this.muzzleFlash.scale.setScalar(1);
     }
@@ -563,8 +571,31 @@ export class View {
   }
 
   // render() steps, in drawing order.
+  /** The model Clu drives: his own tank, or the last one he took over (tank-takeover.js). */
+  selectPlayerTank(run){
+    const model = (id) => id == null ? this.cluTank : this.enemyTanks[id - 100],
+      craft = model(run.takenTankId);
+    if (this.tank !== craft) {
+      for (const c of [this.cluTank, ...this.enemyTanks]) if (c.opacity !== undefined) setCraftOpacity(c, 1);
+      this.tank = craft;
+      if (run.takenTankId != null) setCraftPower(craft, 1);
+    }
+    this.fadingTank = null;
+    if (run.takenTankId == null) return;
+    this.cluTank.root.visible = false;
+    // The tank he left fades away.
+    const left = run.leftTank, opacity = 1 - (run.time - left.at) / LEFT_TANK_FADE_SECONDS;
+    if (opacity <= 0) return;
+    const old = this.fadingTank = model(left.id);
+    old.root.visible = true;
+    setCraftOpacity(old, opacity);
+    placeOnGround(old.root, this.map, left.x, left.s, left.yaw, old, 0);
+    old.turret.rotation.y = left.turretYaw;
+  }
+
   /** Clu's tank: pose, turbo trim glow and track flicker. Returns its interpolated position. */
   updateTank(run,previous,alpha,dt,mode,gunner){
+    this.selectPlayerTank(run);
     const x = previous.x + (run.x - previous.x) * alpha;
     const s = previous.s + (run.s - previous.s) * alpha;
     const yaw = previous.yaw + angleDelta(previous.yaw, run.yaw) * alpha;
@@ -583,7 +614,7 @@ export class View {
     this.tank.barrel.position.z = run.recoil * 0.35;
     this.tank.flash.visible = false;
     this.tank.rez.update(null, vehicleTeleportPad({ ...run, x, s }, run.teleportPads));
-    const turboTarget = run.turboRemaining > 0 && !run.crushed ? 1 : 0;
+    const turboTarget = run.turboRemaining > 0 && !run.crushed && !run.pilot ? 1 : 0;
     this.turboGlow = THREE.MathUtils.damp(
       this.turboGlow || 0,
       turboTarget,
@@ -633,14 +664,16 @@ export class View {
       );
       craft.material.emissive.setRGB(e.hit * 0.65, e.hit * 0.16, e.hit * 0.08);
     });
+    // Tanks are drawn by id: the super tank's model is always the last one.
+    const present = new Set(run.enemyTanks.map((e) => e.id - 100));
     this.enemyTanks.forEach((c, i) => {
-      if (!run.enemyTanks[i]) {
+      if (!present.has(i) && c !== this.tank && c !== this.fadingTank) {
         c.root.visible = false;
         c.rez.update();
       }
     });
-    run.enemyTanks.forEach((e, i) => {
-      const craft = this.enemyTanks[i];
+    run.enemyTanks.forEach((e) => {
+      const craft = this.enemyTanks[e.id - 100];
       craft.root.visible = !preview && e.state !== 'destroyed';
       placeOnGround(craft.root, this.map, e.x, e.s, e.yaw, craft, dt);
       craft.turret.rotation.y = e.turretYaw;
@@ -774,13 +807,13 @@ export class View {
       // Nothing beyond the outline cut-off (the shader also cuts there, per pixel).
       const near = (e) => Math.hypot(e.x - this.camera.position.x, (e.y ?? 0) - this.camera.position.y, -e.s - this.camera.position.z) < OUTLINE_DISTANCE.cutoffMeters + 40;
       this.enemyOutline.selectedObjects = [
-        ...run.enemyTanks.flatMap((enemy, i) => enemy.state === 'destroyed' || !near(enemy) ? [] : [this.enemyTanks[i].root]),
+        ...run.enemyTanks.flatMap((enemy) => enemy.state === 'destroyed' || !near(enemy) ? [] : [this.enemyTanks[enemy.id - 100].root]),
         ...run.recognizers.flatMap((enemy, i) => enemy.state === 'destroyed' || !this.recognizers[i] || !near(enemy) ? [] : [this.recognizers[i].root]),
       ];
     }
     if (gunner) {
-      if (!radar) this.enemyOutline.selectedObjects = run.enemyTanks.flatMap((enemy, i) =>
-        enemy.state === 'destroyed' ? [] : [this.enemyTanks[i].root],
+      if (!radar) this.enemyOutline.selectedObjects = run.enemyTanks.flatMap((enemy) =>
+        enemy.state === 'destroyed' ? [] : [this.enemyTanks[enemy.id - 100].root],
       );
       if (run.time >= (this.nextGunnerSolution || 0)) {
         this.gunnerHit = gunnerSolution(run);
@@ -885,7 +918,7 @@ export class View {
     this.carrierShadows?.dispose();
     this.mazeShadows.dispose();
     this.recognizerShadows.dispose();
-    for (const craft of [this.tank, ...this.enemyTanks, ...this.recognizers]) craft.rez?.dispose();
+    for (const craft of [this.cluTank, ...this.enemyTanks, ...this.recognizers]) craft.rez?.dispose();
     this.recognizerTemplate.traverse((o) => o.material?.dispose());
     this.carrier?.userData.rez?.dispose();
     this.breakups.dispose();

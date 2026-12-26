@@ -100,8 +100,8 @@ export function* prepareGroundTanks(random,world,config){
 }
 /** A tank powered down at a labyrinth dead end, facing out (dead-ends.js). It wakes on
  *  a near sighting, a sound, a radio report or a hit, then patrols like the others. */
-export function createDormantTank(spot,index,world,random){
- return attachWorld({x:spot.x,s:spot.s,mazeId:spot.mazeId,boss:false,index,id:100+index,kind:'ground',role:'patrol',dormant:true,deadEnd:spot.deadEnd,patrolSeed:Math.floor(random()*4294967296),weaponSeed:Math.floor(random()*4294967296),patrolGoal:null,alertUntil:0,y:3.8,yaw:spot.yaw,turretYaw:0,speed:0,vx:0,vs:0,vy:0,state:'patrol',health:BOSS_TANK.normalHealth,hit:0,recoil:0,cooldown:0,memory:null,canSee:false,targetGone:false,nextSense:index*.025,nextRadio:0,lastBroadcast:-Infinity,neutralizationSent:false,goal:null,nextRoute:0,path:[]},world);
+export function createDormantTank(spot,index,world,random,{boss=false}={}){
+ return attachWorld({x:spot.x,s:spot.s,mazeId:spot.mazeId,boss,index,id:100+index,kind:'ground',role:'patrol',dormant:true,deadEnd:spot.deadEnd,patrolSeed:Math.floor(random()*4294967296),weaponSeed:Math.floor(random()*4294967296),patrolGoal:null,alertUntil:0,y:3.8,yaw:spot.yaw,turretYaw:0,speed:0,vx:0,vs:0,vy:0,state:'patrol',health:boss?BOSS_TANK.health:BOSS_TANK.normalHealth,hit:0,recoil:0,cooldown:0,memory:null,canSee:false,targetGone:false,nextSense:index*.025,nextRadio:0,lastBroadcast:-Infinity,neutralizationSent:false,goal:null,nextRoute:0,path:[]},world);
 }
 /** A dormant tank wakes: it powers up, pauses as if surprised, and joins the patrol. */
 function wake(e,run){
@@ -164,7 +164,8 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
  planner.update(active);
  for(const e of active){
   if(e.dormant){
-   if(e.memory||hearingGoal(e,run.time)||run.time<(e.threatUntil||0))wake(e,run);
+   // The sleeping super tank (super-tank.js) sleeps too deeply to hear.
+   if(e.memory||!e.boss&&hearingGoal(e,run.time)||run.time<(e.threatUntil||0))wake(e,run);
    else{e.speed=0;e.vx=e.vs=0;e.hit=Math.max(0,e.hit-dt*4);continue;}
   }
   if(e.turretHeading==null)e.turretHeading=e.yaw+e.turretYaw;

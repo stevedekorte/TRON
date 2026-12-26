@@ -13,10 +13,13 @@ import * as THREE from 'three';
 import { BeamCamera } from './beam-camera.js';
 import { config, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
 import { TANK } from '../game/tank.js';
+import { BOSS_TANK } from '../game/boss-tank.js';
 import { groundAt } from '../levels/ground.js';
 const CAMERA_GROUND_CLEARANCE=1.5;
 // Behind a stolen Recognizer: its hull is about 23 m across.
-const PILOT_CAMERA=Object.freeze({aboveMeters:2,extraDistanceMeters:42});
+// Turning on the spot, the camera hangs back, so the craft is seen to turn about its own
+// middle rather than the world swinging round it; at speed the camera stays behind it.
+const PILOT_CAMERA=Object.freeze({aboveMeters:2,extraDistanceMeters:42,turnResponseAtRest:1.4,turnResponseMoving:12,movingMetersPerSecond:20});
 import { cannonPose } from '../simulation/run.js';
 import {CAMERA_CLEARANCE,clipCameraSegment,constrainCamera} from './camera-collision.js';
 import {ARENA_CAMERA_WALL_HEIGHT,cycleCameraWorld,cycleCameraAnchor,cycleWallFollowPosition} from './arena-camera-collision.js';
@@ -105,6 +108,7 @@ export class CameraRig {
     this.encounterFocus = 0;
     this.encounterPitch = undefined;
     this.freshCamera = true;
+    this.pilotYaw = null;
     this.collisionRecovery={active:false};
     this.cycleOpening = null;
     this.cycleOverview = null;
@@ -194,7 +198,7 @@ export class CameraRig {
     this.frame = { cinematic, aerialMix, preview, gunner };
     return this.frame;
   }
-  update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace, pilotHeight = null }) {
+  update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace, pilotHeight = null, pilotSpeed = 0 }) {
     if(run.multiplayer&&cycleRace?.phase==='countdown'&&this.freeCamera.active)this.freeCamera.exit();
     if(this.multiplayerFormationCamera.update(this,run,cycleRace,dt,mode))return {tankVisible:false};
     if (this.freeCamera.active) { this.camera.near = Math.max(CAMERA_NEAR_METERS, (this.camera.position.y - 480) * 0.1); this.camera.updateProjectionMatrix(); return { tankVisible: run.playerVehicle!=='cycle' }; }
@@ -450,7 +454,13 @@ export class CameraRig {
       ? groundTarget
       : THREE.MathUtils.damp(this.cameraGround, groundTarget, piloting ? 6 : 10, dt);
     const ground = this.cameraGround;
-    const cameraYaw = cinematic?.yaw ?? yaw + turretYaw;
+    if (!piloting) this.pilotYaw = null;
+    else {
+      const behind = Math.atan2(Math.sin(yaw - (this.pilotYaw ?? yaw)), Math.cos(yaw - (this.pilotYaw ?? yaw)));
+      const response = THREE.MathUtils.lerp(PILOT_CAMERA.turnResponseAtRest, PILOT_CAMERA.turnResponseMoving, Math.min(1, Math.abs(pilotSpeed) / PILOT_CAMERA.movingMetersPerSecond));
+      this.pilotYaw = yaw - behind * Math.exp(-dt * response);
+    }
+    const cameraYaw = cinematic?.yaw ?? (piloting ? this.pilotYaw : yaw + turretYaw);
     if (
       !cinematic &&
       !preview &&
@@ -586,10 +596,12 @@ export class CameraRig {
     if (gunner) {
       // Anchor the sight at the turret pivot, not the muzzle: motor correction
       // must not orbit the camera or feed changing parallax back into mouse aim.
+      const pivot = run.boss ? BOSS_TANK.pivot : TANK.pivot,
+        muzzleHeight = run.boss ? BOSS_TANK.muzzles[0][1] : TANK.muzzle[1];
       const pose = {
-        x: x + Math.cos(yaw) * TANK.pivot[0] + Math.sin(yaw) * TANK.pivot[2],
-        s: s + Math.sin(yaw) * TANK.pivot[0] - Math.cos(yaw) * TANK.pivot[2],
-        y: TANK.muzzle[1] + ground,
+        x: x + Math.cos(yaw) * pivot[0] + Math.sin(yaw) * pivot[2],
+        s: s + Math.sin(yaw) * pivot[0] - Math.cos(yaw) * pivot[2],
+        y: muzzleHeight + ground,
         yaw: yaw + turretYaw,
       };
       const pitch =

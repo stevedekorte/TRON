@@ -4,6 +4,7 @@ import {LIGHT_CYCLES} from '../../shared/simulation/config/light-cycles.js';
 import {CLU_AUTOPLAY_ENABLED} from '../game/autoplay.js';
 import {Vector3} from 'three';
 import {assistedRecognizerTarget,ASSIST_MARKER} from '../rendering/assist-target.js';
+import { tankOffer } from '../simulation/tank-takeover.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
 import {POWER_UPS,effectActive,maxHealth,maxStoredShots} from '../simulation/dead-ends.js';
 // Active power-ups, each with its HUD line (src/simulation/dead-ends.js).
@@ -285,8 +286,11 @@ export class HudPresenter {
       lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU FIRE`]);
     }
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.
-    if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · E BACK TO TANK']);
-    else if(effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);
+    const offer=tankOffer(run),offered=offer?.tank.boss?'SUPER TANK':'TANK';
+    if(offer?.ready)lines.push(['cloak',`ENTER / TAKE THE ${offered}`]);
+    else if(offer)lines.push(['cloak',`SLEEPING ${offered} · ${run.pilot?'LAND BESIDE IT':'MOVE CLOSER'}`]);
+    if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · SHIFT TURBO · E BACK TO TANK']);
+    else if(!offer&&effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
     const box=$('power-up-status');
     if(this.powerUpHtml!==html){this.powerUpHtml=html;box.innerHTML=html;box.hidden=!lines.length;}

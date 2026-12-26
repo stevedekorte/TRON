@@ -21,6 +21,7 @@ export class InputController {
     this.mouseFire = false;
     this.fireQueued = false;
     this.leaveQueued = false;
+    this.takeQueued = false;
     this.cycleTurns = [];
     this.cycleReverseQueued = false;
     this.mouseTarget = null;
@@ -37,6 +38,7 @@ export class InputController {
   consume({keepTurn=false}={}) {
     this.fireQueued = false;
     this.leaveQueued = false;
+    this.takeQueued = false;
     if(!keepTurn)this.cycleTurns.shift();
     this.cycleReverseQueued = false;
     this.mouseTarget = null;
@@ -61,6 +63,8 @@ export class InputController {
       // Flying a stolen Recognizer: climb and descend on the aim keys; leave it with E.
       lift: run.pilot ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || 0 : 0,
       leaveCraft: held('KeyE') || this.leaveQueued,
+      // Take over a sleeping tank with Enter (tank-takeover.js).
+      takeCraft: this.takeQueued,
     };
   }
   dispose() {

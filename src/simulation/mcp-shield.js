@@ -3,13 +3,17 @@
 // beam. Clu's shells break plates (two hits each) but do nothing to the beam
 // itself. Once enough plates are broken, Clu drives through the gap into the
 // beam and stops there: the data transfer (src/simulation/data-beams.js) wins
-// the round. Any tank that touches a plate is destroyed. Plan:
+// the round. Any tank that touches a plate is destroyed, and while any plate stands
+// so is any Recognizer that crosses the beam, at any height. Plan:
 // docs/plans/mcp-finale/_index.md.
 //
 // The dimensions match the model (assets/source/models/mcp-tower/interior,
 // nodes MCP_Shield and MCP_Nexus), in the tower's frame: metres, +Y up, the
 // tower axis at the origin, plate i centred at a turn of i·30° about +Y from
 // +Z, plus the ring's own turn `angle`.
+import {isLive,damageVehicle} from './vehicle-damage.js';
+import {AIR_HULL} from './maneuver-geometry.js';
+import {RECOGNIZER_SCALE} from '../game/config.js';
 export const MCP_SHIELD=Object.freeze({
  plates:12,
  plateArc:24*Math.PI/180,   // each plate; the gaps are 6°
@@ -17,6 +21,7 @@ export const MCP_SHIELD=Object.freeze({
  plateHits:2,
  maxSpin:.4,spinAcceleration:.8,   // rad/s, rad/s²: slow enough to slip through a wide gap (tuning)
  tankRadius:3.5,
+ beamRadius:7,
  chamberRadius:26,   // Clu is in the chamber (its wall is at about 27 m): the MCP speaks
 });
 // The MCP's lines from the film (src/audio/sound.js plays them), each once per run.
@@ -122,6 +127,13 @@ export function touchesShield(shield,x,s,radius=MCP_SHIELD.tankRadius){
  return false;
 }
 
+/** Is any part of a Recognizer's hull in the beam, seen from above (the beam reaches the sky)? */
+export function crossesBeam(shield,e){
+ const dx=shield.x-e.x,ds=shield.s-e.s,c=Math.cos(e.yaw),n=Math.sin(e.yaw);
+ const across=Math.max(0,Math.abs(c*dx+n*ds)-AIR_HULL.halfWidth),along=Math.max(0,Math.abs(-n*dx+c*ds)-4.35*RECOGNIZER_SCALE);
+ return Math.hypot(across,along)<=MCP_SHIELD.beamRadius;
+}
+
 /**
  * Each step: turn the ring, and destroy any tank touching a plate, Clu's or an
  * enemy's (the plates sweep round, so a tank that gets too close is struck).
@@ -139,6 +151,9 @@ export function updateMcpShield(run,dt){
   run.events.push({type:'shieldStrike',subject:'tank',x:run.x,s:run.s});
   say(run,'struck');
   run.events.push({type:'destroyed',subject:'tank',x:run.x,y:0,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed});
+ }
+ if(shield.plates.some(p=>p.alive))for(const e of run.recognizers){
+  if(isLive(run,e)&&crossesBeam(shield,e))damageVehicle(run,e,e.health,{x:e.x,y:e.y,s:e.s},{source:'beam'});
  }
  for(const e of run.enemyTanks){
   if(e.teleport||e.state==='destroyed'||e.state==='materializing'||!touchesShield(shield,e.x,e.s))continue;

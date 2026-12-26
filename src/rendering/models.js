@@ -4,6 +4,7 @@ import {createBossTank} from './boss-tank.js';
 import {RECOGNIZER_TINTS} from '../game/recognizer-appearance.js';
 import * as THREE from 'three';
 import {tagRecognizerBlocks} from './recognizer-blocks.js';
+import {tagRecognizerTrim,configureRecognizerTrim,measureTrimViewport} from './recognizer-trim.js';
 import { TANK } from '../game/tank.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -110,6 +111,7 @@ export async function loadRecognizer() {
     meshes.push(mesh);
   });
   tagRecognizerBlocks(meshes);
+  tagRecognizerTrim(meshes);
   const eyeTriangles=tagRecognizerEye(meshes);
   root.userData.eyeTriangles=eyeTriangles;
   const legs=[new THREE.Group(),new THREE.Group()];
@@ -166,6 +168,7 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
     if(!materials.has(mesh.material))materials.set(mesh.material,mesh.material.clone());
     mesh.material=materials.get(mesh.material);
     if(mesh.material.name==='Base') material=mesh.material;
+    mesh.onBeforeRender=measureTrimViewport;
   });
   // Project the actual solid parts onto the floor, using the same light
   // direction and draw ordering as the tanks. Parenting follows the folding rig.
@@ -194,6 +197,7 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
     });
   }
   const eye=configureRecognizerEye(material,eyeColor);
+  for(const m of materials.values())configureRecognizerTrim(m);
   const setTintColor=color=>material.color.set(color);
   setTintColor(tintColor);
   return {root,material,legs,pose,setTintColor,...eye};

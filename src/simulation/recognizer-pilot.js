@@ -5,10 +5,14 @@
 //
 // Flying it, with the tank's keys:
 //   forward / reverse    thrust along its heading
+//   turbo                faster, from the tank's turbo reserve
 //   turn left / right    turn
 //   aim up / aim down    climb / descend (I / K)
 //   fire                 stomp: fold the legs and drop, crushing enemy tanks underneath
 //   leave (E)            Clu goes back to his tank; the Recognizer is left parked where it is
+//
+// It is solid: running into a wall at speed damages it, and running into another
+// vehicle damages both (recognizer-collisions.js).
 //
 // The enemy don't notice a stolen Recognizer: it isn't one of theirs to watch any
 // more (recognizers.js skips it), and they keep hunting for Clu's tank. If the
@@ -21,7 +25,8 @@ import {aircraftPoseClear} from './maneuver-geometry.js';
 import {TACTICAL} from '../game/tactical.js';
 import {RECOGNIZER_TINTS} from '../game/recognizer-appearance.js';
 import {PARKED_RECOGNIZER} from './recognizers.js';
-import {clamp,RECOGNIZER_SCALE} from '../game/config.js';
+import {clamp,RECOGNIZER_SCALE,TURBO} from '../game/config.js';
+import {damageVehicle} from './vehicle-damage.js';
 
 export const PILOT=Object.freeze({
  touchMeters:8,              // tank centre to the Recognizer's folded legs, to take it over
@@ -29,24 +34,39 @@ export const PILOT=Object.freeze({
  groundedMeters:3,           // feet this close to the ground count as touchable
  maxSpeed:45,reverseSpeed:10,acceleration:28,drag:.6,
  turnRate:1.1,               // rad/s
+ stepMeters:.75,             // longest move between wall checks
+ landedSpeed:2,              // m/s: slower than this on the ground has landed
+ stopSpeed:.5,               // coasting slower than this is standing still
+ turboEaseSeconds:1.5,       // back to maxSpeed after a turbo
  climbRate:18,climbResponse:4,
  ceilingAboveWalls:70,       // highest the soles may go above the wall tops
  foldSeconds:.5,stompFoldSeconds:.3,stompHoldSeconds:.5,
+ reboardMeters:11,           // after leaving, Clu's tank must get this far away before he can take it again
  tint:RECOGNIZER_TINTS.red,eyeColor:0xff4a1c,
 });
+
+// Flying into a wall: damage grows with the square of the speed into it, taking half
+// of a Recognizer's health at its normal top speed and all of it at a turbo's.
+export const WALL_CRASH=Object.freeze({minSpeed:15,damageAtMaxSpeed:1.5,recontactSeconds:.5,rebound:.15});
 
 const cloaked=run=>(run.cloakUntil??0)>run.time;
 const floorUnder=e=>CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
 const grounded=e=>e.y-floorUnder(e)<=PILOT.groundedMeters;
 const available=e=>!e.teleport&&!e.piloted&&!['destroyed','materializing'].includes(e.state);
+/** The flown Recognizer is standing on the ground: down, still and not stomping. */
+export const hasLanded=e=>grounded(e)&&!e.pilotStomp&&Math.abs(e.pilotSpeed||0)<=PILOT.landedSpeed&&e.state!=='destroyed';
 /** Recognizers standing on the ground, solid to the tank. */
 export const groundedRecognizers=run=>(run.recognizers||[]).filter(e=>available(e)&&grounded(e));
 export const pilotedRecognizer=run=>run.pilot?run.recognizers.find(e=>e.id===run.pilot.id)??null:null;
 
 /** Cloaked Clu touching a grounded Recognizer takes it over. Returns it, or null. */
 export function tryCapture(run){
- if(run.pilot||run.crushed||run.teleport||run.transferActive||!cloaked(run))return null;
- const e=groundedRecognizers(run).find(e=>Math.hypot(e.x-run.x,e.s-run.s)<=PILOT.touchMeters);
+ if(run.pilot||run.crushed||run.teleport||run.transferActive)return null;
+ // Just left one beside the tank: don't step straight back in.
+ const left=run.leftRecognizer!=null&&run.recognizers.find(e=>e.id===run.leftRecognizer);
+ if(!left||Math.hypot(left.x-run.x,left.s-run.s)>PILOT.reboardMeters)run.leftRecognizer=null;
+ if(!cloaked(run))return null;
+ const e=groundedRecognizers(run).find(e=>e.id!==run.leftRecognizer&&Math.hypot(e.x-run.x,e.s-run.s)<=PILOT.touchMeters);
  if(!e)return null;
  run.pilot={id:e.id,since:run.time};
  Object.assign(e,{piloted:true,dormant:false,attack:null,memory:null,canSee:false,spotlight:null,goal:null,state:'piloted',
@@ -60,6 +80,7 @@ export function tryCapture(run){
 export function leaveRecognizer(run){
  const e=pilotedRecognizer(run);run.pilot=null;
  if(!e)return;
+ run.leftRecognizer=e.id;
  Object.assign(e,{piloted:false,dormant:e.state!=='destroyed',state:e.state==='destroyed'?'destroyed':'wander',eyeColor:PARKED_RECOGNIZER.eyeColor,
   pilotSpeed:0,pilotStomp:null,memory:null,canSee:false,vx:0,vs:0,vy:0,nextAttack:run.time+CRUSH.cooldown});
  delete e.tintColor;
@@ -67,7 +88,7 @@ export function leaveRecognizer(run){
 }
 
 // Move to a pose if the hull has room there (walls below the craft's feet don't matter).
-// Each step is under a metre, less than any wall's thickness. Climbing is always
+// Climbing is always
 // allowed: it can only lift the hull clear of walls (a parked Recognizer can sit
 // closer to a dead end's walls than the flying clearance).
 function tryMove(e,p){
@@ -108,6 +129,28 @@ function impact(run,e){
  }
 }
 
+// The craft met a wall: `into` is the speed it lost there. Only the first contact
+// counts, not scraping along the wall after it.
+function crash(run,e,into){
+ const touching=run.time-(e.wallContactAt??-Infinity)<WALL_CRASH.recontactSeconds;
+ e.wallContactAt=run.time;
+ if(touching||into<WALL_CRASH.minSpeed)return;
+ run.impact=Math.min(1,into/PILOT.maxSpeed);
+ damageVehicle(run,e,WALL_CRASH.damageAtMaxSpeed*(into/PILOT.maxSpeed)**2,{x:e.x,y:e.y,s:e.s},{source:'wall'});
+}
+
+// Fly dx, ds in steps shorter than any wall is thick, sliding along walls.
+function travel(run,e,dx,ds,dt){
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,ds)/PILOT.stepMeters)),mx=dx/steps,ms=ds/steps;
+ for(let i=0;i<steps;i++){
+  if(tryMove(e,{x:e.x+mx,s:e.s+ms}))continue;
+  const slidX=tryMove(e,{x:e.x+mx}),slidS=!slidX&&tryMove(e,{s:e.s+ms});
+  crash(run,e,(slidX?Math.abs(ms):slidS?Math.abs(mx):Math.hypot(mx,ms))*steps/dt);
+  if(e.state==='destroyed')return;
+  if(!slidX&&!slidS){e.pilotSpeed*=-WALL_CRASH.rebound;return;}
+ }
+}
+
 /** One step of Clu flying the Recognizer, from the tank's input. */
 export function flyRecognizer(run,input,dt){
  const e=pilotedRecognizer(run);
@@ -122,19 +165,23 @@ export function flyRecognizer(run,input,dt){
  const leave=!!input.leaveCraft,leavePressed=leave&&!run.leaveWasDown;run.leaveWasDown=leave;
  const fire=!!input.fire,firePressed=(input.firePressed??(fire&&!run.stompWasDown));run.stompWasDown=fire;
  if(leavePressed&&!e.pilotStomp){leaveRecognizer(run);return;}
- e.hit=Math.max(0,(e.hit||0)-dt*4);
+ e.pilotFrom={x:e.x,s:e.s,y:e.y,yaw:e.yaw};   // where a collision this step puts it back
  if(!e.pilotStomp&&firePressed)e.pilotStomp={phase:'fold',started:run.time};
  if(e.pilotStomp){stomp(run,e,dt);return;}
  const world=worldFor(e);
  // Turn and thrust.
  tryMove(e,{yaw:e.yaw-clamp(input.steer||0,-1,1)*PILOT.turnRate*dt});
  const throttle=clamp(input.throttle||0,-1,1);
- e.pilotSpeed=(e.pilotSpeed||0)+throttle*PILOT.acceleration*dt;
+ const boosting=run.turboRemaining>0,before=e.pilotSpeed||0;
+ e.pilotSpeed=before+throttle*PILOT.acceleration*(boosting?TURBO.accelerationMultiplier:1)*dt;
  e.pilotSpeed*=Math.exp(-PILOT.drag*dt*(throttle?0:1));
- e.pilotSpeed=clamp(e.pilotSpeed,-PILOT.reverseSpeed,PILOT.maxSpeed);
+ if(!throttle&&Math.abs(e.pilotSpeed)<PILOT.stopSpeed)e.pilotSpeed=0;
+ // After a turbo, ease back to the normal top speed.
+ const top=PILOT.maxSpeed*TURBO.speedMultiplier,ease=(top-PILOT.maxSpeed)/PILOT.turboEaseSeconds*dt;
+ e.pilotSpeed=clamp(e.pilotSpeed,-PILOT.reverseSpeed,boosting?top:Math.max(PILOT.maxSpeed,before-ease));
  const dx=-Math.sin(e.yaw)*e.pilotSpeed*dt,ds=Math.cos(e.yaw)*e.pilotSpeed*dt;
- // Slide along walls: try the whole move, then each axis.
- if(!tryMove(e,{x:e.x+dx,s:e.s+ds})&&!tryMove(e,{x:e.x+dx})&&!tryMove(e,{s:e.s+ds}))e.pilotSpeed*=.5;
+ travel(run,e,dx,ds,dt);
+ if(e.state==='destroyed')return;
  e.vx=-Math.sin(e.yaw)*e.pilotSpeed;e.vs=Math.cos(e.yaw)*e.pilotSpeed;
  // Climb and descend.
  const lift=clamp(input.lift||0,-1,1),floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
