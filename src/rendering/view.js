@@ -1,4 +1,4 @@
-import {CluCannonBolts} from './clu-cannon-bolts.js';
+import {CluCannonBolts,EnemyBolts} from './clu-cannon-bolts.js';
 import {CluHaze,CLU_HAZE} from './clu-haze.js';
 import {exitRouteEnabled} from '../game/exit-route.js';
 import {recognizerPose} from './recognizer-pose.js';
@@ -61,6 +61,7 @@ import { config, RECOGNIZER_SCALE, angleDelta } from '../game/config.js';
 import { vrMode } from '../xr/vr-mode.js';
 import {placeOnGround} from './ground-pose.js';
 import {CanyonEscape} from './canyon-escape.js';
+import {createHighRoad} from './high-road.js';
 import {swungPosition} from '../simulation/recognizer-swing.js';
 
 
@@ -217,6 +218,7 @@ export class View {
     // The MCP's tower in the big maze's courtyard; the game plays on without it if it fails to load.
     this.mcpTowers = await McpTowers.create(this.scene, map).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
     this.canyonEscape = await CanyonEscape.create(this.scene, map).catch((error) => { console.error('Canyon escape', error); return new CanyonEscape(); });
+    this.highRoad = createHighRoad(this.scene, map);
     this.powerUps = new PowerUps(this.scene);
     // Without its models Bit is only heard.
     this.bitGuide = await BitGuide.create(this.scene).catch((error) => { console.error('Bit', error); return new BitGuide(this.scene); });
@@ -301,15 +303,7 @@ export class View {
       map,
     );
     await yieldToBrowser();
-    this.shots = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.25, 6, 4),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffd2a3).multiplyScalar(4) }),
-      80,
-    );
-    this.shots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    this.shots.frustumCulled = false;
-    this.shots.count = 0;
-    this.scene.add(this.shots);
+    this.enemyBolts=new EnemyBolts(this.scene);this.shots=this.enemyBolts.mesh;
     this.cluCannonBolts=new CluCannonBolts(this.scene);
     this.debris = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
@@ -541,7 +535,7 @@ export class View {
     this.mcpTowers.fall(this.fallTime,this.cameraRig.reducedMotion);
     this.horizon.burn(falling ? fallState(this.fallTime) : null);
     this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode), radarActive(run) ? this.camera.position : null);
-    this.bitGuide.update(run, previous, alpha, mode === 'paused' ? 0 : dt, !preview && ['running', 'entering', 'paused'].includes(mode));
+    this.bitGuide.update(run, previous, alpha, mode === 'paused' ? 0 : dt, !preview && ['running', 'entering', 'paused'].includes(mode), this.cameraRig.camera);
     this.updateGunnerTargets(run,gunner);
     this.smaa.enabled = !this.lowQuality;
     this.bloom.strength = config.bloom;
@@ -609,7 +603,7 @@ export class View {
     const old = this.fadingTank = model(left.id);
     old.root.visible = true;
     setCraftOpacity(old, opacity);
-    placeOnGround(old.root, this.map, left.x, left.s, left.yaw, old, 0);
+    placeOnGround(old.root, this.map, left.x, left.s, left.yaw, old, 0, left.groundY ?? null);
     old.turret.rotation.y = left.turretYaw;
   }
 
@@ -619,7 +613,7 @@ export class View {
     const x = previous.x + (run.x - previous.x) * alpha;
     const s = previous.s + (run.s - previous.s) * alpha;
     const yaw = previous.yaw + angleDelta(previous.yaw, run.yaw) * alpha;
-    placeOnGround(this.tank.root, this.map, x, s, yaw, this.tank, mode === 'paused' ? 0 : dt);
+    placeOnGround(this.tank.root, this.map, x, s, yaw, this.tank, mode === 'paused' ? 0 : dt, run.groundY ?? null);
     // Over a cliff (src/simulation/falls.js): drop, tipping nose-down.
     if (run.fall) {
       const age = run.time - run.fall.startedAt;
@@ -675,7 +669,7 @@ export class View {
       const pose=recognizerPose(e,previous.recognizers?.find(old=>old.id===e.id),alpha);
       const at = swungPosition(pose);
       craft.root.position.set(at.x, at.y, -at.s);
-      craft.root.rotation.set(0, pose.yaw, pose.roll || 0, 'YXZ');
+      craft.root.rotation.set(pose.pitch || 0, pose.yaw, pose.roll || 0, 'YXZ');
       craft.pose(pose.fold || 0);
       craft.setEyeColor(e.eyeColor??config.recognizerEyeColor);
       craft.setTintColor(e.tintColor ?? (e.role==='arena-patrol'?config.arenaPatrolTintColor:config.recognizerTintColor));
@@ -707,17 +701,7 @@ export class View {
       // Dormant dead-end tanks are powered down; waking brings their lights up over a second.
       setCraftPower(craft, e.dormant ? DORMANT_LOOK.power : e.wokeAt != null ? Math.min(1, DORMANT_LOOK.power + (run.time - e.wokeAt) / DORMANT_LOOK.wakeSeconds) : 1);
     });
-    const enemyShots=run.projectiles.filter(p=>p.faction==='enemy');
-    this.shots.count = Math.min(80, enemyShots.length);
-    enemyShots.slice(0, 80).forEach((p, i) => {
-      this.matrixObject.position.set(p.x, p.y, -p.s);
-      this.matrixObject.rotation.set(0, 0, 0);
-      this.matrixObject.scale.set(1, 1, 3);
-      this.matrixObject.lookAt(p.x + p.vx, p.y + p.vy, -p.s - p.vs);
-      this.matrixObject.updateMatrix();
-      this.shots.setMatrixAt(i, this.matrixObject.matrix);
-    });
-    this.shots.instanceMatrix.needsUpdate = true;
+    this.enemyBolts.update(run.projectiles.filter(p=>p.faction==='enemy'));
   }
 
   /** Sparks from damaged tracks and legs, and the debris particles. */

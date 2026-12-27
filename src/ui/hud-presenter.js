@@ -8,6 +8,8 @@ import { tankOffer } from '../simulation/tank-takeover.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
 import {POWER_UPS,effectActive,maxHealth,maxStoredShots,radarActive,stompRate} from '../simulation/dead-ends.js';
 import {pilotedRecognizer} from '../simulation/recognizer-pilot.js';
+import {hunters} from '../simulation/disguise.js';
+import {alarmRaised,nearestCalledTank} from '../simulation/mcp-alarm.js';
 import {RECOGNIZER_HEALTH} from '../simulation/vehicle-damage.js';
 // Active power-ups, each with its HUD line (src/simulation/dead-ends.js).
 const POWER_UP_LINES=[['radar','radarUntil','RADAR'],['cloak','cloakUntil','CLOAK']];
@@ -285,14 +287,21 @@ export class HudPresenter {
       else if(notice.kind==='rapidFire')lines.push(['rapidFire',flown?`STOMP + CLIMB ${Math.round((stompRate(flown)-1)*100)}% FASTER`:`STORED SHOTS ${maxStoredShots(run)}`]);
     }
     // Radar runs on a timer (4 minutes); cloak lasts until Clu fires.
-    for(const [kind,key,label] of POWER_UP_LINES)if(kind==='radar'?radarActive(run):!flown&&effectActive(run,key)){
+    for(const [kind,key,label] of POWER_UP_LINES)if(kind==='radar'?radarActive(run):effectActive({time:run.time,[key]:(flown??run)[key]},key)){
       const left=(flown??run)[key]-run.time;
-      lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU FIRE`]);
+      lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU ${flown?'STOMP':'FIRE'}`]);
+    }
+    // The MCP has called every program to its tower (src/simulation/mcp-alarm.js).
+    if(alarmRaised(run)&&!run.won&&!run.crushed){
+      const nearest=nearestCalledTank(run);
+      lines.push(['alarm',`MCP ALARM · ${Number.isFinite(nearest)?`NEAREST TANK ${Math.round(nearest/10)*10} M`:'NO TANKS LEFT'}`]);
     }
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.
     const offer=tankOffer(run),offered=offer?.tank.boss?'SUPER TANK':'TANK';
     if(offer?.ready)lines.push(['cloak',`ENTER / TAKE THE ${offered}`]);
     else if(offer)lines.push(['cloak',`SLEEPING ${offered} · ${run.pilot?'LAND BESIDE IT':'MOVE CLOSER'}`]);
+    const hunting=flown&&!run.crushed?hunters(run).length:0;
+    if(hunting)lines.push(['alarm',`DISGUISE BLOWN · ${hunting} AFTER YOU`]);
     if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · SHIFT TURBO · E BACK TO TANK']);
     else if(!offer&&effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');

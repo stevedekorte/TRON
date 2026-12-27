@@ -16,6 +16,12 @@ The game's ground is one flat plane at y = 0. Several things now exist as separa
 
 The canyon models were built as research, not for the game. This plan is how they could join it.
 
+## Direction (December 27)
+
+The user wants the Recognizer canyon later, not now, and as **a big landscape of its own**: the first canyon in the game was one small piece and needs much more developing. So the next step here is a landscape plan (extent, several canyons and plains, what there is to do in it), not placing another single model.
+
+A first trial of that landscape is the endless canyon, generated as the player flies (RECOGNIZER on the main menu, `endless-canyon.html`; see the main plan, December 27).
+
 ## Decisions (December 13)
 
 - **Solo only.** The canyons and the outdoor region are for the solo game. Multiplayer stays in the cycle arena: riders who escape there are still derezzed, as now.

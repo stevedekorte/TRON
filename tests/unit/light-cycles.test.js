@@ -64,7 +64,8 @@ test('arena patrol completes the perimeter and leaves for confirmed enemy knowle
 test('arena patrol switches to local and tactical pursuit on a visible contact',()=>{
  for(const aiMode of ['classic','local']){
   const r=createRun(1982,world,{vehicle:{...config,aiMode}}),e=r.recognizers.find(e=>e.role==='arena-patrol');
-  r.recognizers=[e];r.enemyTanks=[];r.x=e.x;r.s=e.s+100;r.speed=0;e.yaw=0;e.alertUntil=100;e.nextSense=0;
+  r.recognizers=[e];r.enemyTanks=[];r.x=e.x+240;r.s=e.s+240;r.speed=0;e.yaw=0;   // inside the arena, clear of its wall
+  e.alertUntil=100;e.nextSense=0;
   r.time=1;for(let i=0;i<240&&!e.memory;i++){r.time+=1/60;updateRecognizers(r,1/60);}assert(e.memory);assert(!e.arenaPatrolling);assert.equal(e.state,'pursue');
  }
 });

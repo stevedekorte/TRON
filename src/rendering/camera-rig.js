@@ -449,7 +449,7 @@ export class CameraRig {
     // On the MCP's plinth the tank is raised: the camera rises with it, eased over steps.
     // Flying a stolen Recognizer (pilotHeight: its height): follow it, higher and farther back.
     const piloting = pilotHeight != null;
-    const groundTarget = piloting ? pilotHeight + PILOT_CAMERA.aboveMeters : run.fall ? run.fall.y : groundAt(this.world, x, s);
+    const groundTarget = piloting ? pilotHeight + PILOT_CAMERA.aboveMeters : run.fall ? run.fall.y : groundAt(this.world, x, s, run.groundY ?? null);
     this.cameraGround = !previousCamera || this.cameraGround == null || Math.abs(groundTarget - this.cameraGround) > 4
       ? groundTarget
       : THREE.MathUtils.damp(this.cameraGround, groundTarget, piloting ? 6 : 10, dt);
@@ -686,7 +686,7 @@ export class CameraRig {
       const corrected=constrainCamera(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters+ground,-s),this.camera.position,previousCamera,radius,aerialMix===0&&this.opening===null,this.collisionRecovery,dt,!gunner&&aerialMix===0&&this.opening==null);
       if(corrected&&!gunner&&!this.gunnerTransition)this.camera.lookAt(this.look);
       // Keep the follow camera above raised ground behind the tank (the plinth's slope).
-      if(!gunner){const floor=groundAt(this.world,this.camera.position.x,-this.camera.position.z)+CAMERA_GROUND_CLEARANCE;if(this.camera.position.y<floor){this.camera.position.y=floor;if(!this.gunnerTransition)this.camera.lookAt(this.look);}}
+      if(!gunner){const floor=groundAt(this.world,this.camera.position.x,-this.camera.position.z,run.raised?this.camera.position.y:null)+CAMERA_GROUND_CLEARANCE;if(this.camera.position.y<floor){this.camera.position.y=floor;if(!this.gunnerTransition)this.camera.lookAt(this.look);}}
       if(!gunner&&!this.gunnerTransition)this.followPosition.copy(this.camera.position);
     }
     this.camera.updateProjectionMatrix();

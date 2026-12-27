@@ -1,5 +1,9 @@
 import {angleDelta} from '../game/config.js';
 import {worldFor} from '../levels/scenario.js';
+import {groundUnder} from '../levels/ground.js';
+import {STEP_METERS} from '../levels/high-road.js';
+/** Can a tank whose ground is at `level` drive over this wall (the high road's ramp, the walls' tops)? */
+export const drivesOver=(wall,level)=>wall.height<=level+STEP_METERS&&(wall.drivable||!wall.hidden);
 // Measured non-turret GLB bounds: width 6.5 m, length 9.373 m.
 // Small clearance keeps the painted shell visibly outside the wall.
 export const TANK_HULL=Object.freeze({halfWidthMeters:3.29,halfLengthMeters:4.73,turnStepRadians:.02});
@@ -23,15 +27,16 @@ function separation(a,b){
 }
 export function tankHullContact(run){
  const world=worldFor(run),hull=tankHullPoints(run),radius=Math.hypot(TANK_HULL.halfWidthMeters,TANK_HULL.halfLengthMeters);
- let hit=null;
+ let hit=null;const level=groundUnder(run);
  for(const wall of world.nearbyWalls(run.x,run.s,radius)){
+  if(drivesOver(wall,level))continue;
   const polygons=wall.triangles?.map(t=>t.map(e=>e.a))||[wall.points];
   for(const poly of polygons){
    const contact=separation(hull,poly);if(!contact||hit&&contact.penetration<=hit.penetration)continue;
    // The physical wall face supplies a stable impact point and outward normal.
    const corner=hull.reduce((best,p)=>p.x*contact.nx+p.s*contact.ns<best.x*contact.nx+best.s*contact.ns?p:best);
    const point=world.closestWallPoint(wall,corner.x,corner.s);
-   hit={...contact,x:point.x,s:point.s,y:1.2,normal:{x:point.nx,y:0,z:-point.ns}};
+   hit={...contact,x:point.x,s:point.s,y:level+1.2,normal:{x:point.nx,y:0,z:-point.ns}};
   }
  }
  return hit;

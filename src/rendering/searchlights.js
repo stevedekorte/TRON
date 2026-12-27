@@ -21,7 +21,7 @@ export function beamPose(e,time){
 }
 export function clippedBeamEnd(origin,end,world=DEFAULT_WORLD){
  const {wallIntersection}=world;
- let t=wallIntersection({x:origin.x,y:origin.y,s:-origin.z},{x:end.x,y:end.y,s:-end.z})??1;
+ let t=wallIntersection({x:origin.x,y:origin.y,s:-origin.z},{x:end.x,y:end.y,s:-end.z},0,false,'arena')??1; // the arena guard's light shines past its own wall
  if(end.y<.04)t=Math.min(t,(origin.y-.04)/(origin.y-end.y));
  return origin.clone().lerp(end,Math.max(0,t));
 }

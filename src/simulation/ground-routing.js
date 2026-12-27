@@ -1,6 +1,7 @@
 import { MinHeap } from '../util/min-heap.js';
 import { worldFor } from '../levels/scenario.js';
 import { configFor } from '../game/config.js';
+import { entersCircle } from './tower-clearance.js';
 export const GROUND_SEARCH = Object.freeze({
   partialProgressMeters: 12,
   goalShiftMeters: 12,
@@ -20,13 +21,14 @@ export function* searchGroundRoute(
     maxIterations = 2500,
     detourMeters = 500,
     allowPartial = false,
+    keepOut = null, // a circle {x, s, radius} to go round (tower-clearance.js)
     world = worldFor(start),
     vehicleConfig = configFor(start),
   } = {},
 ) {
   const config = vehicleConfig;
   const clear = (a, b) =>
-    world.wallIntersection({ x:a.x,s:a.s,y:2 }, { x:b.x,s:b.s,y:2 }, config.tankRadius + 0.5, true) === null;
+    !entersCircle(keepOut, a, b) && world.wallIntersection({ x:a.x,s:a.s,y:2 }, { x:b.x,s:b.s,y:2 }, config.tankRadius + 0.5, true) === null;
   // A sighting can be closer to a wall than our route margin. Approach a nearby
   // clear point rather than discarding the entire radio-directed route.
   if (!clear(goal, goal)) {

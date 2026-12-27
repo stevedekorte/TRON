@@ -29,6 +29,7 @@ import {MenuWarmup} from './menu-warmup.js';
 import {connectionFailure} from '../loading/retry-download.js';
 import {rememberLoadCrash,startGently,recentlyBlocked} from './graphics-crash.js';
 import {createMcpPanel} from '../ui/mcp-panel.js';
+import {createCanyonPanel} from '../ui/canyon-panel.js';
 import {createHomeTransition} from '../ui/home-transition.js';
 import {preloadBitResources} from './program-preload.js';
 import {CLU_DEATH_CAMERA,livingCluKiller} from '../game/clu-death.js';
@@ -74,19 +75,20 @@ const MULTIPLAYER_PATROL_MAX_STEP_SECONDS=.1; // cap on one frame of local arena
 
 export async function createGameApp() {
   const mobileTerminal=isMobileTerminal();
-  // CLU needs a keyboard; MCP is too slow to load on a phone.
+  // CLU and RECOGNIZER need a keyboard; MCP is too slow to load on a phone.
   // The Board console has CLU's own touch buttons (src/ui/tank-touch-controls.js).
   const boardDevice=!!globalThis.tronBoardDevice,cluTouchBlocked=mobileTerminal&&!boardDevice;
-  const mobileBlocked=game=>game==='space'?cluTouchBlocked:mobileTerminal&&game==='mcp';
+  const mobileBlocked=game=>game==='space'?cluTouchBlocked:mobileTerminal&&(game==='mcp'||game==='recognizer');
   // Programs removed from the menu for now; their code stays in place.
   // The Board console runs single-player only: no multiplayer there.
   // WATCH THE MOVIE opens a web page, which the Board's game player can't show, so it's hidden there.
-  const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer','movie']:[])]);
+  const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer','movie','recognizer']:[])]);
   // Disney's TRON (1982) on YouTube Movies, where it can be rented or bought.
   const MOVIE_LINK='https://www.youtube.com/watch?v=bQJ17_BA75k';
   for(const game of HIDDEN_PROGRAMS)document.querySelector(`#game-menu [data-game="${game}"]`).hidden=true;
   document.getElementById('clu-mobile-note').hidden=!cluTouchBlocked;
   document.getElementById('mcp-mobile-note').hidden=!mobileTerminal;
+  document.getElementById('recognizer-mobile-note').hidden=!mobileTerminal;
   document.getElementById('mcp-wip-note').hidden=mobileTerminal;
   void clearLegacyMcpCache();
   performance.mark('tron:startup');
@@ -286,6 +288,7 @@ export async function createGameApp() {
     homeTransition.clear();selectGame(game);windowFocused=true;window.focus();
     await start(overlay);await homeTransition.finish();
   }});
+  const canyonPanel=createCanyonPanel({onClose:()=>{homeTransition.clear();$('start-recognizer').focus();}});
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){feedback.send();return;}
@@ -296,7 +299,7 @@ export async function createGameApp() {
       void sound.unlock().catch(e=>console.warn('Audio unavailable; continuing silently.',e.message));
       if(directOverlay)homeTransition.beginDirect(directOverlay);
       else {sound.terminalTone('access');
-      await homeTransition.begin(document.querySelector('#game-menu [aria-pressed="true"]'),{waitForScene:selectedGame==='space'||cycleGame(),preparedScene:selectedGame==='space'||cycleGame(),coverUntilSceneReady:cycleGame(),keepCovered:['mcp','credits','bit'].includes(selectedGame)});}
+      await homeTransition.begin(document.querySelector('#game-menu [aria-pressed="true"]'),{waitForScene:selectedGame==='space'||cycleGame(),preparedScene:selectedGame==='space'||cycleGame(),coverUntilSceneReady:cycleGame(),keepCovered:['mcp','credits','bit','recognizer'].includes(selectedGame)});}
       if(disposed)return;
     }
     if(mode==='ready'&&selectedGame==='credits'){
@@ -305,6 +308,10 @@ export async function createGameApp() {
     }
     if(mode==='ready'&&selectedGame==='mcp'){
       sound.silence();mcpPanel.open();void homeTransition.finish();
+      return;
+    }
+    if(mode==='ready'&&selectedGame==='recognizer'){
+      sound.silence();canyonPanel.open();void homeTransition.finish();
       return;
     }
     if(mode==='ready'&&selectedGame==='bit'){
@@ -1159,7 +1166,7 @@ export async function createGameApp() {
   }
 
   function frame(dt, background) {
-    if (disposed||mcpPanel.active) return;
+    if (disposed||mcpPanel.active||canyonPanel.active) return;
     multiplayerOffer.update();
     const controllerPlaying=mode==='running'&&!controlsHelpOpen&&!exitConfirm.open&&!cycleTuning?.open&&!view.cameraRig.freeCamera.active;
     // In VR the page may lose focus; the headset's controllers arrive as one more gamepad.
@@ -1388,6 +1395,7 @@ export async function createGameApp() {
       $('start-cycles').disabled = false;
       $('start-multiplayer').disabled = false;
       $('start-bit').disabled = HIDDEN_PROGRAMS.has('bit');
+      $('start-recognizer').disabled = mobileTerminal||HIDDEN_PROGRAMS.has('recognizer');
       $('start-mcp').disabled = mobileTerminal||HIDDEN_PROGRAMS.has('mcp');
       $('start-credits').disabled = false;
       $('start-movie').disabled = HIDDEN_PROGRAMS.has('movie');
@@ -1429,7 +1437,7 @@ export async function createGameApp() {
 
   function dispose() {
     multiplayer?.close();multiplayerOffer.stop();
-    mcpPanel.dispose();
+    mcpPanel.dispose();canyonPanel.dispose();
     homeTransition.clear();
     if (disposed) return;
     disposed = true;

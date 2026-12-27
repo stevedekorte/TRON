@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScenario} from '../../src/levels/scenario.js';
+import {browserScenario} from '../../src/game/browser-scenario.js';
 import {createRun,step} from '../../src/simulation/run.js';
 import {deadEndSites} from '../../src/simulation/dead-ends.js';
 import {BIT,bitTargets,updateBitGuide,pointAlong,nearestAlong} from '../../src/simulation/bit-guide.js';
@@ -25,9 +26,11 @@ test('points along a way, and the nearest place on it',()=>{
  assert.deepEqual(nearestAlong(way,{x:5,s:13}),{along:15,off:3});
 });
 
-test('Bit leads to the nearest power-up in range, or else to the tower',()=>{
+test('Bit leads to a power-up close by; to the tower only when all are taken',()=>{
  const {run}=corridor();
- assert.equal(bitTargets(run)[0].kind,'powerUp');
+ assert.equal(bitTargets(run)[0].kind,'powerUp');assert.equal(bitTargets(run).length,1);
+ const far={...run.powerUps[0],id:1,x:run.x+900};run.powerUps.push(far);run.powerUps[0].takenAt=1;
+ assert.deepEqual(bitTargets(run),[],'one is left, far away');far.takenAt=1;
  run.powerUps[0].takenAt=1;assert.equal(bitTargets(run)[0].kind,'tower');
 });
 
@@ -90,4 +93,20 @@ test('in a whole game Bit comes, and the search never holds up a step',()=>{
  for(let i=0;i<60*(BIT.firstSeconds+25)&&!seen;i++){const at=performance.now();updateBitGuide(run,dt);worst=Math.max(worst,performance.now()-at);step(run,{},dt);seen=!!run.bit;run.events=[];if(run.crushed)break;}
  assert.ok(seen||run.crushed);assert.ok(worst<60,`${worst} ms`);
  assert.doesNotThrow(()=>structuredClone(run.bit));
+});
+
+test('it shows the way up the ramp and along the walls to the power-up there',()=>{
+ const world=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world,run=createRun(1982,world),prize=run.powerUps.find(p=>p.y);
+ Object.assign(run,{enemyTanks:[],recognizers:[],powerUps:[prize],s:run.s+620,time:0,bitNextAt:0,events:[],speed:0});
+ for(let i=0;i<60*20&&run.bit?.phase!=='lead';i++){run.time+=dt;updateBitGuide(run,dt);}
+ assert.equal(run.bit?.target.id,prize.id);
+ let top=0;const way=run.bit.way,total=way.reduce((d,p,i)=>i?d+gap(p,way[i-1]):0,0);
+ for(let d=0;d<total&&run.bit?.phase==='lead';d+=16*dt){
+  Object.assign(run,pointAlong(way,d));run.groundY=world.surfaceAt(run.x,run.s,run.groundY);run.raised=run.groundY>1;run.time+=dt;updateBitGuide(run,dt);top=Math.max(top,run.bit.y);
+  const under=world.surfaceAt(run.bit.x,run.bit.s,100);assert.ok(run.bit.y>under+.5,`${run.bit.y} over ${under}`);
+ }
+ assert.ok(top>54&&gap(run,prize)<BIT.arriveMeters+1,`${gap(run,prize)} m short`);assert.ok(!answers(run).includes('no'));
+ // Up there already, it goes on from where Clu is.
+ Object.assign(run,{...pointAlong(way,total-150),bit:null,bitNextAt:0,groundY:54,raised:true});updateBitGuide(run,dt);
+ assert.ok(run.bit.way.length>1&&gap(run.bit.way.at(-1),prize)<1);
 });

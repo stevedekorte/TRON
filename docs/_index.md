@@ -3609,3 +3609,56 @@ From the 149 stored error reports (November 21 – December 26):
 - [ ] Freezes of 2.5–4.9 s as a race or game starts on some Macs, with every shader already compiled: not reproduced (longest frame here 148 ms on a cold start), so not changed.
 - Not fixable here: browsers without WebGL 2 (36 reports, some from several browser identities within seconds, probably crawlers), Lockdown Mode.
 - Checks: 931 unit tests (`crash-recovery.test.js` is new); browser tests `loading-crash.mjs` (new: context lost mid-warm-up, download cut off), `automatic-recovery.mjs` (old recovery address), `boot-warmup.mjs`, `context-restore.mjs`; trial build. No real failing driver was available.
+
+## Clu's game: a disguise that can be blown, the MCP's alarm, Bit's opinions, caret shots, solid arena walls — December 27
+
+User direction: do items 1–5 of the suggested improvements, keep the Recognizer canyon for later as a big landscape of its own, start the MCP's defence with "all of the enemies in the maze get called", and stop Clu's shots passing through the cycle arena's walls.
+
+- [x] **Arena walls** (`src/levels/arena-walls.js`): Clu's game had none at all; shots, tanks and enemies all went through what is drawn. The four 60 m walls are now solid. Cycles keep their own walls, which can be breached.
+- [x] **Disguise** (`src/simulation/disguise.js`): a stolen Recognizer passes for the enemy's own until it stomps or rams one of them within 300 m and in plain sight of another. The witnesses turn on it, and radio spreads the word: tanks shoot it (Clu dies with it, as in any wreck), Recognizers climb above and stomp it. They forget 60 s after last seeing it. A cloak now works on a flown Recognizer, until it stomps or rams.
+- [x] **The MCP's alarm** (`src/simulation/mcp-alarm.js`): Clu's first shell on the shield calls every tank and Recognizer in the maze (51–57 in three seeds), dormant ones included; not the sleeping super tank, the carrier's escorts or the arena's guard. It repeats every 6 s while Clu is within 140 m of the tower. Tanks keep 22 m from the ring while a plate stands, and Recognizers stay out of the tower and its beam (`src/simulation/tower-clearance.js`): none were lost to either in 75 s with three seeds.
+- [x] **Shield sound** (`src/audio/shield-sounds.js`, synthesized): a glassy crack for each plate, a hum that rises with the ring's speed, and three blasts for the alarm.
+- [x] **Bit's opinions** (`src/simulation/bit-hints.js`): "no" at an empty dead end, "no" when a hunting Recognizer closes in outside Clu's view, and by the sleeping super tank "yes" if he is cloaked, "no" if not.
+- [x] **Shots** (`src/rendering/clu-cannon-bolts.js`): solid carets with a stepped streak of copies, after 6:21. Enemy shots have the same shape in orange.
+- [x] The alarm's HUD lines are red through the film font's red palette: it is a colour font and ignores CSS colours.
+- Measured: a Clu that stood still 32 m from the axis, firing as fast as he can, broke all twelve plates in 11–12 s (in line with the gate, two of six seeds killed him first; beside it, none did) and died 13–26 s after starting. The four boss tanks that patrol the courtyard did that, with or without the alarm; the alarm mainly shortened the longer runs (46 s to 25 s, 29 s to 23 s).
+- Checks: `tests/unit/{arena-walls,disguise,mcp-alarm,bit-hints}.test.js`, `tests/browser/mcp-alarm-and-disguise.mjs`. `arena-camera.mjs`, `searchlights.mjs` and `cycle-reentry.mjs` fail, as they did before this work.
+- [ ] Judge by play: the fight's difficulty, the new sounds, how often Bit speaks.
+
+## Clu's game: a ramp and a bridge up on the walls (trial) — December 27
+
+User direction: one ramp and one bridge as a test; the bridge a flat surface with a little depth joining the tops of two maze walls, with no ornament.
+
+- [x] **The high road** (`src/levels/high-road.js`, `src/rendering/high-road.js`): a ramp 180 m long and 16 m wide (about 17°) straight ahead of Clu's start, up to the front wall's top at 54 m; a bridge 14 m wide and 2 m deep over the 30 m corridor behind it; a stored-shots power-up at the far end of the second wall. Only where the labyrinth stands alone, as in the live game.
+- [x] **Two levels.** Clu's tank remembers its height (`groundY`), and `surfaceAt` finds the surface under it: ramp, bridge, wall top or ground. Tanks, shots and sight pass under the bridge while he is on it. He can drive on any wall top he can reach, and at speed jumps the narrower gaps.
+- [x] Falls: over 6 m is fatal, less is only a jolt. Recognizers stomp him on the walls and the bridge, not on the ramp. Enemy tanks go round the ramp and don't climb it. Bit shows the way up when Clu nears the ramp's foot.
+- [ ] The tank has no shadow on the ramp, walls or bridge: the game draws vehicle shadows on the floor only.
+- [ ] Judge by play: the slope, the length of the climb, falling.
+- Checks: `tests/unit/high-road.test.js`, `tests/browser/high-road.mjs`.
+
+## RECOGNIZER, the endless canyon — December 27
+
+User direction: recombine the canyon's parts into an effectively infinite canyon, generated as the user explores; build the test page. `endless-canyon.html` (`npm run dev`, then `/endless-canyon.html`; `?seed=` repeats one). Then: a program of its own on the game's main menu.
+
+- [x] **Plan** (`src/canyon/generate.js`): chambers on a loose, bent lattice about 1 km apart, joined by canyons that fork, rejoin and sometimes end. Each piece follows from the seed and its place alone, so nothing is stored and going back finds the same canyon.
+- [x] **Pieces.** Seven kinds of canyon (the film's ledged straight, its panelled passage and slab plain; zigzag, squeeze, columns, bridges) and four chambers (the film's pit, monolith, court, and a wrecked Recognizer at dead ends). Canyons meeting at a chamber are normally of different kinds. Widths, bays, heights, upper tiers and tint change over the land. Sections are the film's as measured in `assets/source/models/recognizer-canyon/NOTES.md`; the geometry is made in code, not assembled from the GLB.
+- [x] **Flight** (`src/canyon/flight.js`) with the stolen Recognizer's speeds, solid walls, floor, blocks and bridges. An automatic pilot (P), a map (M). Y shows the controls and any key puts them away; turbo and health meters, font and sizes are those of Clu's HUD (`src/ui/canyon.css`).
+- [x] **Drawing** (`src/canyon/mesh.js`, `page.js`) after the film's frames: one bank lit, one nearly black. Pieces are made 1.7 km ahead, one at a time, and dropped behind; positions are drawn relative to the craft.
+- Measured: the pilot flew about 90,000 canyons over 1,500 seeds without a crash or getting stuck; no walls cross in 6,000 pieces; 60 frames a second in headless Chrome with no slow frame while new pieces were made (about 10,000 triangles in view), and the same 14,000 km from the start.
+- [x] **Bridges** join ledges at the same height on both sides, their ends flush with the ledges' faces.
+- [x] **On the menu** (`src/ui/canyon-panel.js`): RECOGNIZER, after CLU, opens the page over the terminal; ESC goes back. Not on phones or the Board (keyboard only). The page is made on opening and removed on closing.
+- [x] **The opening** (`src/canyon/opening.js`), after the film (0:54:29–0:54:45): a heap of rubble in the round pit; the cockpit rises, then the roof, crossbars and legs close up on it; the camera goes round behind. 11 s; any flying key cuts it short.
+- [x] **Damage** (`HARM` in `flight.js`): grazes under 8 m/s only stop it; harder knocks cost health and it flies apart, floats and pulls together; 70 m/s, or no health left, destroys it, and it forms again in the last chamber. Five ways of coming apart (`APART.ways`), drawn at each blow, with varied amounts and time.
+- [x] **One Recognizer for both games** (`src/simulation/recognizer-dynamics.js`, class `RecognizerFlight`): eased turns, J and L to turn harder, lean, thrust, climb and stomp, used by the canyons and by the stolen Recognizer in Clu's game, which had stiffer turns. Each game keeps its own walls and damage. The turbo reserve is shared too (`turbo.js`). SPACE stomps in the canyons, with the legs folding as in Clu's game. Craft are plain data, not objects with methods, because runs are copied each step.
+- [x] **Enemy tanks** (`tanks.js`, `tank-view.js`) on floors, bridges and in chambers: Clu's single-barrelled tank and the double-barrelled super tank, with the same models, lights, shells and break-up. Their crews are shared (`src/simulation/tank-gunner.js`: driving, leading, spread, reloading); where they stand and what they see is the canyon's own, and their barrels rise to the target. Crushing one mends the Recognizer: 12% of its health, a super tank 25%.
+- [ ] The hunting Recognizers of Clu's game still fly by their own rules (`flight.js`); the canyon's tanks stay on their runs and don't search or call each other. In Clu's game bright things bloom; in the canyons shells have a soft halo instead.
+- [x] **Sound** cut from the film's flight: sharp turns, passing obstacles, crash, scrape, re-forming, engine (`tools/assets/extract-recognizer-canyon-sfx.mjs`; `assets/runtime/audio/recognizer-canyon/provenance.json`). Film excerpts: they ship with the site.
+- [x] **Shadows** (`shadow.js`) of walls, bridges, blocks, tanks and the craft on one another; single outlines on the craft; a camera that goes under bridges as the craft does.
+- [ ] Judge by flying and listening: speed, width, variety, danger, the sounds. Then chases, a reason to explore, touch controls, and the way in from the maze.
+- Checks: `tests/unit/endless-canyon.test.js`, `tests/unit/canyon-combat.test.js`, `tests/browser/endless-canyon.mjs`, `tests/browser/recognizer-menu.mjs`.
+
+## Clu's game: Bit seen sharply, and only near power-ups — December 27
+
+- [x] No glow or haze on Bit within 18 m of the camera (it returns by 45 m), and less light of its own, so its faces show. Same size as in the film; it now speaks about 11 m from the camera instead of 20, and holds each answer 1.6 s.
+- [x] Bit leads only to a power-up within 130 m (260 m by the way there). It shows the way to the MCP only once every power-up is taken, by anyone. The one up on the walls counts: he leads up the ramp to it.
+- [x] Four of the labyrinth's 46 dead ends (2, 11, 13, 35) are walled off from the entrances; power-ups, sleeping units and the super tank could be put there. They are marked `sealed` and left empty. A test floods the maze from Clu's start with the tank's radius and finds the same four.

@@ -12,7 +12,9 @@ export function surfaceImpact(world,a,b){
  const point={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,s:a.s+(b.s-a.s)*t};
  let normal={x:0,y:1,z:0};
  if(floor&&floorT===groundT){const n=world.groundNormal(point.x,point.s);normal={x:n.x,y:n.y,z:-n.s};}
- if(!floor){
+ const deck=floor?null:world.deckNormal?.(point);
+ if(deck)normal={x:deck.x,y:deck.y,z:-deck.s};
+ else if(!floor){
   let nearest=Infinity;
   for(const wall of world.nearbyWalls(point.x,point.s,.01)){
    const roof=Math.abs(point.y-wall.height);

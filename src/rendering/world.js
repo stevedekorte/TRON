@@ -10,10 +10,10 @@ import {pitFootprints} from '../levels/canyon-escape.js';
 
 // Match the approved revision 7's near-black blue walls in linear RGB.
 // Keep roof/molding tops blue so their silhouette carries the relief.
-const WALL_FACE_TONE=new THREE.Color(0x111423).toArray();
+export const WALL_FACE_TONE=new THREE.Color(0x111423).toArray();
 
 // Preserve near fog exactly; distant geometry keeps a readable silhouette.
-function distantFog(shader,falloff=200){
+export function distantFog(shader,falloff=200){
   shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',THREE.ShaderChunk.fog_fragment.replace('fogDensity * fogDensity * vFogDepth * vFogDepth', 'fogDensity * fogDensity * readableDepth * readableDepth').replace('#ifdef FOG_EXP2', `#ifdef FOG_EXP2\n float readableDepth = vFogDepth <= 250. ? vFogDepth : 250. + ${falloff.toFixed(1)} * (1. - exp(-(vFogDepth - 250.) / ${falloff.toFixed(1)}));`));
 }
 export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {

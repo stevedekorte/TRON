@@ -22,7 +22,7 @@ function scene({boss=false,height=0,seed=1982}={}){
   if(aircraftPoseClear(p,null,TACTICAL.clearance,world))spot??=p;
  }
  assert.ok(spot,'room to land');
- Object.assign(craft,spot,{y:spot.y+height,piloted:true,dormant:false,state:'piloted',pilotSpeed:0,pilotStomp:null,vx:0,vs:0,vy:0,attack:null,memory:null});
+ Object.assign(craft,spot,{y:spot.y+height,piloted:true,dormant:false,state:'piloted',pilotSpeed:0,stomp:null,vx:0,vs:0,vy:0,attack:null,memory:null});
  run.recognizers=[craft];run.enemyTanks=[e];run.powerUps=[];
  Object.assign(run,{time:100,cloakUntil:0,pilot:{id:craft.id,since:0}});
  return {run,e,craft};
@@ -61,8 +61,8 @@ test('a Recognizer takes the power-ups it touches, for itself only',()=>{
  assert.equal(craft.health,4);assert.equal(run.maxHealth,3,"the tank's stays with the tank");assert.equal(run.health,3);
  assert.equal(give('radar',{x:run.x,s:run.s}),false,'the parked tank picks up nothing');
  assert.equal(radarActive(run),false);assert.ok(give('radar'));assert.ok(radarActive(run));assert.equal(run.radarUntil,0);
- assert.equal(give('cloak'),false,'no use for a cloak: it stays there');
- const cycle=()=>{step(run,{fire:true,firePressed:true},1/60);let n=0;while(craft.pilotStomp&&n<600){step(run,{},1/60);n++;}return n;};
+ assert.ok(give('cloak'));assert.equal(craft.cloakUntil,Infinity);assert.equal(run.cloakUntil,0,'the craft\'s, not the tank\'s');
+ const cycle=()=>{step(run,{fire:true,firePressed:true},1/60);let n=0;while(craft.stomp&&n<600){step(run,{},1/60);n++;}return n;};
  const normal=cycle();assert.ok(give('rapidFire'));assert.equal(run.maxExtraShots,4);
  assert.ok(cycle()<normal*.9,'quicker stomp');
  step(run,{leaveCraft:true},1/60);step(run,{},1/60);
@@ -79,7 +79,7 @@ test('a Recognizer left beside the new tank sleeps until Clu has gone and comes 
 });
 
 test('not while it is awake, moving or stomping',()=>{
- for(const change of [({e})=>{e.dormant=false;},({craft})=>{craft.pilotSpeed=10;},({craft})=>{craft.pilotStomp={phase:'hold',started:100};}]){
+ for(const change of [({e})=>{e.dormant=false;},({craft})=>{craft.pilotSpeed=10;},({craft})=>{craft.stomp={phase:'hold',started:100};}]){
   const s=scene();change(s);assert.ok(!tankOffer(s.run)?.ready);
  }
 });

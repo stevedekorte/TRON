@@ -1,0 +1,56 @@
+{
+ "source": "TRON (1982), feature film, front left and right channels of its 5.1 track; the user's own copy",
+ "rights": "© Disney. Short effects for this personal project; no redistribution rights established.",
+ "tool": "tools/assets/extract-recognizer-canyon-sfx.mjs",
+ "clips": [
+  {
+   "file": "turn-1.mp3",
+   "filmSeconds": 3640.9,
+   "seconds": 2.5,
+   "what": "noise swelling as the craft banks hard",
+   "sha256": "ec25c8c58d4f0611d86c5d006dd3c4492b88704a867ed6960ba4e43bdcba2f79"
+  },
+  {
+   "file": "turn-2.mp3",
+   "filmSeconds": 3644.4,
+   "seconds": 2.5,
+   "what": "the next bank, the other way",
+   "sha256": "7bad2866bf5bb0bf85cf68daa93a5d8c31febd5414e78c16a3ea6d7e95426c34"
+  },
+  {
+   "file": "pass.mp3",
+   "filmSeconds": 3455.06,
+   "seconds": 1.9,
+   "what": "the craft rushing past close by",
+   "sha256": "f03c4c8409a5c44440445a24960fbffc94df0649f0cfe4cae75363cb0d3486dc"
+  },
+  {
+   "file": "crash.mp3",
+   "filmSeconds": 3630.83,
+   "seconds": 2.6,
+   "what": "striking the bridge, twice",
+   "sha256": "6887afe5ffbffe1e8555e3e473f59f0c7b3caeffb7fd8eb6f845cec9005db554"
+  },
+  {
+   "file": "scrape.mp3",
+   "filmSeconds": 3617.12,
+   "seconds": 1.7,
+   "what": "a leg striking the wall",
+   "sha256": "17af326cd1176af62552045685c916bd2c83b7741704d8cca03fb2b4eea10c37"
+  },
+  {
+   "file": "reform.mp3",
+   "filmSeconds": 3637.85,
+   "seconds": 2.9,
+   "what": "a falling zip and chirps as the parts draw together",
+   "sha256": "7f2e931a87dacb8189c1344d786d13472f5972c2f710c2959cdd579df4a2f1a2"
+  },
+  {
+   "file": "engine-loop.wav",
+   "filmSeconds": 3652,
+   "seconds": 2.6,
+   "what": "the engine, steady",
+   "sha256": "40ea37ea0ba392a4d1773469dc857f9d7ba078af96a44348f7310c6d632bc994"
+  }
+ ]
+}

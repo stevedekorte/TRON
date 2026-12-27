@@ -11,7 +11,7 @@ try{
  await page.waitForFunction(()=>window.__tron&&!document.querySelector('#start').disabled,null,{timeout:60000});
  await page.locator('#start').click();await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:60000});
  // Bit: greets by the tank, then leads.
- await page.evaluate(()=>__tron.place({recognizers:[],enemyTanks:[],radio:[],speed:0,bitNextAt:0}));
+ await page.evaluate(()=>__tron.place({recognizers:[],enemyTanks:[],powerUps:[],radio:[],speed:0,bitNextAt:0}));
  await page.waitForFunction(()=>__tron.state.bit,null,{timeout:30000,polling:50});
  assert.equal(await page.evaluate(()=>__tron.state.bit.answer),'yes');
  await page.waitForFunction(()=>{const {bit,x,s}=__tron.state;return bit?.phase==='lead'&&Math.hypot(bit.x-x,bit.s-s)>12;},null,{timeout:8000});

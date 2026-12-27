@@ -22,7 +22,7 @@ function overlap(a,b){
  return true;
 }
 export function aircraftPoseClear(p,walls=null,margin=TACTICAL.clearance,world=worldFor(p)){
- const {nearbyWalls}=world;
+ const nearbyWalls=world.airWalls??world.nearbyWalls;
  if(p.y<AIR_HULL.bottom-.001)return false;
  const footprint=corners(p,margin),radius=Math.hypot(AIR_HULL.halfWidth+margin,AIR_HULL.halfDepth+margin);
  for(const wall of walls||nearbyWalls(p.x,p.s,radius)){

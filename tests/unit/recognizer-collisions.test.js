@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {RECOGNIZER_FLIGHT} from '../../src/simulation/recognizer-dynamics.js';
 import {createScenario} from '../../src/levels/scenario.js';
 import {createRun,step,boostTank} from '../../src/simulation/run.js';
 import {CRUSH} from '../../src/simulation/crush.js';
@@ -13,7 +14,7 @@ function flying(pose={}){
  const run=createRun(1,world),e=run.recognizers.find(r=>r.role==='patrol'&&!r.dormant);
  run.recognizers=[e];run.enemyTanks=[];run.powerUps=[];
  const open=world.OPEN_CELLS.find(p=>world.freePosition(p.x,p.s,30)&&Math.hypot(p.x-run.mcpShield.x,p.s-run.mcpShield.s)>200);
- Object.assign(e,{x:open.x,s:open.s,y:120,yaw:0,fold:0,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,pilotStomp:null,memory:null,...pose});
+ Object.assign(e,{x:open.x,s:open.s,y:120,yaw:0,fold:0,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,stomp:null,memory:null,...pose});
  run.pilot={id:e.id,since:0};
  return {run,e};
 }
@@ -33,7 +34,7 @@ test('turbo: faster than the normal top speed from the tank\'s reserve, then eas
 test('at rest, a turn is about the craft\'s own middle',()=>{
  const {run,e}=flying(),{x,s}=e;
  run60(run,{steer:1},2);
- assert.deepEqual({x:e.x,s:e.s},{x,s});assert.ok(Math.abs(e.yaw+2*PILOT.turnRate)<1e-6);
+ assert.deepEqual({x:e.x,s:e.s},{x,s});const F=RECOGNIZER_FLIGHT;assert.ok(Math.abs(e.yaw+(2-1/F.turnResponse)*F.turnRate)<.03,`${e.yaw}`);   // it eases into the turn
 });
 
 test('a head-on collision in the air destroys both; Clu is lost with his',()=>{

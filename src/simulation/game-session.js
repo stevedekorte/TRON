@@ -140,6 +140,7 @@ export class GameSession {
   }
   place(data) {
     if ('yaw' in data || 'turretYaw' in data) this.run.turretHeading = null;
+    if ('x' in data && !('groundY' in data)) Object.assign(this.run, { groundY: 0, raised: false, fall: null });
     Object.assign(this.run, structuredClone(data));
     if(this.run.cycleRace){attachCycleWorld(this.run.cycleRace,this.world);this.run.cycleRace.roadConfig=this.settings.roadCycle;this.run.cycleRace.outsideRoute=this.settings.outsideRoute;}
     for (const e of [...this.run.recognizers, ...this.run.enemyTanks]) {

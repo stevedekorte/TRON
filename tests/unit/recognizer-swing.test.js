@@ -45,7 +45,7 @@ test('shots meet the swinging craft where it is drawn',()=>{
 });
 test('no lean below high speed; a pursuing enemy has some',()=>{
  for(const [speed,least,most] of [[20,0,0],[34,.03,.45],[45,.2,SWING.maxRadians]]){
-  const {e}=flying(speed);Object.assign(e,{roll:0,rollVelocity:0,vx:0,vs:speed});
+  const {e}=flying(speed);Object.assign(e,{piloted:false,state:'wander',roll:0,rollVelocity:0,vx:0,vs:speed});
   for(let i=0;i<90;i++){e.yaw+=.62/60;e.vx=-Math.sin(e.yaw)*speed;e.vs=Math.cos(e.yaw)*speed;updateRecognizerSwing([e],1/60);}
   assert.ok(e.roll>=least&&e.roll<=most,`${speed}: ${e.roll}`);
  }
@@ -54,7 +54,7 @@ test('parked means folded, down and idle, flown or not',()=>{
  const {run,e}=flying(0,CRUSH.soleHeight+groundAt(world,0,0));
  const down={y:CRUSH.soleHeight+groundAt(world,e.x,e.s),fold:1};Object.assign(e,down);
  assert.ok(isParked(e));
- for(const change of [{fold:.5},{y:down.y+5},{pilotSpeed:10},{pilotStomp:{phase:'hold'}},{piloted:false}])assert.equal(isParked({...e,...change}),false,JSON.stringify(change));
+ for(const change of [{fold:.5},{y:down.y+5},{pilotSpeed:10},{stomp:{phase:'hold'}},{piloted:false}])assert.equal(isParked({...e,...change}),false,JSON.stringify(change));
  assert.ok(isParked({...e,piloted:false,dormant:true}));
  assert.equal(isParked({...e,piloted:false,dormant:false,attack:{phase:'impact'}}),false);
 });

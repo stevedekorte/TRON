@@ -11,8 +11,9 @@ import no from '../../assets/runtime/models/bit/bit_no.obj?url';
 import {BIT} from '../simulation/bit-guide.js';
 
 // Its size is the film's (6:36): 118 pixels across beside a stooping Clu of 725, so about 0.29 m
-// if he stands 1.85 m tall. That is small from the tank, so a faint glow helps to find it.
-const LOOK=Object.freeze({radius:.145,appearSeconds:.25,glowRadius:.75,glow:.5,colours:Object.freeze({idle:0xc8c8ff,yes:0xedb354,no:0xed1414})});
+// if he stands 1.85 m tall. That is small from the tank, so from afar a faint glow helps
+// to find it. Near the camera there is none, and its faces are lit apart, so that its shape shows.
+const LOOK=Object.freeze({radius:.145,appearSeconds:.25,glowRadius:.75,glow:.5,glowFrom:18,glowFull:45,colours:Object.freeze({idle:0xc8c8ff,yes:0xedb354,no:0xed1414})});
 
 function glowTexture(){
  const n=64,data=new Uint8Array(n*n*4);
@@ -30,8 +31,8 @@ export class BitGuide{
  }
  static async create(scene){
   const guide=new BitGuide(scene),loader=new OBJLoader();
-  const material=(colour,glow)=>new T.MeshPhongMaterial({color:colour,emissive:colour,emissiveIntensity:glow,flatShading:true,shininess:50});
-  const materials={idle:material(LOOK.colours.idle,.35),yes:material(LOOK.colours.yes,.6),no:material(LOOK.colours.no,.6)};
+  const material=(colour,glow)=>new T.MeshPhongMaterial({color:colour,emissive:colour,emissiveIntensity:glow,flatShading:true,shininess:50,fog:false});
+  const materials={idle:material(LOOK.colours.idle,.12),yes:material(LOOK.colours.yes,.22),no:material(LOOK.colours.no,.3)};
   const models=await Promise.all([idle1,idle2,yes,no].map(url=>loader.loadAsync(url)));
   // The program's own proportions: its models are 30 units in radius at a scale of .03, or .02 for the answers.
   const add=(name,object,kind,scale,parent)=>{
@@ -45,7 +46,7 @@ export class BitGuide{
   guide.glow.scale.setScalar(LOOK.glowRadius*2);guide.root.add(guide.glow);
   return guide;
  }
- update(run,previous,alpha,dt,visible=true){
+ update(run,previous,alpha,dt,visible=true,camera=null){
   const bit=run.bit;this.root.visible=visible&&!!bit&&!!this.parts.idle1;
   if(!this.root.visible)return;
   const old=previous?.bit??bit,mix=(a,b)=>a+(b-a)*alpha,t=this.clock+=dt;
@@ -58,6 +59,8 @@ export class BitGuide{
   const shrink=speaking?Math.cos(said*Math.PI)**2*.9+.1:1;
   this.spin.scale.setScalar((1+.03*Math.sin(t*10))*shrink);
   this.parts.idle2.scale.setScalar(.1+1.1*Math.sin(t*1.9)**2);
+  const far=camera?T.MathUtils.smoothstep(camera.position.distanceTo(this.root.position),LOOK.glowFrom,LOOK.glowFull):1;
+  this.glow.material.opacity=LOOK.glow*far;this.glow.visible=far>0;
   this.glow.material.color.setHex(speaking?LOOK.colours[bit.answer]:LOOK.colours.idle);
   for(const word of ['yes','no']){
    const part=this.parts[word];part.visible=speaking&&bit.answer===word;

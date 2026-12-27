@@ -3,10 +3,12 @@
 // (a parked one at a dead end, or one at the bottom of a stomp) puts Clu at its
 // controls. His tank waits, powered down, where he left it.
 //
+// How it flies is recognizer-dynamics.js, shared with the canyons' Recognizer.
 // Flying it, with the tank's keys:
 //   forward / reverse    thrust along its heading
 //   turbo                faster, from the tank's turbo reserve
 //   turn left / right    turn
+//   turret left / right  turn harder, alone or as well (J / L)
 //   aim up / aim down    climb / descend (I / K)
 //   fire                 stomp: fold the legs and drop, crushing enemy tanks underneath
 //   leave (E)            Clu goes back to his tank; the Recognizer is left parked where it is
@@ -14,8 +16,8 @@
 // It is solid: running into a wall at speed damages it, and running into another
 // vehicle damages both (recognizer-collisions.js).
 //
-// The enemy don't notice a stolen Recognizer: it isn't one of theirs to watch any
-// more (recognizers.js skips it), and they keep hunting for Clu's tank. If the
+// The enemy take a stolen Recognizer for their own, and keep hunting for Clu's tank,
+// until one sees it stomp or ram another of them: then they turn on it (disguise.js). If the
 // Recognizer is destroyed with Clu in it, Clu is lost; if his tank is destroyed,
 // he is lost too (the round ends as usual).
 import {worldFor} from '../levels/scenario.js';
@@ -28,20 +30,22 @@ import {PARKED_RECOGNIZER} from './recognizers.js';
 import {clamp,RECOGNIZER_SCALE,TURBO} from '../game/config.js';
 import {damageVehicle} from './vehicle-damage.js';
 import {stompRate} from './dead-ends.js';
+import {RecognizerFlight} from './recognizer-dynamics.js';
+import {hostileAct} from './disguise.js';
+
+const FLIGHT=new RecognizerFlight({turboSpeed:TURBO.speedMultiplier,turboAcceleration:TURBO.accelerationMultiplier});
+/** Hangs into its turns and with its thrust, as the canyons' does (recognizer-swing.js calls this). */
+export const leanPiloted=(e,dt,room)=>Object.assign(e,FLIGHT.lean(e,{rudder:e.pilotTurn||0,speed:e.pilotSpeed||0,acceleration:e.pilotAcceleration||0},dt,room));
 
 export const PILOT=Object.freeze({
  touchMeters:8,              // tank centre to the Recognizer's folded legs, to take it over
  columnRadius:3,             // the folded legs on the ground: solid for the tank
  groundedMeters:3,           // feet this close to the ground count as touchable
- maxSpeed:45,reverseSpeed:10,acceleration:28,drag:.6,
- turnRate:1.1,               // rad/s
+ maxSpeed:FLIGHT.maxSpeed,
  stepMeters:.75,             // longest move between wall checks
  landedSpeed:2,              // m/s: slower than this on the ground has landed
- stopSpeed:.5,               // coasting slower than this is standing still
- turboEaseSeconds:1.5,       // back to maxSpeed after a turbo
- climbRate:18,climbResponse:4,
  ceilingAboveWalls:70,       // highest the soles may go above the wall tops
- foldSeconds:.5,stompFoldSeconds:.3,stompHoldSeconds:.5,
+ foldSeconds:FLIGHT.stomp.unfoldSeconds,
  reboardMeters:11,           // after leaving, Clu's tank must get this far away before he can take it again
  tint:RECOGNIZER_TINTS.red,eyeColor:0xff4a1c,
 });
@@ -55,7 +59,7 @@ const floorUnder=e=>CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
 const grounded=e=>e.y-floorUnder(e)<=PILOT.groundedMeters;
 const available=e=>!e.teleport&&!e.piloted&&!['destroyed','materializing'].includes(e.state);
 /** The flown Recognizer is standing on the ground: down, still and not stomping. */
-export const hasLanded=e=>grounded(e)&&!e.pilotStomp&&Math.abs(e.pilotSpeed||0)<=PILOT.landedSpeed&&e.state!=='destroyed';
+export const hasLanded=e=>grounded(e)&&!e.stomp&&Math.abs(e.pilotSpeed||0)<=PILOT.landedSpeed&&e.state!=='destroyed';
 /** Fully parked, flown or not: sitting on the ground, legs folded, doing nothing. */
 export const isParked=e=>e.fold>=.99&&!e.attack&&(e.piloted?hasLanded(e):!!e.dormant&&grounded(e));
 /** Recognizers standing on the ground, solid to the tank. */
@@ -73,7 +77,7 @@ export function tryCapture(run){
  if(!e)return null;
  run.pilot={id:e.id,since:run.time};
  Object.assign(e,{piloted:true,dormant:false,attack:null,memory:null,canSee:false,spotlight:null,goal:null,state:'piloted',
-  tintColor:PILOT.tint,eyeColor:PILOT.eyeColor,pilotSpeed:0,pilotStomp:null,vx:0,vs:0,vy:0,yawVelocity:0});
+  tintColor:PILOT.tint,eyeColor:PILOT.eyeColor,pilotSpeed:0,pilotTurn:0,pilotAcceleration:0,stomp:null,vx:0,vs:0,vy:0,yawVelocity:0});
  run.speed=0;run.cruiseThrottle=false;run.turboRemaining=0;run.leaveWasDown=true;run.stompWasDown=true;
  run.events.push({type:'recognizerCaptured',id:e.id,x:e.x,y:e.y,s:e.s});
  return e;
@@ -87,7 +91,7 @@ export function leaveRecognizer(run){
  // It sleeps on until Clu has gone and comes back uncloaked, or it is hit (idleParked, recognizers.js).
  e.leftBehind=true;e.restHealth=e.health;
  Object.assign(e,{piloted:false,dormant:e.state!=='destroyed',state:e.state==='destroyed'?'destroyed':'wander',eyeColor:PARKED_RECOGNIZER.eyeColor,
-  pilotSpeed:0,pilotStomp:null,memory:null,canSee:false,vx:0,vs:0,vy:0,nextAttack:run.time+CRUSH.cooldown});
+  pilotSpeed:0,pilotTurn:0,pilotAcceleration:0,stomp:null,memory:null,canSee:false,vx:0,vs:0,vy:0,nextAttack:run.time+CRUSH.cooldown});
  delete e.tintColor;
  run.events.push({type:'recognizerLeft',id:e.id,x:e.x,y:e.y,s:e.s});
 }
@@ -104,34 +108,26 @@ function tryMove(e,p){
 }
 
 function stomp(run,e,dt){
- const st=e.pilotStomp,floor=floorUnder(e);
- e.vx=e.vs=0;e.pilotSpeed=0;
- if(st.phase==='fold'){
-  e.fold=Math.min(1,e.fold+dt*stompRate(e)/PILOT.stompFoldSeconds);
-  if(e.fold>=1)st.phase='drop';
-  return;
- }
- if(st.phase==='drop'){
-  const before=e.vy;e.vy-=CRUSH.dropAcceleration*dt;
-  const y=Math.max(floor,e.y+(before+e.vy)*.5*dt);
+ const floor=floorUnder(e);e.vx=e.vs=0;e.pilotSpeed=0;e.pilotTurn=0;
+ const end=FLIGHT.stomping(e,dt,by=>{
   // Over a wall the drop ends on its top, harmlessly.
-  if(!tryMove(e,{y})){st.phase='hold';st.started=run.time;e.vy=0;return;}
-  if(e.y<=floor+1e-6){st.phase='hold';st.started=run.time;e.vy=0;impact(run,e);}
-  return;
- }
- if(run.time-st.started>=PILOT.stompHoldSeconds/stompRate(e))e.pilotStomp=null;
+  if(!tryMove(e,{y:Math.max(floor,e.y-by)}))return 'stopped';
+  return e.y<=floor+1e-6?'landed':null;
+ },stompRate(e));
+ if(end==='landed')impact(run,e);
 }
 
 // The stomp lands: enemy tanks under the feet are crushed.
 function impact(run,e){
- const ground=groundAt(worldFor(e),e.x,e.s);
+ const ground=groundAt(worldFor(e),e.x,e.s);let struck=false;
  run.events.push({type:'hit',subject:'surface',x:e.x,y:ground+.2,s:e.s,normal:{x:0,y:1,z:0},source:'stomp'});
  for(const t of run.enemyTanks){
   if(t.teleport||t.state==='destroyed'||t.state==='materializing')continue;
   if(Math.hypot(t.x-e.x,t.s-e.s)>=CRUSH.hitRadius+3.5)continue;
-  t.health=0;t.state='destroyed';t.canSee=false;t.memory=null;run.kills++;
+  struck=true;t.health=0;t.state='destroyed';t.canSee=false;t.memory=null;run.kills++;
   run.events.push({type:'destroyed',subject:'enemyTank',id:t.id,x:t.x,y:groundAt(worldFor(t),t.x,t.s),s:t.s,yaw:t.yaw,turretYaw:t.turretYaw,vx:0,vs:0,hit:{x:t.x,y:ground+2,z:-t.s},source:'stomp'});
  }
+ if(struck)hostileAct(run,e);
 }
 
 // The craft met a wall: `into` is the speed it lost there. Only the first contact
@@ -164,33 +160,28 @@ export function flyRecognizer(run,input,dt){
   // Lost with the Recognizer.
   leaveRecognizer(run);
   run.health=0;run.crushed=true;run.speed=0;
-  run.events.push({type:'destroyed',subject:'tank',x:run.x,y:groundAt(worldFor(run),run.x,run.s),s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:0,vs:0});
+  run.events.push({type:'destroyed',subject:'tank',x:run.x,y:groundAt(worldFor(run),run.x,run.s,run.groundY??null),s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:0,vs:0});
   return;
  }
  const leave=!!input.leaveCraft,leavePressed=leave&&!run.leaveWasDown;run.leaveWasDown=leave;
  const fire=!!input.fire,firePressed=(input.firePressed??(fire&&!run.stompWasDown));run.stompWasDown=fire;
- if(leavePressed&&!e.pilotStomp){leaveRecognizer(run);return;}
+ if(leavePressed&&!e.stomp){leaveRecognizer(run);return;}
  e.pilotFrom={x:e.x,s:e.s,y:e.y,yaw:e.yaw};   // where a collision this step puts it back
- if(!e.pilotStomp&&firePressed)e.pilotStomp={phase:'fold',started:run.time};
- if(e.pilotStomp){stomp(run,e,dt);return;}
+ if(!e.stomp&&firePressed)e.stomp={phase:'fold'};
+ if(e.stomp){stomp(run,e,dt);return;}
  const world=worldFor(e);
  // Turn and thrust.
- tryMove(e,{yaw:e.yaw-clamp(input.steer||0,-1,1)*PILOT.turnRate*dt});
- const throttle=clamp(input.throttle||0,-1,1);
  const boosting=run.turboRemaining>0,before=e.pilotSpeed||0;
- e.pilotSpeed=before+throttle*PILOT.acceleration*(boosting?TURBO.accelerationMultiplier:1)*dt;
- e.pilotSpeed*=Math.exp(-PILOT.drag*dt*(throttle?0:1));
- if(!throttle&&Math.abs(e.pilotSpeed)<PILOT.stopSpeed)e.pilotSpeed=0;
- // After a turbo, ease back to the normal top speed.
- const top=PILOT.maxSpeed*TURBO.speedMultiplier,ease=(top-PILOT.maxSpeed)/PILOT.turboEaseSeconds*dt;
- e.pilotSpeed=clamp(e.pilotSpeed,-PILOT.reverseSpeed,boosting?top:Math.max(PILOT.maxSpeed,before-ease));
+ e.pilotTurn=FLIGHT.rudder(e.pilotTurn||0,input,dt);
+ if(!tryMove(e,{yaw:e.yaw-e.pilotTurn*FLIGHT.turnRate*dt}))e.pilotTurn=0;
+ e.pilotSpeed=FLIGHT.speed(before,input,dt,{boosting});e.pilotAcceleration=(e.pilotSpeed-before)/dt;
  const dx=-Math.sin(e.yaw)*e.pilotSpeed*dt,ds=Math.cos(e.yaw)*e.pilotSpeed*dt;
  travel(run,e,dx,ds,dt);
  if(e.state==='destroyed')return;
  e.vx=-Math.sin(e.yaw)*e.pilotSpeed;e.vs=Math.cos(e.yaw)*e.pilotSpeed;
  // Climb and descend.
- const lift=clamp(input.lift||0,-1,1),floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
- e.vy+=(lift*PILOT.climbRate*(lift>0?stompRate(e):1)-e.vy)*Math.min(1,PILOT.climbResponse*dt);
+ const floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
+ e.vy=FLIGHT.climb(e.vy,input,dt,stompRate(e));
  const y=clamp(e.y+e.vy*dt,floor,ceiling);
  if(!tryMove(e,{y}))e.vy=0;
  if(e.y<=floor+1e-6&&e.vy<0)e.vy=0;

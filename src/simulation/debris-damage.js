@@ -16,7 +16,7 @@ export function recognizerBoxes(e){
 export function debrisVehicleTargets(run){
  const target=(key,e,boxes,y=e.y||0)=>({key,x:e.x,y,z:-e.s,yaw:e.yaw||0,velocity:{x:e.vx||0,y:e.vy||0,z:-(e.vs||0)},boxes});
  const targets=[];
- if(!run.crushed&&!run.teleport)targets.push(target('clu',{...run,vx:-Math.sin(run.yaw)*run.speed,vs:Math.cos(run.yaw)*run.speed},TANK_BOXES,0));
+ if(!run.crushed&&!run.teleport)targets.push(target('clu',{...run,vx:-Math.sin(run.yaw)*run.speed,vs:Math.cos(run.yaw)*run.speed},TANK_BOXES,run.raised?run.groundY:0));
  for(const e of [...run.recognizers,...run.enemyTanks]){
   if(e.teleport||e.state==='destroyed'||e.state==='materializing'||e.health<=0)continue;
   if(e.kind==='ground'){targets.push(target(`enemy:${e.id}`,e,TANK_BOXES,0));continue;}
@@ -45,7 +45,7 @@ export function applyDebrisImpacts(run,impacts){
   if(e.health>0)continue;
   const speed=e.speed||0;
   if(clu){run.crushed=true;run.speed=0;}else{e.state='destroyed';e.canSee=false;e.memory=null;run.kills++;}
-  run.events.push({type:'destroyed',subject,id:e.id,x:e.x,y:subject==='recognizer'?e.y:groundAt(worldFor(run),e.x,e.s),s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,fold:e.fold||0,
+  run.events.push({type:'destroyed',subject,id:e.id,x:e.x,y:subject==='recognizer'?e.y:groundAt(worldFor(run),e.x,e.s,e.groundY??null),s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,fold:e.fold||0,
    vx:clu?-Math.sin(e.yaw)*speed:e.vx,vs:clu?Math.cos(e.yaw)*speed:e.vs,vy:e.vy||0,hit,source:'debris'});
  }
 }

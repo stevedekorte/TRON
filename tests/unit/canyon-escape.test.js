@@ -6,6 +6,7 @@ import {toLocal,surveyHeight,PIT,pitFootprints} from '../../src/levels/canyon-es
 import {surfaceImpact} from '../../src/simulation/surface-impact.js';
 
 const cluWorld=()=>createScenario({layout:'blueprint',layoutSeed:1982,siteCount:4,centralLabyrinth:true,canyon:true}).world;
+const canyons=world=>(world.features??[]).filter(f=>f.kind==='canyonEscape').length;
 const site=world=>world.features.find(f=>f.kind==='canyonEscape');
 // Survey coordinates (the build script's) to the world.
 const at=(world,p)=>{const [X,S]=toLocal(p);return world.toWorld({x:X,s:S},site(world));};
@@ -24,8 +25,8 @@ function driveRoute(run,points,{seconds=120,speed=1}={}){
 }
 
 test('the canyon is hidden by default; only Clu\'s game can have it; it sits clear of the mazes and the arena, its pit cut from the Grid',()=>{
- assert.equal(createScenario({layout:'authored',siteCount:1}).world.features?.length??0,0);
- assert.equal(createScenario({layout:'blueprint',layoutSeed:1982,siteCount:4,centralLabyrinth:true}).world.features?.length??0,0,'hidden');
+ assert.equal(canyons(createScenario({layout:'authored',siteCount:1}).world),0);
+ assert.equal(canyons(createScenario({layout:'blueprint',layoutSeed:1982,siteCount:4,centralLabyrinth:true}).world),0,'hidden');
  for(const outerMazes of [false,true]){
   const world=createScenario({layout:'blueprint',layoutSeed:1982,siteCount:4,centralLabyrinth:true,outerMazes,canyon:true}).world;
   const [pit]=pitFootprints(world);

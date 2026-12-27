@@ -15,6 +15,7 @@
 import {isLive,damageVehicle} from './vehicle-damage.js';
 import {AIR_HULL} from './maneuver-geometry.js';
 import {RECOGNIZER_SCALE} from '../game/config.js';
+import {raiseMcpAlarm,updateMcpAlarm} from './mcp-alarm.js';
 // The plates are flat tiles (src/rendering/mcp-shield-tiles.js) in a 12-sided ring; what
 // shells and tanks meet is the thin curved band they stand in.
 const TILE_WIDTH=5.9,TILE_RADIUS=11.3;
@@ -47,7 +48,7 @@ const wrap=a=>a-TAU*Math.round(a/TAU);
 export function createMcpShield(world){
  const site=world?.MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);
  if(!site)return null;
- return {x:site.courtCenter.x,s:site.courtCenter.s,yaw:site.mcpTower.yaw??0,angle:0,spin:0,dart:null,exposedFor:0,whirl:0,said:{},
+ return {x:site.courtCenter.x,s:site.courtCenter.s,yaw:site.mcpTower.yaw??0,angle:0,spin:0,dart:null,exposedFor:0,whirl:0,said:{},alarm:null,
   plates:Array.from({length:MCP_SHIELD.plates},()=>({hits:0,alive:true,brokenAt:null}))};
 }
 
@@ -172,7 +173,7 @@ export function updateMcpShield(run,dt){
  const beam=mcpBeam(run);
  if(beam?.collectedAt!=null&&!run.won&&!run.crushed){run.won=true;run.speed=0;run.events.push({type:'victory'});return;}
  if(!run.crushed&&!run.won&&Math.hypot(run.x-shield.x,run.s-shield.s)<MCP_SHIELD.chamberRadius)say(run,'enter');
- steerMcpShield(shield,run,dt);
+ steerMcpShield(shield,run,dt);updateMcpAlarm(run);
  if(!run.crushed&&!run.teleport&&!run.won&&touchesShield(shield,run.x,run.s)){
   const speed=run.speed;
   run.health=0;run.crushed=true;run.speed=0;run.killedBy=null;
@@ -203,6 +204,7 @@ export function shellMeetsShield(run,shell,a,b){
  run.events.push({type:'hit',subject:'shieldPlate',index:hit.index,broke,...at});
  if(broke)run.events.push({type:'shieldPlateBroken',index:hit.index,...at});
  if(clus){
+  raiseMcpAlarm(run);
   say(run,shield.said.firstHit?'firstBreak':'firstHit');
   // Two neighbouring plates gone: a gap wide enough to drive through.
   const n=MCP_SHIELD.plates,gone=i=>!shield.plates[(i+n)%n].alive;

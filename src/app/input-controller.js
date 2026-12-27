@@ -62,6 +62,7 @@ export class InputController {
       aimPitch: run.gunner ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || this.touchAxes.aimPitch || 0 : 0,
       // Flying a stolen Recognizer: climb and descend on the aim keys; leave it with E.
       lift: run.pilot ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || 0 : 0,
+      extra: run.pilot ? Number(held('KeyL')) - Number(held('KeyJ')) : 0,   // turns harder
       leaveCraft: held('KeyE') || this.leaveQueued,
       // Take over a sleeping tank with Enter (tank-takeover.js).
       takeCraft: this.takeQueued,

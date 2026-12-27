@@ -39,6 +39,7 @@ const WALLS=shapes.map(({outline,holes=[],hidden=false,height=WALL_HEIGHT},id)=>
  return {id,c:id,r:0,hidden,points,holes:holePoints,edges:[...edges(points),...holePoints.flatMap(edges)],triangles,height,
  minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minS:Math.min(...points.map(p=>p.s)),maxS:Math.max(...points.map(p=>p.s))};
 });
+const HIGHEST=Math.max(...WALLS.map(w=>w.height));
 function insideWall(w,x,s){
  let inside=false;
  for(const {a,b,nx,ns} of w.edges){
@@ -64,7 +65,7 @@ for(let r=0;r<SIZE;r++)for(let c=0;c<SIZE;c++){const p=cellCenter(c,r);if(Math.a
 // Concave wall outlines retain their perimeter for driving. Their triangulation
 // is used only for segment/prism clipping, so notches remain open to sight/fire.
 function wallIntersection(a,b,padding=0,anyHit=false){
- if(Math.min(a.y,b.y)>WALL_HEIGHT+padding)return null;
+ if(Math.min(a.y,b.y)>HIGHEST+padding)return null;
  let nearest=null;
  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x),minS=Math.min(a.s,b.s),maxS=Math.max(a.s,b.s);
  for(const w of WALLS){

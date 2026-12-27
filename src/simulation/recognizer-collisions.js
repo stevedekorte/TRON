@@ -8,6 +8,7 @@ import {groundAt} from '../levels/ground.js';
 import {RECOGNIZER_SCALE,clamp} from '../game/config.js';
 import {damageVehicle,fullHealth,isLive} from './vehicle-damage.js';
 import {TANK_BOXES,recognizerBoxes} from './debris-damage.js';
+import {hostileAct} from './disguise.js';
 
 export const COLLISION=Object.freeze({
  minSpeed:6,                // m/s of closing speed: below it the vehicles only block each other
@@ -18,12 +19,12 @@ export const COLLISION=Object.freeze({
  reachMeters:20*RECOGNIZER_SCALE+8,   // centres farther apart than this can't touch a tank
 });
 
-const stomping=e=>!!e.pilotStomp||['fold','drop','hold'].includes(e.attack?.phase);
-const dropping=e=>e.pilotStomp?.phase==='drop'||e.attack?.phase==='drop';
+const stomping=e=>!!e.stomp||['fold','drop','hold'].includes(e.attack?.phase);
+const dropping=e=>e.stomp?.phase==='drop'||e.attack?.phase==='drop';
 
 // A vehicle as upright boxes: each a rectangle in (x, s) and a height range.
 function solids(run,v){
- const ground=v===run||v.kind==='ground',base=ground?groundAt(worldFor(run),v.x,v.s):v.y;
+ const ground=v===run||v.kind==='ground',base=ground?groundAt(worldFor(run),v.x,v.s,v.groundY??null):v.y;
  const c=Math.cos(v.yaw),n=Math.sin(v.yaw);
  return (ground?TANK_BOXES:recognizerBoxes(v)).map(({center:[x,y,z],half:[hx,hy,hz]})=>({
   x:v.x+c*x+n*z,s:v.s+n*x-c*z,axes:[[c,n],[n,-c]],half:[hx,hz],bottom:base+y-hy,top:base+y+hy}));
@@ -40,7 +41,7 @@ export function vehicleContact(run,a,b){
  return null;
 }
 const velocity=(run,v)=>v===run?{x:-Math.sin(run.yaw)*run.speed,s:Math.cos(run.yaw)*run.speed,y:0}:{x:v.vx||0,s:v.vs||0,y:v.kind==='ground'?0:v.vy||0};
-const middle=(run,v)=>v===run||v.kind==='ground'?groundAt(worldFor(run),v.x,v.s)+1.5:v.y-7*RECOGNIZER_SCALE;
+const middle=(run,v)=>v===run||v.kind==='ground'?groundAt(worldFor(run),v.x,v.s,v.groundY??null)+1.5:v.y-7*RECOGNIZER_SCALE;
 
 function collide(run,e,other){
  const ram=other===run&&run.recognizerRam?.id===e.id?run.recognizerRam.speed:0;
@@ -61,6 +62,9 @@ function collide(run,e,other){
   if(!braced[0])damageVehicle(run,e,share*fullHealth(run,e),at,{source:'collision',credit});
   if(!braced[1])damageVehicle(run,other,share*fullHealth(run,other),at,{source:'collision',credit});
   if(e.piloted||other.piloted)run.impact=1;
+  // Ramming one of the enemy gives the stolen craft away; being stomped by one is no news to them.
+  const stolen=e.piloted?e:other.piloted?other:null;
+  if(stolen&&other!==run&&!stomping(stolen===e?other:e))hostileAct(run,stolen);
  }
  // Survivors stop each other. A dropping Recognizer goes through what it crushes.
  if(!dropping(e))stop(run,e,-dx/length,-ds/length,closing);

@@ -21,16 +21,19 @@ import {prepareGroundTanks,updateGroundTanks,reactToGroundHit,createDormantTank}
 import {updateBitGuide,BIT} from './bit-guide.js';
 import {rollDeadEnds,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from './dead-ends.js';
 import {intercept} from './intercept.js';
-import {groundAt,groundPitch} from '../levels/ground.js';
+import {groundAt,groundPitch,groundUnder} from '../levels/ground.js';
 import {startFall,advanceFall} from './falls.js';
 import { TANK } from '../game/tank.js';
 import { config, CLU_HEALTH, CLU_WEAPON, GUNNER, gunnerAimScale, TURBO, RECOGNIZER_SCALE, clamp, damp, angleDelta } from '../game/config.js';
 import { createRecognizers, updateRecognizers, perceive, createParkedRecognizer } from './recognizers.js';
 import {createSuperTank} from './super-tank.js';
 import {updateRecognizerSwing} from './recognizer-swing.js';
+import {muzzleOf} from './tank-gunner.js';
+import {startTurbo,stopTurbo,rechargeTurbo,useTurbo} from './turbo.js';
 import {takeTank} from './tank-takeover.js';
 import {updateRecognizerCollisions} from './recognizer-collisions.js';
-import {tryCapture,flyRecognizer,leaveRecognizer,groundedRecognizers,PILOT} from './recognizer-pilot.js';
+import {tryCapture,flyRecognizer,leaveRecognizer,groundedRecognizers,pilotedRecognizer,PILOT} from './recognizer-pilot.js';
+import {damageVehicle} from './vehicle-damage.js';
 
 export function createRun(seed=randomSeed(),world=DEFAULT_WORLD,settings=null){return finishStartup(prepareRun(seed,world,settings));}
 export function createRunAsync(seed=randomSeed(),world=DEFAULT_WORLD,settings=null,yieldControl){return finishStartupAsync(prepareRun(seed,world,settings),yieldControl);}
@@ -38,7 +41,7 @@ function* prepareRun(seed,world,settings) {
   const config=settings?.vehicle||configFor(null);
   const {SPAWN}=world;
   const random=seededRandom(seed);
-  const run={...SPAWN,seed,inspection:false,teleportPads:createTeleportPads(world.MAZE_INSTANCES,world.WALL_HEIGHT),teleport:null,teleportArrival:null,teleportRevision:0,pursuitSeconds:0,reinforcementsSpawned:0,cruiseThrottle:false,gunner:false,mouseAim:null,turretLocked:false,gunnerLeveling:false,gunnerYawMotion:0,gunnerPitchMotion:0,gunnerZoom:GUNNER.minZoom,aimPitch:0,turretYaw:0,turretHeading:null,turretCentering:false,turboRemaining:0,turboCooldown:0,speed:0,steer:0,time:0,impact:0,status:'running',
+  const run={...SPAWN,seed,groundY:0,raised:false,inspection:false,teleportPads:createTeleportPads(world.MAZE_INSTANCES,world.WALL_HEIGHT),teleport:null,teleportArrival:null,teleportRevision:0,pursuitSeconds:0,reinforcementsSpawned:0,cruiseThrottle:false,gunner:false,mouseAim:null,turretLocked:false,gunnerLeveling:false,gunnerYawMotion:0,gunnerPitchMotion:0,gunnerZoom:GUNNER.minZoom,aimPitch:0,turretYaw:0,turretHeading:null,turretCentering:false,turboRemaining:0,turboCooldown:0,speed:0,steer:0,time:0,impact:0,status:'running',
     barrelJam:null,nextWallRamAt:-Infinity,carrierHealth:100,carrierHitAt:-Infinity,transferActive:false,carrierSearch:createCarrierSearch(),dataBeams:createDataBeams(random,world),mcpShield:createMcpShield(world),dataCollected:0,enemyTanks:yield* prepareGroundTanks(random,world,config),health:CLU_HEALTH.max,won:false,crushed:false,killedBy:null,cooldown:0,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,fireWasDown:false,recoil:0,shots:0,kills:0,projectiles:[],events:[],recognizers:createRecognizers(random,world),radio:[]};
   if(config.aiMode!=='classic'&&config.aiSmallEncounter){run.recognizers=run.recognizers.slice(0,2);run.enemyTanks=run.enemyTanks.filter(e=>e.role==='patrol'&&e.mazeId===0).slice(0,1);if(run.enemyTanks[0])Object.assign(run.enemyTanks[0],{id:100,index:0});}
   // Dead ends of the central labyrinth: dormant tanks and power-ups (dead-ends.js).
@@ -49,25 +52,16 @@ function* prepareRun(seed,world,settings) {
   for(const spot of deadEnds.recognizers)run.recognizers.push(createParkedRecognizer(spot,run.recognizers.length,world,dormantRandom));
   if(deadEnds.superTank)run.enemyTanks.push(createSuperTank(deadEnds.superTank,world,dormantRandom));
   Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,powerUpNotice:null,bit:null,bitNextAt:BIT.firstSeconds});
+  // The high road's reward (levels/high-road.js).
+  const highRoad=smallEncounter?null:world.features?.find(f=>f.kind==='highRoad');
+  if(highRoad){const p=highRoad.source.PRIZE;run.powerUps.push({id:run.powerUps.length,...p,...world.toWorld(p,highRoad),deadEnd:null,takenAt:null});}
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
   return attachWorld(run,world);
 }
 
-export function boostTank(run){
-  if(run.crushed||run.teleport||run.transferActive||run.turboRemaining>0)return false;
-  const available=TURBO.duration*clamp(1-run.turboCooldown/TURBO.rechargeSeconds,0,1);
-  if(available<=1e-8)return false;
-  run.turboRemaining=available;run.turboCooldown=TURBO.rechargeSeconds;
-  return true;
-}
-
-export function stopTankTurbo(run){
- if(run.turboRemaining<=0)return false;
- // Return unused boost time to the reserve instead of discarding the charge.
- run.turboCooldown=clamp(run.turboCooldown-run.turboRemaining/TURBO.duration*TURBO.rechargeSeconds,0,TURBO.rechargeSeconds);
- run.turboRemaining=0;return true;
-}
+export const boostTank=run=>!run.crushed&&!run.teleport&&!run.transferActive&&startTurbo(run);
+export const stopTankTurbo=stopTurbo;
 
 // Opening pursuit is a real initial sighting, not a scripted tracking target.
 export function startPursuit(run){
@@ -83,6 +77,9 @@ export function startPursuit(run){
   }
 }
 
+/** Are these two tanks on the same surface, not one over the other (the high road)? */
+export const sameLevel=(a,b)=>Math.abs(groundUnder(a)-groundUnder(b))<4;
+
 // Sweep in substeps smaller than the hull radius, with circle/box wall sliding.
 export function moveTank(run,dx,ds) {
  const config=configFor(run);
@@ -91,9 +88,9 @@ export function moveTank(run,dx,ds) {
   let hit=false;
   for(let i=0;i<steps;i++) {
     const oldX=run.x,oldS=run.s;run.x+=dx/steps;run.s+=ds/steps;
-    if(run.enemyTanks?.some(e=>!e.teleport&&e.state!=='destroyed'&&Math.hypot(e.x-run.x,e.s-run.s)<radius*2)){run.x=oldX;run.s=oldS;hit=true;continue;}
+    if(run.enemyTanks?.some(e=>sameLevel(run,e)&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(e.x-run.x,e.s-run.s)<radius*2)){run.x=oldX;run.s=oldS;hit=true;continue;}
     // A Recognizer standing on the ground (parked, or at the bottom of a stomp): its folded legs are solid.
-    const legs=run.recognizers&&groundedRecognizers(run).find(e=>Math.hypot(e.x-run.x,e.s-run.s)<radius+PILOT.columnRadius);
+    const legs=run.recognizers&&groundedRecognizers(run).find(e=>!run.raised&&Math.hypot(e.x-run.x,e.s-run.s)<radius+PILOT.columnRadius);
     if(legs){run.recognizerRam={id:legs.id,speed:Math.abs(run.speed)};run.x=oldX;run.s=oldS;hit=true;continue;}
     if(run.enemyTanks){
       for(let pass=0;pass<6;pass++){
@@ -118,17 +115,12 @@ export function moveTank(run,dx,ds) {
 
 // Match the current model adapter's turret pivot and level muzzle in meters.
 export function cannonPose(run) {
-  const world=worldFor(run),ground=groundAt(world,run.x,run.s);
+  const world=worldFor(run),ground=groundUnder(run);
   if(run.boss){const [a,b]=bossMuzzlePoses(run);return {...a,x:(a.x+b.x)/2,s:(a.s+b.s)/2,y:a.y+ground};}
-  const yaw = run.yaw + run.turretYaw;
-  const mx=TANK.muzzle[0]-TANK.pivot[0], mz=TANK.muzzle[2]-TANK.pivot[2];
-  const tx = Math.cos(run.turretYaw) * mx + Math.sin(run.turretYaw) * mz;
-  const tz = -Math.sin(run.turretYaw) * mx + Math.cos(run.turretYaw) * mz;
-  const bx = TANK.pivot[0] + tx, bz = TANK.pivot[2] + tz;
-  const x=run.x + Math.cos(run.yaw)*bx + Math.sin(run.yaw)*bz, s=run.s + Math.sin(run.yaw)*bx - Math.cos(run.yaw)*bz;
+  const {x,s,yaw}=muzzleOf(run);
   // On a slope (the MCP's plinth) the muzzle rises or falls with the hull.
   const reach=-(x-run.x)*Math.sin(yaw)+(s-run.s)*Math.cos(yaw);
-  return {x,s,y:TANK.muzzle[1]+ground+Math.tan(groundPitch(world,run.x,run.s,yaw))*reach,yaw};
+  return {x,s,y:TANK.muzzle[1]+ground+Math.tan(groundPitch(world,run.x,run.s,yaw,run.groundY??null))*reach,yaw};
 }
 
 export function cannonTarget(run) {
@@ -149,7 +141,7 @@ export function cannonTarget(run) {
     if(!best||error<best.error)best={...aim,id:e.id,distance,error,lock:true,verticalAssist:e.kind!=='ground'};
   }
   // Unaimed shots leave along the barrel: level, or tilted with the hull on a slope.
-  return best||{id:null,x:pose.x-Math.sin(pose.yaw)*160,s:pose.s+Math.cos(pose.yaw)*160,y:pose.y+Math.tan(groundPitch(worldFor(run),run.x,run.s,pose.yaw))*160,distance:160,lock:false};
+  return best||{id:null,x:pose.x-Math.sin(pose.yaw)*160,s:pose.s+Math.cos(pose.yaw)*160,y:pose.y+Math.tan(groundPitch(worldFor(run),run.x,run.s,pose.yaw,run.groundY??null))*160,distance:160,lock:false};
 }
 
 export function updateWeapons(run,input,dt) {
@@ -208,12 +200,15 @@ export function updateWeapons(run,input,dt) {
       const shotFrom={x:p.x,y:p.y,z:-p.s};
       Object.assign(p,next);
       if(p.faction==='enemy'){
-        const world=worldFor(run),under=v=>groundAt(world,v.x,v.s);
+        // Shot at the Recognizer Clu has stolen (disguise.js).
+        const craft=p.craft!=null&&p.craft===run.pilot?.id?pilotedRecognizer(run):null;
+        if(craft&&enemyHitPart(craft,p)){p.life=0;run.impact=1;damageVehicle(run,craft,1,{x:p.x,y:p.y,s:p.s},{source:'cannon'});continue;}
+        const under=groundUnder;
         if(run.enemyTanks.some(e=>e.id!==p.owner&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(p.x-e.x,p.s-e.s)<3.5&&p.y<under(e)+3.5)){p.life=0;continue;}
-        if(!run.crushed&&!run.teleport&&Math.hypot(p.x-run.x,p.s-run.s)<3.5&&p.y<under(run)+3.5){
+        if(!run.crushed&&!run.teleport&&Math.hypot(p.x-run.x,p.s-run.s)<3.5&&p.y<under(run)+3.5&&p.y>under(run)-1){
           p.life=0;if(run.inspection)continue;
           run.health=Math.max(0,run.health-1);run.impact=1;run.events.push({type:'hit',subject:'tank',shotFrom,fatal:run.health<=0,x:p.x,y:p.y,s:p.s});
-          if(run.health<=0){const speed=run.speed;run.killedBy=p.owner??null;run.crushed=true;run.speed=0;run.events.push({type:'destroyed',subject:'tank',x:run.x,y:groundAt(worldFor(run),run.x,run.s),s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:p.x,y:p.y,z:-p.s}});}
+          if(run.health<=0){const speed=run.speed;run.killedBy=p.owner??null;run.crushed=true;run.speed=0;run.events.push({type:'destroyed',subject:'tank',x:run.x,y:groundUnder(run),s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,vx:-Math.sin(run.yaw)*speed,vs:Math.cos(run.yaw)*speed,hit:{x:p.x,y:p.y,z:-p.s}});}
         }
         continue;
       }
@@ -252,7 +247,7 @@ export function step(run,input,dt) {
   if(!pilotInput)run.leaveWasDown=!!input.leaveCraft;
   if(!run.teleport)beginDataTransfer(run);
   if(run.transferActive&&!run.crushed){input={...input,throttle:0,steer:0};run.speed=0;run.steer=0;run.turboRemaining=0;run.cruiseThrottle=false;}
-  run.turboCooldown=run.turboCooldown<=dt+1e-8?0:run.turboCooldown-dt;
+  rechargeTurbo(run,dt);
   run.time+=dt;run.impact=Math.max(0,run.impact-dt*2.5);
   const contactPoseBefore=tankContactPose(run);
   const hullYawBefore=run.yaw,aimScale=run.gunner?gunnerAimScale(run.gunnerZoom):1;
@@ -301,7 +296,7 @@ export function step(run,input,dt) {
   const throttle=input.throttle||0;
   if(throttle<0)run.cruiseThrottle=false;
   const acceleration=config.acceleration*(boosting?TURBO.accelerationMultiplier:1);
-  run.turboRemaining=run.turboRemaining<=dt+1e-8?0:run.turboRemaining-dt;
+  useTurbo(run,dt);
   if(throttle>0)run.speed+=(run.speed<0?config.braking:acceleration)*dt;
   else if(throttle<0)run.speed-=(run.speed>0?config.braking:acceleration*.6)*dt;
   else run.speed=Math.sign(run.speed)*Math.max(0,Math.abs(run.speed)-config.drag*dt);

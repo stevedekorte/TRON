@@ -23,7 +23,7 @@ export function spotlightOnTarget(e,target){
  const beam=e.spotlight;if(!beam)return false;
  const origin=projectorOrigin(e),dx=target.x-origin.x,ds=target.s-origin.s,dy=2.8-origin.y,distance=Math.hypot(dx,ds,dy);
  const yaw=-Math.atan2(dx,ds),pitch=Math.atan2(dy,Math.hypot(dx,ds));
- return distance<=MAZE_LENGTH&&Math.abs(angleDelta(beam.yaw,yaw))*Math.cos(pitch)<SEARCHLIGHT.lockAngle&&Math.abs(beam.pitch-pitch)<SEARCHLIGHT.lockAngle&&lineOfSight(origin,{x:target.x,s:target.s,y:2.8+groundAt(worldFor(e),target.x,target.s)});
+ return distance<=MAZE_LENGTH&&Math.abs(angleDelta(beam.yaw,yaw))*Math.cos(pitch)<SEARCHLIGHT.lockAngle&&Math.abs(beam.pitch-pitch)<SEARCHLIGHT.lockAngle&&lineOfSight(origin,{x:target.x,s:target.s,y:2.8+groundAt(worldFor(e),target.x,target.s,target.groundY??null)});
 }
 // Only stored visual observations steer the projector. Hidden Clu state never enters here.
 export function updateSpotlight(e,now,dt){

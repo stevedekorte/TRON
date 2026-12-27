@@ -17,7 +17,8 @@ const raceWorlds=new WeakMap();
 // switched on (src/game/exit-route.js), so the simulation never loads it otherwise.
 let outsideRouteContact=null;
 export const installOutsideRouteContact=contact=>{outsideRouteContact=contact;};
-export const attachCycleWorld=(race,world)=>raceWorlds.set(race,world);
+// Cycles have their own arena walls, with breaches (arena-breaches.js), not the world's solid ones.
+export const attachCycleWorld=(race,world)=>raceWorlds.set(race,world?.withoutFeature?.('arena')??world);
 const side=C.halfCells*2+1;
 const cell=(x,z)=>(Math.round(z)+C.halfCells)*side+Math.round(x)+C.halfCells;
 const inside=(x,z)=>Math.abs(x)<=C.halfCells&&Math.abs(z)<=C.halfCells;
@@ -49,7 +50,7 @@ export function createCycleRace(world,seed=1982){
   const site=arenaSite(world);
   if(!site)return null;
   const r={site,seed:seed>>>0,round:0,scores:[0,0,0,0],time:0};
-  raceWorlds.set(r,world);resetCycleRound(r);return r;
+  attachCycleWorld(r,world);resetCycleRound(r);return r;
 }
 export function configureCycleMatch(r,matchIndex){
  r.teamCount=matchIndex===0?2:2+Math.floor(random(r)*3);

@@ -7,6 +7,7 @@
 // e.s stay the hanging-straight position. Collisions with walls and vehicles use that
 // level hull, so a craft is held straight where the swinging one would not fit.
 import {clamp} from '../game/config.js';
+import {leanPiloted} from './recognizer-pilot.js';
 import {worldFor} from '../levels/scenario.js';
 import {groundAt} from '../levels/ground.js';
 import {AIR_HULL,aircraftPoseClear} from './maneuver-geometry.js';
@@ -37,7 +38,7 @@ export function swungPosition(e){
 
 // How much of the swing there is room for, 0 to 1.
 function freedom(e){
- if(e.attack||e.pilotStomp||e.dormant)return 0;
+ if(e.attack||e.stomp||e.dormant)return 0;
  const world=worldFor(e);
  const soles=e.y-AIR_HULL.bottom;
  // Above the walls there is always room; lower down, only well clear of them.
@@ -50,6 +51,9 @@ export function updateRecognizerSwing(recognizers,dt){
  for(const e of recognizers){
   const vx=e.vx||0,vs=e.vs||0,last=e.swingVelocity??{x:vx,s:vs};e.swingVelocity={x:vx,s:vs};
   if(e.state==='destroyed'||e.teleport)continue;
+  // Under a pilot's hand it leans as he steers it.
+  if(e.piloted){leanPiloted(e,dt,freedom(e));e.rollVelocity=0;continue;}
+  e.pitch=0;
   const ax=(vx-last.x)/dt,as=(vs-last.s)/dt,speed=Math.hypot(vx,vs);
   const t=clamp((speed-SWING.straightSpeed)/(SWING.fullSpeed-SWING.straightSpeed),0,1);
   let pull=0;

@@ -11,7 +11,7 @@ export function visibleAutoplayEnemies(run) {
         !e.teleport &&
         !['materializing', 'destroyed'].includes(e.state) &&
         distance(run, e) <= AUTOPLAY.visionMeters &&
-        lineOfSight({ ...run, y: 2.8 + groundAt(worldFor(run), run.x, run.s) }, { x: e.x, s: e.s, y: e.kind === 'ground' ? 2.3 + groundAt(worldFor(run), e.x, e.s) : e.y + 1 }),
+        lineOfSight({ ...run, y: 2.8 + groundAt(worldFor(run), run.x, run.s, run.groundY ?? null) }, { x: e.x, s: e.s, y: e.kind === 'ground' ? 2.3 + groundAt(worldFor(run), e.x, e.s) : e.y + 1 }),
     )
     .map((e) => ({
       id: e.id,

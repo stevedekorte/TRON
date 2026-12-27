@@ -9,7 +9,7 @@ import {configFor} from '../game/config.js';
 import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {hearingGoal} from './hearing.js';
 import {tacticalEnabled,navigateTactical} from './tactical.js';
-import {aircraftSweepClear} from './maneuver-geometry.js';
+import {aircraftSweepClear,AIR_HULL} from './maneuver-geometry.js';
 import {patrolChoices} from './patrol-decisions.js';
 import {CARRIER,carrierFor,airEscortSlot} from '../game/carrier.js';
 import {RECOGNIZER_STARTS,recognizerStarts} from '../game/recognizer-roster.js';
@@ -21,7 +21,9 @@ import {advanceFlightToward,advanceFlight,advanceYaw,advanceLift,FLIGHT,flightFo
 import {beginCrush,advanceCrush,resolveCrush,CRUSH,stompTarget,stompApproach} from './crush.js';
 const {MAZE_LENGTH}=DEFAULT_WORLD;
 import { config, RECOGNIZER_SCALE, angleDelta, clamp } from '../game/config.js';
-import {groundAt} from '../levels/ground.js';
+import {groundAt,groundUnder} from '../levels/ground.js';
+import {quarryOf,suspect} from './disguise.js';
+import {aroundTower,holdOutsideTower} from './tower-clearance.js';
 
 // A tank that spots Clu without a fresh firsthand fix is surprised: its turret
 // holds still this long (longer when Clu appears behind it) before tracking.
@@ -72,8 +74,9 @@ function idleParked(e,run,dt){
 export function canSeeClu(e,clu) {
  const {lineOfSight,MAZE_LENGTH}=worldFor(e);
   if(clu.crushed||clu.teleport)return false;
-  const dx=clu.x-e.x,ds=clu.s-e.s,distance=Math.hypot(dx,ds);
-  if(Math.hypot(distance,e.y-2.8)>MAZE_LENGTH)return false;
+  // `clu` is his tank, on the ground, or the Recognizer he has stolen (disguise.js).
+  const dx=clu.x-e.x,ds=clu.s-e.s,distance=Math.hypot(dx,ds),level=clu.craft!=null?clu.y:2.8+groundUnder(clu);
+  if(Math.hypot(distance,e.y-level)>MAZE_LENGTH)return false;
   // Downward vision includes the area immediately under the craft.
   const bearing=-Math.atan2(dx,ds),nearRange=e.kind==='ground'?SENSORS.groundNearRange:Math.max(24,(e.y-CRUSH.soleHeight)*.9);
   const hullError=Math.abs(angleDelta(e.yaw,bearing));
@@ -83,12 +86,13 @@ export function canSeeClu(e,clu) {
   if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
   if(e.dormant&&e.leftBehind)return false;
   if(e.dormant&&(e.kind!=='ground'||e.boss)&&(clu.cloakUntil??0)>(clu.time??0))return false;
-  return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:2.8+groundAt(worldFor(e),clu.x,clu.s)});
+  return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:level});
 }
 function remember(e,sighting,now) {
   if(e.targetGone)return;
   if(now-sighting.seenAt>SENSORS.memorySeconds||e.memory&&e.memory.seenAt>=sighting.seenAt)return;
   if(e.kind==='ground'&&(!e.memory||Math.hypot(sighting.x-e.memory.x,sighting.s-e.memory.s)>12))e.nextRoute=0;
+  if(sighting.craft!=null)suspect(e,sighting.craft,now);
   raiseAlert(e,sighting.seenAt);e.memory={...sighting};e.goal=null;e.goalUntil=0;e.searchIndex=0;
 }
 // Synchronize at activation, after the arrival animation has finished. These
@@ -115,8 +119,10 @@ export function perceive(e,clu,now) {
   if(now<e.nextSense)return;
   if(clu.crushed&&canSeeClu(e,{x:clu.x,s:clu.s})){retireTarget(e);return;}
   e.nextSense=now+SENSORS.interval;
-  const visible=canSeeClu(e,clu),searching=e.kind!=='ground'&&(e.spotlight?.phase==='acquire'||!e.spotlight&&searchlightStrength(e,now)>0);
-  const observation=visible?{x:clu.x,s:clu.s,vx:-Math.sin(clu.yaw)*clu.speed,vs:Math.cos(clu.yaw)*clu.speed,seenAt:now,source:e.id}:null;
+  // No searchlight is needed to know a Recognizer in the air.
+  if(clu.craft!=null)e.spotlight=null;
+  const visible=canSeeClu(e,clu),searching=clu.craft==null&&e.kind!=='ground'&&(e.spotlight?.phase==='acquire'||!e.spotlight&&searchlightStrength(e,now)>0);
+  const observation=visible?{x:clu.x,s:clu.s,vx:-Math.sin(clu.yaw)*clu.speed,vs:Math.cos(clu.yaw)*clu.speed,seenAt:now,source:e.id,...(clu.craft!=null&&{craft:clu.craft,y:clu.y,vy:clu.vy}),...(clu.raised&&{level:clu.groundY})}:null;
   const previouslyVisible=e.canSee;
   e.canSee=false;
   if(searching){
@@ -148,12 +154,13 @@ export function perceive(e,clu,now) {
 /** What a radio report tells its receiver: roughly where, not exactly where or how fast. */
 export function radioSighting(receiver,sighting){
   const {freePosition}=worldFor(receiver);
+  if(sighting.placed)return {...sighting,secondhand:true};
   let seed=(Math.imul(receiver.id+1,2654435761)^Math.round(sighting.seenAt*1000))>>>0;
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
   for(let i=0;i<RADIO_REPORT.attempts;i++){
     const angle=random()*Math.PI*2,radius=Math.sqrt(random())*RADIO_REPORT.uncertaintyMeters;
     const x=sighting.x+Math.cos(angle)*radius,s=sighting.s+Math.sin(angle)*radius;
-    if(freePosition(x,s,4))return {...sighting,x,s,vx:0,vs:0,secondhand:true};
+    if(sighting.craft!=null||freePosition(x,s,4))return {...sighting,x,s,vx:0,vs:0,secondhand:true};
   }
   return {...sighting,vx:0,vs:0,secondhand:true};
 }
@@ -163,7 +170,7 @@ export function predict(memory,now,world=DEFAULT_WORLD) {
   const age=clamp(now-memory.seenAt,0,SENSORS.predictionSeconds),steps=Math.max(1,Math.ceil(age*30));
   for(let i=0;i<steps;i++) {
     const nx=x+memory.vx*age/steps,ns=s+memory.vs*age/steps;
-    if(!freePosition(nx,ns,3.5))break;
+    if(memory.craft==null&&!freePosition(nx,ns,3.5))break;
     x=nx;s=ns;
   }
   return {x,s};
@@ -214,7 +221,7 @@ export function navigate(e,now,dt,others) {
     }
   }
   const formation=!e.attackAssignment&&(e.state==='pursue'||e.state==='investigate')?formationTarget(e,others,e.goal,radioRangeFor(e)):null;
-  const destination=supportingAttack(e)&&e.memory?attackSupportGoal(e,e.memory):formation||e.goal;
+  const destination=aroundTower(towerOf(e),e,supportingAttack(e)&&e.memory?attackSupportGoal(e,e.memory):formation||e.goal);
   const dx=destination.x-e.x,ds=destination.s-e.s,distance=Math.hypot(dx,ds);
   if(supportingAttack(e)&&distance<18){advanceYaw(e,dt);advanceFlight(e,dt,0,1);advanceLift(e,dt,WALL_HEIGHT+22*RECOGNIZER_SCALE+7);return;}
   const observedDistance=e.memory?Math.hypot(e.memory.x-e.x,e.memory.s-e.s):Infinity;
@@ -254,9 +261,12 @@ export function navigate(e,now,dt,others) {
   const hold=settling||yielding;
   advanceFlightToward(e,dt,headingX,headingS,hold?0:targetSpeed);
   // Feet clear the slabs, so patrols can physically fly across the whole maze.
-  const altitude=WALL_HEIGHT+22*RECOGNIZER_SCALE+7+(e.state==='wander'?7:0)+Math.sin(now*.4+e.id)*1.8;
+  let altitude=WALL_HEIGHT+22*RECOGNIZER_SCALE+7+(e.state==='wander'?7:0)+Math.sin(now*.4+e.id)*1.8;
+  // Above a stolen Recognizer, to stomp it.
+  if(e.memory?.craft!=null)altitude=Math.max(altitude,Math.min(WALL_HEIGHT+110,e.memory.y+AIR_HULL.bottom+AIR_HULL.top+5));
   advanceLift(e,dt,altitude);
 }
+const towerOf=e=>{const m=worldFor(e).MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);return m?{x:m.courtCenter.x,s:m.courtCenter.s,yaw:m.mcpTower.yaw??0}:null;};
 export function updateRecognizers(run,dt) {
   // A Recognizer Clu is flying (recognizer-pilot.js) is his, not the enemy's.
   const now=run.time,active=[...run.recognizers,...(run.enemyTanks||[])].filter(e=>!e.teleport&&!e.piloted&&e.state!=='destroyed'&&e.state!=='materializing');
@@ -268,7 +278,7 @@ export function updateRecognizers(run,dt) {
     if(receiver){if(message.kind==='neutralized')retireTarget(receiver);else remember(receiver,radioSighting(receiver,message.sighting),now);}
   }
   run.radio=waiting;
-  for(const e of active){updateSpotlight(e,now,dt);perceive(e,run,now);}
+  for(const e of active){updateSpotlight(e,now,dt);perceive(e,quarryOf(run,e),now);}
   // Share confirmed destruction through the same delayed, range-limited radio.
   for(const e of active)if(e.targetGone&&!e.neutralizationSent){
     for(const other of active)if(other!==e&&!other.targetGone&&Math.hypot(other.x-e.x,other.s-e.s,other.y-e.y)<=radioRangeFor(e))
@@ -289,7 +299,7 @@ export function updateRecognizers(run,dt) {
     updateRecognizerTurbo(e,now,dt,!toCarrier&&!toArena);
     if(toArena){flyArenaPatrol(e,now,dt);continue;}
     e.arenaPatrolling=false;
-    (toCarrier?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));resolveCrush(run,e);}
+    (toCarrier?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));holdOutsideTower(towerOf(e),e,dt);resolveCrush(run,e);}
   // Physical clearance backs up steering avoidance when several observers converge.
   // Shoulder width and physical spacing grow together with model scale.
   const separation=48*RECOGNIZER_SCALE;

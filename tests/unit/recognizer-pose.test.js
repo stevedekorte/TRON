@@ -5,7 +5,7 @@ const old={id:1,x:0,y:20,s:0,yaw:Math.PI-.02,fold:0,state:'wander'};
 const current={...old,x:2,y:22,s:4,yaw:-Math.PI+.02,roll:.2,fold:1};
 test('recognizer render poses interpolate position, fold and shortest yaw without mutating simulation',()=>{
  const pose=recognizerPose(current,old,.5);
- assert.deepEqual(pose,{x:1,y:21,s:2,yaw:Math.PI,roll:.1,fold:.5});
+ assert.deepEqual(pose,{x:1,y:21,s:2,yaw:Math.PI,roll:.1,pitch:0,fold:.5});
  assert.equal(current.x,2);assert.equal(old.x,0);
  assert.equal(recognizerPose(current,old,1),current);
 });

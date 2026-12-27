@@ -3,6 +3,8 @@ import * as authored from './authored-maze.js';
 import {blueprintSource} from './blueprint-source.js';
 import * as labyrinth from './labyrinth-maze.js';
 import * as canyonEscape from './canyon-escape.js';
+import * as arenaWalls from './arena-walls.js';
+import * as highRoad from './high-road.js';
 
 // Clu's game: the film's canyon escape stands in its pit on the open Grid, east of
 // Clu's start and south of the labyrinth (src/levels/canyon-escape.js). Its entrance
@@ -45,7 +47,7 @@ export function scenarioSpec({
 export function createScenario(options = {}) {
   const spec = scenarioSpec(options);
   const base = spec.layout === 'blueprint' ? blueprintSource(spec.outerMazes) : authored;
-  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,spec.centralLabyrinth?labyrinth:null,spec.outerMazes,spec.centralLabyrinth&&spec.canyon?canyonFeatures:[]);
+  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,spec.centralLabyrinth?labyrinth:null,spec.outerMazes,spec.centralLabyrinth?instances=>[...(spec.canyon?canyonFeatures(instances):[]),...arenaWalls.arenaFeatures(arenaWalls,instances),...highRoad.highRoadFeatures(highRoad,instances)]:[]);
   const FLOOR_HALF = base.FLOOR_HALF || [base.HALF, base.HALF];
   const MAZE_LENGTH = Math.max(
     2 * FLOOR_HALF[0] * Math.hypot(base.BASIS.a, base.BASIS.c),

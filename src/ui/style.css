@@ -110,6 +110,8 @@ body.cycle-loading::after{content:'';position:fixed;inset:0;z-index:20;backgroun
 #power-up-status{white-space:pre-line}
 #power-up-status[hidden],body.playing-cycle #power-up-status{display:none}
 #power-up-status .repair{color:#5dff9a}#power-up-status .rapidFire{color:#ff5ad1}#power-up-status .radar{color:#ffe45c}#power-up-status .cloak{color:#b08cff}
+/* FilmTerminal is a color font: its red comes from its palette (terminal.css). The backing keeps it readable against the MCP's tower. */
+#power-up-status .alarm{color:#ff6a4a;font-palette:--terminal-red;background:#000a;box-shadow:0 0 0 .3em #000a}
 .sim-hint,#cycle-controls{left:24px;right:calc(12 * var(--game-font-size) + 48px)}
 .system-notice.transient{animation:jev-notice-fade 4s linear forwards}
 .system-notice.transient span{display:none}

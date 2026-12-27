@@ -66,7 +66,7 @@ export class PowerUps{
       solid.add(new THREE.LineSegments(look.edges,edgeMaterial),new THREE.Mesh(look.fill,look.fillMaterial));
       const mark=new LineSegments2(look.markEdges,new LineMaterial({color:RADAR_MARK.color,linewidth:RADAR_MARK.widthPixels,transparent:true,depthTest:false,depthWrite:false,fog:false}));
       mark.name='Radar mark';mark.renderOrder=20;mark.visible=false;solid.add(mark);
-      root.add(solid);root.position.set(p.x,0,-p.s);
+      root.add(solid);root.position.set(p.x,p.y??0,-p.s);   // y: on top of the walls (levels/high-road.js)
       this.group.add(root);
       this.items.push({p,root,solid,mark,edgeMaterial,phase:p.id*1.7});
     }
@@ -85,7 +85,7 @@ export class PowerUps{
       solid.position.y=L.hoverMeters+Math.sin((t*L.bobHz+item.phase)*Math.PI*2)*L.bobMeters;
       solid.rotation.set(.45,t*L.spinRadiansPerSecond+item.phase,.25);
       solid.children[1].visible=age==null;
-      const seen=radarFrom&&age==null?radarMark(Math.hypot(p.x-radarFrom.x,solid.position.y-radarFrom.y,-p.s-radarFrom.z)):null;
+      const seen=radarFrom&&age==null?radarMark(Math.hypot(p.x-radarFrom.x,root.position.y+solid.position.y-radarFrom.y,-p.s-radarFrom.z)):null;
       mark.visible=!!seen;
       if(seen){mark.scale.setScalar(seen.scale);mark.material.opacity=seen.opacity;}
       if(age==null){solid.scale.setScalar(1);edgeMaterial.opacity=1;continue;}

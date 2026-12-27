@@ -40,6 +40,8 @@ const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mc
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
 import { MCP_FALL_SOUND, mcpFallSamples } from './mcp-fall.js';
+import { SHIELD_SOUND, shieldCrackSamples, createRingHum, playMcpAlarm } from './shield-sounds.js';
+import { MCP_SHIELD } from '../simulation/mcp-shield.js';
 import { TANK_EXPLOSION, tankExplosionSamples } from './tank-explosion.js';
 import { RECOGNIZER_STARTS, recognizerStarts } from '../game/recognizer-roster.js';
 import { CARRIER, carrierFor } from '../game/carrier.js';
@@ -167,6 +169,8 @@ export class Sound {
     this.carrierFilter.connect(this.carrierEmitter.input);
     this.beamEmitter = stereoEmitter(c, this.master, MCP_BEAM_SOUND.refDistance);
     this.beamEmitter.gain.gain.value = 0;
+    this.ringEmitter = stereoEmitter(c, this.master, SHIELD_SOUND.hum.refDistance);
+    this.ringHum = createRingHum(c, this.ringEmitter);
     this.tankEmitter = stereoEmitter(c, this.master, 18);
     this.tankEmitter.gain.gain.value = 1;
     this.turretServo = createTurretServo(c, this.tankEmitter.input);
@@ -353,6 +357,10 @@ export class Sound {
       now,
       0.3,
     );
+    // Its shield's ring: heard only while it turns.
+    if (tower) this.ringEmitter.position(tower.x, SHIELD_SOUND.hum.y, -tower.s, 0);
+    this.ringHum.set(tower ? Math.min(1, Math.abs(tower.spin) / MCP_SHIELD.maxSpin) : 0,
+      !!tower && playing && !cycleMode && !run.won && tower.plates.some((p) => p.alive) && beamDistance < SHIELD_SOUND.hum.fromMeters);
     this.tankEmitter.position(run.x, 1.5, -run.s, run.yaw);
     if (l.positionX) {
       l.positionX.value = ear.x;
@@ -502,6 +510,36 @@ export class Sound {
       gain.connect(this.master);
       const source = this.source(this.mcpFallBuffer, gain);
       source.onended = () => { source.disconnect(); gain.disconnect(); this.sources.delete(source); };
+      return;
+    }
+    if (type === 'mcpAlarm') {
+      playMcpAlarm(this.context, this.master);
+      return;
+    }
+    // Hitting a plate is heard as its breaking, below.
+    if (type === 'hit' && event?.subject === 'shieldPlate' && event.broke) return;
+    if (type === 'disguiseBlown') {
+      playPowerUp(this.context, this.master, 'cloak');
+      return;
+    }
+    if (type === 'shieldPlateBroken') {
+      if (!this.shieldCrackBuffer) {
+        const channels = shieldCrackSamples();
+        this.shieldCrackBuffer = this.context.createBuffer(2, channels[0].length, SHIELD_SOUND.crack.rate);
+        channels.forEach((a, i) => this.shieldCrackBuffer.copyToChannel(a, i));
+      }
+      const emitter = stereoEmitter(this.context, this.master, SHIELD_SOUND.crack.refDistance);
+      emitter.gain.gain.value = SHIELD_SOUND.crack.gain;
+      emitter.position(event.x, event.y, -event.s, 0);
+      const source = this.source(this.shieldCrackBuffer, emitter.input);
+      source.playbackRate.value = 0.9 + Math.random() * 0.25;
+      source.onended = () => {
+        source.disconnect();
+        emitter.input.disconnect();
+        emitter.panners.forEach((p) => p.disconnect());
+        emitter.gain.disconnect();
+        this.sources.delete(source);
+      };
       return;
     }
     if (type === 'bitAnswer') {

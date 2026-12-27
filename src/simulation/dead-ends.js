@@ -23,7 +23,8 @@
 // A power-up belongs to the vehicle that touches it, not to Clu: his tank's are kept in the
 // run's fields, a Recognizer's on the Recognizer. A Recognizer he flies (recognizer-pilot.js)
 // takes one by coming down onto it: repair is a hit more, rapidFire quickens its stomp and
-// climb, radar is the same. It leaves cloaks alone: the enemy already take it for their own.
+// climb, radar is the same, and a cloak hides it from those who know it is stolen
+// (disguise.js) until it stomps.
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
 import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
@@ -60,7 +61,7 @@ const labyrinthOf=world=>world.MAZE_INSTANCES?.find(m=>m.kind==='labyrinth');
 /** The labyrinth's dead ends in world coordinates (empty for other layouts). */
 export function deadEndSites(world){
   const maze=labyrinthOf(world);if(!maze||!world.toWorld)return [];
-  return LABYRINTH_DEAD_ENDS.map((d,index)=>({index,...world.toWorld(d,maze),yaw:d.yaw+maze.angle,depthMeters:d.depthMeters,mazeId:maze.id}));
+  return LABYRINTH_DEAD_ENDS.map((d,index)=>({index,...world.toWorld(d,maze),yaw:d.yaw+maze.angle,depthMeters:d.depthMeters,sealed:!!d.sealed,mazeId:maze.id}));
 }
 
 /** A tank-sized free spot at the dead end: the end itself, or a little way back down the corridor. */
@@ -90,6 +91,7 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
   const tanks=[],powerUps=[],recognizers=[],taken=[...occupied];
   for(const site of deadEndSites(world)){
     const roll=random(),kindRoll=random(); // two draws per site whatever the outcome, so sites stay independent
+    if(site.sealed)continue;   // no tank can get there
     if(spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)continue;
     if(roll<chances.recognizer&&recognizers.length<DEAD_ENDS.maxRecognizers){
       const spot=recognizerSpot(site,world);
@@ -110,7 +112,7 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
   // The super tank: at a dead end the roll left empty, or else in place of a dormant tank.
   const pick=seededRandom((seed^DEAD_ENDS.superTankSalt)>>>0),used=new Set([...tanks,...powerUps,...recognizers].map(p=>p.deadEnd));
   const free=deadEndSites(world).flatMap(site=>{
-    if(used.has(site.index)||spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)return [];
+    if(site.sealed||used.has(site.index)||spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)return [];
     const spot=tankSpot(site,world,tankRadius);
     return spot&&!taken.some(q=>Math.hypot(q.x-spot.x,q.s-spot.s)<DEAD_ENDS.tankSpacingMeters)?[{...spot,yaw:site.yaw,mazeId:site.mazeId,deadEnd:site.index}]:[];
   });
@@ -133,7 +135,7 @@ export const stompRate=e=>1+POWER_UPS.stompQuickening*(e.quickenings??0);
 
 function recognizerTouches(e,p){
   const world=worldFor(e),{marginMeters,soleHeightMeters}=POWER_UPS.flying;
-  if(e.y-AIR_HULL.bottom-groundAt(world,e.x,e.s)>soleHeightMeters)return false;
+  if(e.y-AIR_HULL.bottom-(p.y??groundAt(world,e.x,e.s))>soleHeightMeters||p.y!=null&&e.y-AIR_HULL.bottom<p.y-soleHeightMeters)return false;
   const dx=p.x-e.x,ds=p.s-e.s,c=Math.cos(e.yaw),n=Math.sin(e.yaw);
   return Math.hypot(Math.max(0,Math.abs(dx*c+ds*n)-AIR_HULL.halfWidth),Math.max(0,Math.abs(ds*c-dx*n)-AIR_HULL.halfDepth))<=marginMeters;
 }
@@ -146,6 +148,7 @@ function giveRecognizer(run,e,kind){
   }
   else if(kind==='rapidFire')e.quickenings=Math.min(limit,(e.quickenings??0)+1);
   else if(kind==='radar')e.radarUntil=run.time+POWER_UP_SECONDS.radar;
+  else if(kind==='cloak')e.cloakUntil=Infinity;
   else return false;
   return true;
 }
@@ -171,10 +174,10 @@ export function collectPowerUps(run){
   const craft=flown(run);
   if(run.pilot&&!craft)return;
   for(const p of run.powerUps){
-    if(p.takenAt!=null||!(craft?recognizerTouches(craft,p):Math.hypot(run.x-p.x,run.s-p.s)<=POWER_UPS.pickupRadiusMeters))continue;
+    if(p.takenAt!=null||!(craft?recognizerTouches(craft,p):!!p.y===!!run.raised&&Math.hypot(run.x-p.x,run.s-p.s)<=POWER_UPS.pickupRadiusMeters))continue;
     if(!(craft?giveRecognizer(run,craft,p.kind):giveTank(run,p.kind)))continue;
     p.takenAt=run.time;
     run.powerUpNotice={kind:p.kind,at:run.time};
-    run.events.push({type:'powerUp',kind:p.kind,id:p.id,x:p.x,y:3,s:p.s});
+    run.events.push({type:'powerUp',kind:p.kind,id:p.id,x:p.x,y:(p.y??0)+3,s:p.s});
   }
 }

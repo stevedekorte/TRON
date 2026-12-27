@@ -1,11 +1,12 @@
 import {TANK} from '../game/tank.js';
 import {angleDelta} from '../game/config.js';
 import {worldFor} from '../levels/scenario.js';
-import {groundAt} from '../levels/ground.js';
+import {drivesOver} from './tank-hull-collision.js';
+import {groundUnder} from '../levels/ground.js';
 
 export const TURRET_CONTACT=Object.freeze({barrelRadiusMeters:.32,turretRadiusMeters:1.25,sampleStepMeters:.2,sweepStepMeters:.15,damageSpeedMetersPerSecond:30,lodgeSpeedMetersPerSecond:40,lodgeAlignment:.75,embedDepthMeters:.45,extractSeconds:8,damageCooldownSeconds:.6});
 // `ground`: the height of the ground under the tank (the MCP's plinth), so low walls pass under a raised turret.
-export const tankContactPose=run=>({x:run.x,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,ground:groundAt(worldFor(run),run.x,run.s)});
+export const tankContactPose=run=>({x:run.x,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,ground:groundUnder(run)});
 function point(p,x,z,y){return {x:p.x+Math.cos(p.yaw)*x+Math.sin(p.yaw)*z,s:p.s+Math.sin(p.yaw)*x-Math.cos(p.yaw)*z,y:y+(p.ground||0)};}
 export function turretSegment(p){
  const [px,py,pz]=TANK.pivot,[mx,my,mz]=TANK.muzzle,co=Math.cos(p.turretYaw),si=Math.sin(p.turretYaw);
@@ -21,7 +22,7 @@ export function turretWallContact(world,p){
   const t=i/steps,x=a.x+(b.x-a.x)*t,s=a.s+(b.s-a.s)*t,y=a.y+(b.y-a.y)*t;
   const radius=i===0?TURRET_CONTACT.turretRadiusMeters:TURRET_CONTACT.barrelRadiusMeters;
   for(const wall of walls){
-   if(y-radius>wall.height)continue;
+   if(y-radius>wall.height||drivesOver(wall,p.ground??0))continue;
    const q=world.closestWallPoint(wall,x,s),inside=world.insideWall(wall,x,s);
    const penetration=inside?radius+q.distance:radius-q.distance;
    if(penetration<=1e-6||deepest&&penetration<=deepest.penetration)continue;
@@ -42,7 +43,7 @@ export function resolveTurretMotion(run,before,dt){
  const steps=Math.max(1,Math.ceil(travel/TURRET_CONTACT.sweepStepMeters));
  let safe=before,oldContact=turretWallContact(world,before);
  for(let i=1;i<=steps;i++){
-  const t=i/steps,p={x:before.x+(after.x-before.x)*t,s:before.s+(after.s-before.s)*t,yaw:before.yaw+yaw*t,turretYaw:before.turretYaw+turret*t};
+  const t=i/steps,p={x:before.x+(after.x-before.x)*t,s:before.s+(after.s-before.s)*t,yaw:before.yaw+yaw*t,turretYaw:before.turretYaw+turret*t,ground:after.ground};
   const contact=turretWallContact(world,p);
   // Existing overlaps (e.g. a development placement) may move out, not deeper.
   if(contact&&(!oldContact||contact.penetration>oldContact.penetration+1e-6)){

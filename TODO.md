@@ -9,7 +9,8 @@
 - [ ] Add the canyon from the tank/cycle chase scenes.
 - [ ] Add a discoverable, drivable Recognizer, plus the canyons and bridges from the Recognizer driving scenes.
 - [ ] Improve Recognizer, CLU, and light cycle sounds.
-- [ ] Give tank bullets the proper caret shape and streak effect; explore bullet arcing.
+- [x] Give tank bullets the proper caret shape and streak effect.
+- [ ] Explore bullet arcing.
 - [ ] Consider point tracking for the cycle arena.
 - [ ] Add more variation to cycle arena cracks.
 - [ ] Have Recognizers spot and cut off escape routes through arena cracks.

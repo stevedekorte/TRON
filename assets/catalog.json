@@ -15047,6 +15047,190 @@
       "sha256": "144be89746c6274302e7a8e389cb698bf1b1773d77f0e491c457d22a95fb3383",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-354960b05b400718",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/crash.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/crash.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 54354,
+      "sha256": "6887afe5ffbffe1e8555e3e473f59f0c7b3caeffb7fd8eb6f845cec9005db554",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-7259ee4bb62d5750",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/engine-loop.wav",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/engine-loop.wav",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 379304,
+      "sha256": "40ea37ea0ba392a4d1773469dc857f9d7ba078af96a44348f7310c6d632bc994",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-12605cc629bd6730",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/pass.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/pass.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 40248,
+      "sha256": "f03c4c8409a5c44440445a24960fbffc94df0649f0cfe4cae75363cb0d3486dc",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-d6b6fc7849e3b412",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/reform.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/reform.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 60101,
+      "sha256": "7f2e931a87dacb8189c1344d786d13472f5972c2f710c2959cdd579df4a2f1a2",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-765b1234fbd8eb2d",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/scrape.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/scrape.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 36069,
+      "sha256": "17af326cd1176af62552045685c916bd2c83b7741704d8cca03fb2b4eea10c37",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-b8560a3bb568c985",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/turn-1.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/turn-1.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 52264,
+      "sha256": "ec25c8c58d4f0611d86c5d006dd3c4492b88704a867ed6960ba4e43bdcba2f79",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-4ed420ba49998e83",
+      "category": "audio",
+      "path": "assets/runtime/audio/recognizer-canyon/turn-2.mp3",
+      "sourcePath": "assets/runtime/audio/recognizer-canyon/turn-2.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "TRON (1982) filmmakers / respective rights holders, including Disney",
+      "sourceUrl": null,
+      "license": "Film-derived material, not open source; retained user-supplied excerpts and references.",
+      "provenanceRecords": [
+        "assets/runtime/audio/recognizer-canyon/provenance.json"
+      ],
+      "transformations": "Cut from the film (TRON, 1982); see provenance.json.",
+      "conversionCommands": [
+        "node tools/assets/extract-recognizer-canyon-sfx.mjs <film>"
+      ],
+      "bytes": 52264,
+      "sha256": "7bad2866bf5bb0bf85cf68daa93a5d8c31febd5414e78c16a3ea6d7e95426c34",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-1e22f73643374b6b",
+      "category": "models",
+      "path": "assets/runtime/models/recognizer_canyon_look.glb",
+      "sourcePath": "assets/source/models/recognizer-canyon/vehicles/recognizer_canyon_look.glb",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "assets/source/models/recognizer-canyon/NOTES.md"
+      ],
+      "transformations": "Copied unchanged.",
+      "conversionCommands": [
+        "cp assets/source/models/recognizer-canyon/vehicles/recognizer_canyon_look.glb assets/runtime/models/recognizer_canyon_look.glb"
+      ],
+      "bytes": 128300,
+      "sha256": "d778da6f9d942cd4a94edd0aacf49d2b61c2efac4b22ed0a7c8bef472ea969df",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
     }
   ],
   "duplicateContent": [

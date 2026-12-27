@@ -97,7 +97,7 @@ export function outsideRouteCameraIntersection(race,a,b,radius=0){
 export function cycleCameraWorld(world,race){return {
  WALL_HEIGHT:Math.max(world.WALL_HEIGHT??0,ARENA_CAMERA_WALL_HEIGHT),
  wallIntersection(a,b,radius=0){
-  const hits=[world.wallIntersection?.(a,b,radius)??null,arenaCameraIntersection(race,a,b,radius),outsideRouteCameraIntersection(race,a,b,radius)].filter(t=>t!==null);
+  const hits=[world.wallIntersection?.(a,b,radius,false,'arena')??null,arenaCameraIntersection(race,a,b,radius),outsideRouteCameraIntersection(race,a,b,radius)].filter(t=>t!==null);
   return hits.length?Math.min(...hits):null;
  },
 };}

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {browserScenario} from '../../src/game/browser-scenario.js';
 import {createScenario} from '../../src/levels/scenario.js';
 import {createRun,updateWeapons} from '../../src/simulation/run.js';
 import {groundTankCount,reactToGroundHit} from '../../src/simulation/ground-tanks.js';
 import {canSeeClu,SENSORS} from '../../src/simulation/recognizers.js';
 import {LABYRINTH_DEAD_ENDS} from '../../src/levels/labyrinth-dead-ends.js';
 import {deadEndSites,rollDeadEnds,collectPowerUps,DEAD_ENDS,POWER_UPS} from '../../src/simulation/dead-ends.js';
-import {CLU_HEALTH,CLU_WEAPON} from '../../src/game/config.js';
+import {CLU_HEALTH,CLU_WEAPON,configFor} from '../../src/game/config.js';
 import {step} from '../../src/simulation/run.js';
 
 const {world}=createScenario({layout:'blueprint',centralLabyrinth:true,outerMazes:false});
@@ -128,4 +129,24 @@ test('power-ups: rapid fire adds two stored shots for good; radar and cloak last
  updateWeapons(run,{fire:true,firePressed:true},1/60);
  assert.equal(run.cloakUntil,0,'firing ends the cloak');
  if(open)assert.equal(sees(),true);
+});
+
+test('dead ends: nothing waits where no tank can drive',()=>{
+ const game=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world,start=game.SPAWN,cell=4,radius=configFor(null).tankRadius,sites=deadEndSites(game);
+ const at=(i,j)=>({x:start.x+i*cell,s:start.s+j*cell,y:2}),seen=new Set(['0,0']),queue=[[0,0]],far=Math.max(...sites.map(d=>Math.hypot(d.x-start.x,d.s-start.s)))+300;
+ const middle=sites.reduce((m,d)=>({x:m.x+d.x/sites.length,s:m.s+d.s/sites.length}),{x:0,s:0}),reach=Math.max(...sites.map(d=>Math.hypot(d.x-middle.x,d.s-middle.s)))+300;
+ for(let k=0;k<queue.length;k++){
+  const [i,j]=queue[k];
+  for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
+   const key=`${i+u},${j+v}`,p=at(i+u,j+v);if(seen.has(key)||Math.hypot(p.x-start.x,p.s-start.s)>far||Math.hypot(p.x-middle.x,p.s-middle.s)>reach&&p.s>start.s+800)continue;
+   if(game.wallIntersection(at(i,j),p,radius,true)!==null)continue;
+   seen.add(key);queue.push([i+u,j+v]);
+  }
+ }
+ const reached=p=>{const i=Math.round((p.x-start.x)/cell),j=Math.round((p.s-start.s)/cell);for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(seen.has(`${i+u},${j+v}`)&&Math.hypot(at(i+u,j+v).x-p.x,at(i+u,j+v).s-p.s)<POWER_UPS.pickupRadiusMeters)return true;return false;};
+ assert.deepEqual(sites.filter(d=>!reached(d)).map(d=>d.index),sites.filter(d=>d.sealed).map(d=>d.index));
+ for(let seed=1;seed<=40;seed++){
+  const roll=rollDeadEnds(seed,game);
+  for(const p of [...roll.tanks,...roll.powerUps,...roll.recognizers,roll.superTank].filter(Boolean))assert.ok(!sites[p.deadEnd].sealed);
+ }
 });

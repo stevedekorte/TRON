@@ -36,13 +36,13 @@ export function takeTank(run){
  const e=offer.tank;
  if(run.pilot)leaveRecognizer(run);
  run.enemyTanks=run.enemyTanks.filter(t=>t!==e);
- run.leftTank={id:run.takenTankId??null,x:run.x,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,at:run.time};
+ run.leftTank={id:run.takenTankId??null,x:run.x,s:run.s,yaw:run.yaw,turretYaw:run.turretYaw,groundY:run.groundY,at:run.time};
  // Power-ups belong to the tank he leaves: this one starts with its own armour and shots.
  run.superTankHealth=e.boss?BOSS_TANK.health-CLU_HEALTH.max:0;
  run.maxHealth=CLU_HEALTH.max+run.superTankHealth;
  run.health=Math.min(run.maxHealth,e.health);
  Object.assign(run,{maxExtraShots:CLU_WEAPON.maxExtraShots,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,radarUntil:0,cloakUntil:0});
- Object.assign(run,{boss:!!e.boss,takenTankId:e.id,x:e.x,s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,turretHeading:null,
+ Object.assign(run,{boss:!!e.boss,takenTankId:e.id,x:e.x,s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,turretHeading:null,groundY:0,raised:false,
   speed:0,steer:0,cruiseThrottle:false,turboRemaining:0,barrelJam:null});
  run.events.push({type:'tankTaken',id:e.id,x:e.x,y:2,s:e.s});
  return true;

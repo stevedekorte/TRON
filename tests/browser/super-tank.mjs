@@ -33,7 +33,7 @@ try{
  // Flying a Recognizer above the maze.
  await page.evaluate(()=>{
   const fresh=__tron.reset()&&0||__tron.state,e=fresh.recognizers.find(r=>r.role==='patrol'&&!r.dormant);
-  Object.assign(e,{y:95,yaw:0,fold:0,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,pilotStomp:null,memory:null});
+  Object.assign(e,{y:95,yaw:0,fold:0,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,stomp:null,memory:null});
   __tron.place({pilot:{id:e.id,since:0},recognizers:[e],enemyTanks:[],radio:[]});
  });
  await simulate(1.5);await shot('fly-still');
@@ -52,7 +52,7 @@ try{
  for(const [ahead,across] of [[12,0],[12,-3],[12,3],[16,0],[16,-3],[16,3]]){
   await page.evaluate(([ahead,across])=>{
    const r=__tron.state,e=r.enemyTanks.find(t=>t.dormant&&!t.boss),craft=r.recognizers.find(c=>!c.dormant),c=Math.cos(e.yaw),n=Math.sin(e.yaw);
-   Object.assign(craft,{x:e.x-n*ahead+c*across,s:e.s+c*ahead+n*across,y:22,yaw:e.yaw+Math.PI/2,fold:1,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,pilotStomp:null,memory:null});
+   Object.assign(craft,{x:e.x-n*ahead+c*across,s:e.s+c*ahead+n*across,y:22,yaw:e.yaw+Math.PI/2,fold:1,vx:0,vs:0,vy:0,piloted:true,state:'piloted',pilotSpeed:0,stomp:null,memory:null});
    __tron.place({pilot:{id:craft.id,since:0},recognizers:[craft],enemyTanks:[e],radio:[],powerUps:[],cloakUntil:1e9});
   },[ahead,across]);
   await simulate(.3);

@@ -13,7 +13,7 @@ import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {hearingGoal} from './hearing.js';
 import {tacticalEnabled,chooseManeuver} from './tactical.js';
 import {patrolChoices} from './patrol-decisions.js';
-import {enemyShot,aimSpreadMultiplier} from './enemy-fire.js';
+import {TANK_CREW,steerTank,throttleTank,fireTank} from './tank-gunner.js';
 import {trackMobility} from './part-damage.js';
 import {stabilizeTurret} from './turret.js';
 import {raiseAlert} from './alertness.js';
@@ -21,13 +21,14 @@ import {CARRIER,carrierFor} from '../game/carrier.js';
 import {clamp,angleDelta,config} from '../game/config.js';
 import {groundAt} from '../levels/ground.js';
 import {overDrop} from './falls.js';
+import {ringKeepOut,entersCircle,outsideCircle} from './tower-clearance.js';
 // A ground tank's sensors, above the ground under it (e.y; the plinth raises it).
 const SENSOR_HEIGHT=3.8;
 const {MAZE_INSTANCES}=DEFAULT_WORLD;
 import {SENSORS,SURPRISE,predict} from './recognizers.js';
 import {formationTarget} from './formation.js';
 import {intercept} from './intercept.js';
-export const ESCORT={count:2,turnRate:.8,turretRate:1.3,fireRange:340,spacing:38,damageAlertSeconds:5,damageProbeDistance:80};
+export const ESCORT={count:2,turnRate:TANK_CREW.turnRate,turretRate:TANK_CREW.turretRate,fireRange:TANK_CREW.fireRange,spacing:38,damageAlertSeconds:5,damageProbeDistance:80};
 export const GROUND_PATROL={count:3,stuckSeconds:5};
 export const GROUND_NAVIGATION=Object.freeze({cellMeters:8,maxIterations:12000,detourMazeWidths:3,exitMarginMeters:32,partialProgressMeters:12,goalShiftMeters:12});
 function* patrolHasExit(p,world,config,cache){
@@ -142,7 +143,8 @@ function patrolGoal(e,now,others){
  }
  return {x:e.x,s:e.s};
 }
-const clear=(a,b,world=worldFor(a))=>world.wallIntersection({x:a.x,s:a.s,y:2},{x:b.x,s:b.s,y:2},configFor(a).tankRadius+.5,true)===null;
+// (`keepOut`: the MCP's shield, tower-clearance.js.)
+const clear=(a,b,world=worldFor(a))=>!entersCircle(a.keepOut,a,b)&&world.wallIntersection({x:a.x,s:a.s,y:2},{x:b.x,s:b.s,y:2},configFor(a).tankRadius+.5,true)===null;
 // Impact direction is a local clue, not knowledge of the hidden shooter's position.
 export function reactToGroundHit(e,projectile,now){
  if(e.targetGone)return;
@@ -162,12 +164,14 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
  const active=run.enemyTanks.filter(e=>!e.teleport&&e.state!=='destroyed');
  let planner=groundPlanners.get(run);if(!planner){planner=new GroundRoutePlanner();groundPlanners.set(run,planner);}
  planner.update(active);
+ const keepOut=ringKeepOut(run);
  for(const e of active){
   if(e.dormant){
    // The sleeping super tank (super-tank.js) sleeps too deeply to hear.
    if(e.memory||!e.boss&&hearingGoal(e,run.time)||run.time<(e.threatUntil||0))wake(e,run);
    else{e.speed=0;e.vx=e.vs=0;e.hit=Math.max(0,e.hit-dt*4);continue;}
   }
+  e.keepOut=keepOut;
   if(e.turretHeading==null)e.turretHeading=e.yaw+e.turretYaw;
   e.cooldown=Math.max(0,e.cooldown-dt);e.recoil=Math.max(0,e.recoil-dt*4);e.hit=Math.max(0,e.hit-dt*4);
   if(e.memory&&run.time-e.memory.seenAt>SENSORS.memorySeconds){e.memory=null;e.canSee=false;e.goal=null;}
@@ -187,6 +191,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   const tactical=tacticalEnabled(run)&&!escorting?chooseManeuver(e,run.time,[...run.recognizers,...active],enemyPlanningBudget(run)):null;
   if(tactical)goal=tactical.goal;
   const withdrawing=tactical&&['retreat','regroup'].includes(tactical.kind);
+  goal=outsideCircle(keepOut,goal,e);
   e.goal=goal;
   const ready=planner.take(e);
   if(ready&&Math.hypot(goal.x-ready.goal.x,goal.s-ready.goal.s)<GROUND_NAVIGATION.goalShiftMeters){
@@ -200,7 +205,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
    const continuing=e.path.length&&e.routeGoal&&Math.hypot(goal.x-e.routeGoal.x,goal.s-e.routeGoal.s)<GROUND_NAVIGATION.goalShiftMeters&&clear(e,e.path[0]);
    if(clear(e,goal)){planner.cancel(e);e.path=[goal];e.routeGoal={x:goal.x,s:goal.s};}
    else if(!continuing){
-    const shared={world:worldFor(e),vehicleConfig:configFor(e)};
+    const shared={world:worldFor(e),vehicleConfig:configFor(e),keepOut};
     const options=escorting?{...shared,longRange:true,maxIterations:12000,detourMeters:worldFor(e).MAZE_LENGTH*2}:shared;
     const fallback=e.memory?{...shared,longRange:true,cellMeters:GROUND_NAVIGATION.cellMeters,maxIterations:GROUND_NAVIGATION.maxIterations,detourMeters:worldFor(e).MAZE_LENGTH*GROUND_NAVIGATION.detourMazeWidths,allowPartial:true}:null;
     planner.request(e,goal,options,fallback);
@@ -213,22 +218,21 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   let targetSpeed=0;
   if(destination){
    const dx=destination.x-e.x,ds=destination.s-e.s,desired=reacting?e.threatYaw:-Math.atan2(dx,ds);
-   e.yaw+=clamp(angleDelta(e.yaw,desired),-ESCORT.turnRate*mobility.turn*dt,ESCORT.turnRate*mobility.turn*dt);
    const maxSpeed=config.maxSpeed*(escorting?ESCORT_NAVIGATION.catchupSpeedMultiplier:1);
-   targetSpeed=Math.min(maxSpeed,Math.hypot(dx,ds)*.8)*Math.max(0,Math.cos(angleDelta(e.yaw,desired)))**4;
+   targetSpeed=steerTank(e,desired,Math.hypot(dx,ds),{maxSpeed,turnRate:ESCORT.turnRate*mobility.turn},dt);
    if(!clear(e,goal)&&Math.abs(angleDelta(e.yaw,desired))>.2)targetSpeed=0;
    if(!withdrawing&&e.canSee&&Math.hypot(e.x-e.memory.x,e.s-e.memory.s)<100)targetSpeed=0;
    if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<12&&(-Math.sin(e.yaw)*(o.x-e.x)+Math.cos(e.yaw)*(o.s-e.s))>0))targetSpeed=0;
   }
   targetSpeed*=mobility.speed*(e.boss?BOSS_TANK.speedMultiplier:1);
-  e.speed+=clamp(targetSpeed-e.speed,-18*dt,8*dt);
+  throttleTank(e,targetSpeed,dt);
   const x=e.x,s=e.s,moveX=-Math.sin(e.yaw)*e.speed*dt,moveS=Math.cos(e.yaw)*e.speed*dt;
   // Steering must obey the same swept margin as pathfinding, including while turning.
   // Never over a cliff edge (the canyon escape's drops: falls.js).
   const reach=Math.hypot(moveX,moveS)>1e-9?4/Math.hypot(moveX,moveS):0;
   if(clear(e,{x:x+moveX,s:s+moveS})&&!overDrop(worldFor(e),x+moveX*reach,s+moveS*reach,groundAt(worldFor(e),x,s)))moveTank(e,moveX,moveS);
   else {e.speed=0;e.nextRoute=Math.min(e.nextRoute,run.time+.25);}
-  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2)||!run.crushed&&!run.teleport&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
+  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2)||!run.crushed&&!run.teleport&&!run.raised&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
   e.vx=(e.x-x)/dt;e.vs=(e.s-s)/dt;
   e.y=SENSOR_HEIGHT+groundAt(worldFor(e),e.x,e.s);
   if(Math.hypot(e.vx,e.vs)<e.speed*.1)e.speed=0;
@@ -237,24 +241,19 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
    if(e.stalledSeconds>GROUND_PATROL.stuckSeconds){e.patrolGoal=null;e.path=[];e.nextRoute=0;e.stalledSeconds=0;}
   }
   let aim=null;
-  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));aim=intercept(cannonPose(e),{...target,y:groundAt(worldFor(e),target.x,target.s)+2.3},{x:e.memory.vx,s:e.memory.vs,y:0});}
+  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));const craft=e.memory.craft!=null;aim=intercept(cannonPose(e),{...target,y:craft?e.memory.y:(e.memory.level??groundAt(worldFor(e),target.x,target.s))+2.3},{x:e.memory.vx,s:e.memory.vs,y:craft?e.memory.vy||0:0});}
   const muzzle=cannonPose(e);
   // Surprised: the turret holds while the crew takes in what it saw.
   const surprised=run.time<(e.surprisedUntil||0);
   const desired=surprised?e.turretHeading:reacting?e.threatYaw:aim?-Math.atan2(aim.x-muzzle.x,aim.s-muzzle.s):e.turretHeading;
   e.turretHeading=desired;stabilizeTurret(e,desired,ESCORT.turretRate,dt);
   const pose=cannonPose(e);
-  if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>.3||e.cooldown>0||Math.hypot(aim.x-e.x,aim.s-e.s)>ESCORT.fireRange)continue;
-  const bearing=-Math.atan2(aim.x-pose.x,aim.s-pose.s);
-  if(Math.abs(angleDelta(pose.yaw,bearing))>.035||!clearShot(e,pose,aim,active))continue;
+  if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>TANK_CREW.trackSeconds)continue;
   const muzzles=e.boss?bossMuzzlePoses(e).map(m=>({...m,y:m.y+groundAt(worldFor(e),e.x,e.s)})):[pose];
-  const shots=muzzles.map(muzzle=>({pose:muzzle,shot:enemyShot(e,muzzle,aim,aimSpreadMultiplier(run.time-(e.trackingSince??run.time)))}));
-  if(shots.some(({pose,shot})=>!clearShot(e,pose,shot.target,active))){e.cooldown=.25;continue;}
-  for(const {pose,shot} of shots){
-   run.projectiles.push({...pose,vx:shot.vx,vs:shot.vs,vy:shot.vy,life:2.5,faction:'enemy',owner:e.id});
-   run.events.push({type:'enemyShot',emitterId:e.id,x:pose.x,y:pose.y,s:pose.s});
+  for(const shell of fireTank(e,{pose,muzzles,aim,trackedSeconds:run.time-(e.trackingSince??run.time),clear:(from,to)=>clearShot(e,from,to,active)})){
+   run.projectiles.push({...shell,faction:'enemy',owner:e.id,...(e.memory.craft!=null&&{craft:e.memory.craft})});
+   run.events.push({type:'enemyShot',emitterId:e.id,x:shell.x,y:shell.y,s:shell.s});
   }
-  e.cooldown=shots[0].shot.cooldown;e.recoil=1;
  }
 }
 function clearShot(e,pose,aim,others){
