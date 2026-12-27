@@ -14903,6 +14903,150 @@
       "sha256": "0bee7dfee05575c0b9c776235628a21ef7984474b33abb88533bb9b55de066e2",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-b6fcb0e690194ec2",
+      "category": "models",
+      "path": "assets/runtime/models/bit/bit_idle_1.obj",
+      "sourcePath": "public/bit/resources/entities/Bit/models/bit_idle_1.obj",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "Copied unchanged from the Bit program.",
+      "conversionCommands": [
+        "cp public/bit/resources/entities/Bit/models/bit_idle_1.obj assets/runtime/models/bit/bit_idle_1.obj"
+      ],
+      "bytes": 6753,
+      "sha256": "d5d0d1726f44589c3547c91be233ee348c1d14567df080f02a7269c8faf419c5",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-648e9e6df0a2512a",
+      "category": "models",
+      "path": "assets/runtime/models/bit/bit_idle_2.obj",
+      "sourcePath": "public/bit/resources/entities/Bit/models/bit_idle_2.obj",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "Copied unchanged from the Bit program.",
+      "conversionCommands": [
+        "cp public/bit/resources/entities/Bit/models/bit_idle_2.obj assets/runtime/models/bit/bit_idle_2.obj"
+      ],
+      "bytes": 4081,
+      "sha256": "7ab9cbec976610e57a91a04cfd7cf6677a0b99aefcbe5911f71f8fa25cbacdcb",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-4f3963a887f77b7f",
+      "category": "models",
+      "path": "assets/runtime/models/bit/bit_no.obj",
+      "sourcePath": "public/bit/resources/entities/Bit/models/bit_no.obj",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "Copied unchanged from the Bit program.",
+      "conversionCommands": [
+        "cp public/bit/resources/entities/Bit/models/bit_no.obj assets/runtime/models/bit/bit_no.obj"
+      ],
+      "bytes": 25731,
+      "sha256": "d801c504ded48f1b06a5535651f89170d388c20bfcea2e04e8eaaa07b9f1e1e7",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-b3a4d07bf2dce103",
+      "category": "models",
+      "path": "assets/runtime/models/bit/bit_yes.obj",
+      "sourcePath": "public/bit/resources/entities/Bit/models/bit_yes.obj",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "Copied unchanged from the Bit program.",
+      "conversionCommands": [
+        "cp public/bit/resources/entities/Bit/models/bit_yes.obj assets/runtime/models/bit/bit_yes.obj"
+      ],
+      "bytes": 731,
+      "sha256": "8b652f17b1aa4b1a4fa6b9ed2ec7b1262889f9203e35328b3a8c3ed8a644ae40",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-6cf1117d4fbb9133",
+      "category": "audio",
+      "path": "assets/runtime/audio/bit-yes.mp3",
+      "sourcePath": "public/bit/resources/entities/Bit/sounds/yes.wav",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "The Bit program's sound, re-encoded as MP3 at 128 kbit/s.",
+      "conversionCommands": [
+        "ffmpeg -i public/bit/resources/entities/Bit/sounds/yes.wav -c:a libmp3lame -b:a 128k assets/runtime/audio/bit-yes.mp3"
+      ],
+      "bytes": 14253,
+      "sha256": "4fb46b70cef32f1fd839b7b2c42d07187b089eb204d7750745fc4ebaed75d6cc",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-230c1e8121431443",
+      "category": "audio",
+      "path": "assets/runtime/audio/bit-no.mp3",
+      "sourcePath": "public/bit/resources/entities/Bit/sounds/no.wav",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "bit",
+      "author": "ControllingTransmission and BIT contributors",
+      "sourceUrl": null,
+      "license": "MIT for BIT code; third-party libraries retain their own notices. TRON-inspired media retains underlying rights.",
+      "provenanceRecords": [
+        "docs/assets/_index.md",
+        "public/bit/LICENSE"
+      ],
+      "transformations": "The Bit program's sound, re-encoded as MP3 at 128 kbit/s.",
+      "conversionCommands": [
+        "ffmpeg -i public/bit/resources/entities/Bit/sounds/no.wav -c:a libmp3lame -b:a 128k assets/runtime/audio/bit-no.mp3"
+      ],
+      "bytes": 15507,
+      "sha256": "144be89746c6274302e7a8e389cb698bf1b1773d77f0e491c457d22a95fb3383",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
     }
   ],
   "duplicateContent": [
@@ -15028,6 +15172,22 @@
     [
       "references/film/images/cycles/cycle wall collision/Screenshot 2026-09-24 at 9.10.24\u202fPM.png",
       "references/film/images/cycles/cycle wall collision/Screenshot 2026-09-24 at 9.10.28\u202fPM.png"
+    ],
+    [
+      "assets/runtime/models/bit/bit_idle_1.obj",
+      "public/bit/resources/entities/Bit/models/bit_idle_1.obj"
+    ],
+    [
+      "assets/runtime/models/bit/bit_idle_2.obj",
+      "public/bit/resources/entities/Bit/models/bit_idle_2.obj"
+    ],
+    [
+      "assets/runtime/models/bit/bit_no.obj",
+      "public/bit/resources/entities/Bit/models/bit_no.obj"
+    ],
+    [
+      "assets/runtime/models/bit/bit_yes.obj",
+      "public/bit/resources/entities/Bit/models/bit_yes.obj"
     ]
   ]
 }
