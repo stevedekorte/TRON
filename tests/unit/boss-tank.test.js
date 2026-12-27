@@ -41,7 +41,7 @@ test('boss barrel armor follows turret rotation independently of its hull',()=>{
 
 test('four bosses start around the beam and patrol within the central court',async()=>{
  const {browserScenario}=await import('../../src/game/browser-scenario.js');
- const {inBossCourt,bossCourtSector}=await import('../../src/game/boss-tank.js');
+ const {inBossCourt,bossCourtSector,BOSS_TANK}=await import('../../src/game/boss-tank.js');
  const {world}=browserScenario({pathname:'/',search:'?layoutSeed=1982'}),court=world.MAZE_INSTANCES.find(m=>m.patrols);
  const run=createRun(1982,world),bosses=run.enemyTanks.filter(e=>e.boss&&!e.dormant);
  assert.equal(bosses.length,4);assert.deepEqual(bosses.map(e=>bossCourtSector(e,court)),[0,1,2,3]);
@@ -49,7 +49,7 @@ test('four bosses start around the beam and patrol within the central court',asy
  const starts=bosses.map(e=>({...e}));run.enemyTanks=bosses;run.recognizers=[];run.x=run.s=-9000;
  for(let i=0;i<1200;i++){
   run.time=i/60;updateGroundTanks(run,1/60,(e,dx,ds)=>{e.x+=dx;e.s+=ds;},cannonPose);
-  for(const e of bosses){assert(inBossCourt(e.goal,court));assert(Math.hypot(e.x-court.courtCenter.x,e.s-court.courtCenter.s)<=231);}
+  for(const e of bosses){assert(inBossCourt(e.goal,court));assert(Math.hypot(e.x-court.courtCenter.x,e.s-court.courtCenter.s)<=BOSS_TANK.courtOuterRadiusMeters+1);}
  }
  for(let i=0;i<bosses.length;i++)assert(Math.hypot(bosses[i].x-starts[i].x,bosses[i].s-starts[i].s)>20);
 });

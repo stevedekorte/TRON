@@ -6,10 +6,14 @@
 // solid parts collide as unrendered maze walls; the data transfer happens in
 // the beam inside the chamber (src/simulation/data-beams.js).
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import towerUrl from '../../assets/runtime/models/mcp_tower.glb?url';
 import {createMcpTowerRaycast} from './mcp-tower-raycast.js';
+import {createShieldTileGeometry,createShieldTileMaterial} from './mcp-shield-tiles.js';
+import {createMcpChamber,createChamberBeam,CHAMBER_LOOK} from './mcp-chamber.js';
+import {McpFall,fallState} from './mcp-fall.js';
 import {lowPowerDevice} from './low-power.js';
+import {MCP_SHIELD} from '../simulation/mcp-shield.js';
 import {DATA_BEAM} from '../simulation/data-beams.js';
 
 // Tower body bounds in the model's frame, for skipping the ray-cast pass when
@@ -91,15 +95,16 @@ function applyShield({shieldNode,plates},shield,time){
 // The beam's colour while Clu takes its data: warm (as modelled) to blue over
 // the transfer, and blue once the data is taken. A shader step re-tints each
 // pixel by its brightness, so textured stripes (the nexus) turn blue too.
-function tintBlue(material,beamBlue){
+function tintBlue(material,beamBlue,beamPale){
  const previous=material.onBeforeCompile;
  material.onBeforeCompile=(shader,renderer)=>{
   previous?.call(material,shader,renderer);
-  shader.uniforms.beamBlue=beamBlue;
-  shader.fragmentShader='uniform float beamBlue;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',
+  shader.uniforms.beamBlue=beamBlue;shader.uniforms.beamPale=beamPale;
+  shader.fragmentShader='uniform float beamBlue,beamPale;\n'+shader.fragmentShader.replace('#include <dithering_fragment>',
    `{float glow=max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b));
     vec3 blue=glow*vec3(.32,.62,1.)+vec3(.0,.04,.12)*glow*glow;
-    gl_FragColor.rgb=mix(gl_FragColor.rgb,blue,beamBlue);}
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,blue,beamBlue);
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,min(glow,1.)*vec3(.8,.78,.86),beamPale);}
    #include <dithering_fragment>`);
  };
  material.customProgramCacheKey=()=>'mcp-beam-blue';
@@ -109,37 +114,69 @@ function applyBeamColour({beamBlue},beam,time){
  beamBlue.value=!beam?0:beam.collectedAt!=null?1:beam.transferStartedAt==null?0:Math.min(1,Math.max(0,(time-beam.transferStartedAt)/DATA_BEAM.transferSeconds));
 }
 
+// The model's own chamber gives way to src/rendering/mcp-chamber.js: its furniture goes, its
+// floor goes dark, and of its wall panels only the gate's passage stays (z beyond the ring).
+const OLD_CHAMBER=/^MCP_(Interior_(Vault|Contact|Dial|Apron|Orbit|Core|Halo|Flux\w*)$|Nexus|Detail_(Panel|Shaft|Dial|Orbit|Stop))/;
+const GATE_PASSAGE=Object.freeze({halfWidth:12.6,end:34.5,height:12});
+const OLD_ROOM_RADIUS=27.4;   // in the model's metres
+function clearOldChamber(root){
+ root.traverse(o=>{
+  if(!o.isMesh||Array.isArray(o.material))return;
+  const name=o.material.name;
+  if(OLD_CHAMBER.test(name)){o.visible=false;return;}
+  if(name==='MCP_Interior_Circuit'){o.material=new T.MeshBasicMaterial({name,color:0x04060f});return;}
+  if(!['MCP_Interior_Panels','MCP_Deck','MCP_Casing'].includes(name))return;
+  // Drop the triangles that lie wholly within the round room.
+  const g=o.geometry=o.geometry.clone(),p=g.attributes.position,index=g.index?.array??Array.from({length:p.count},(_,i)=>i),keep=[];
+  const inside=i=>Math.hypot(p.getX(i),p.getZ(i))<OLD_ROOM_RADIUS+.2;
+  for(let i=0;i<index.length;i+=3)if(!(inside(index[i])&&inside(index[i+1])&&inside(index[i+2])))keep.push(index[i],index[i+1],index[i+2]);
+  g.setIndex(keep);
+ });
+}
 export class McpTowers{
- constructor(){this.towers=[];this.frustum=new T.Frustum();this.matrix=new T.Matrix4();this.sphere=new T.Sphere();}
+ constructor(){this.towers=[];this.frustum=new T.Frustum();this.matrix=new T.Matrix4();this.sphere=new T.Sphere();this.eye=new T.Vector3();}
  static async create(scene,world){
   const towers=new McpTowers(),sites=world.MAZE_INSTANCES.filter(m=>m.mcpTower&&m.courtCenter);
   if(!sites.length)return towers;
-  const {scene:model}=await new GLTFLoader().loadAsync(towerUrl);
+  const {scene:model}=await loadGltf(towerUrl);
   const rayCast=!lowPowerDevice();
   for(const site of sites){
    const root=model.clone(true);root.name='MCP tower';
    root.position.set(site.courtCenter.x,0,-site.courtCenter.s);root.rotation.y=site.mcpTower.yaw??0;
-   let body=null;
+   // The tower stands larger than its model; the shield, the pad and the chamber are already at the game's size.
+   const scale=site.mcpTower.scale??1,actualSize=new T.Group();
+   root.scale.setScalar(scale);actualSize.scale.setScalar(1/scale);root.add(actualSize);
+   clearOldChamber(root);
+   const chamber=createMcpChamber();actualSize.add(chamber);
+   root.getObjectByName('MCP_Shield')?.scale.setScalar(1/scale);
+   let body;
    root.traverse(o=>{
     if(!o.isMesh)return;
     if(/^MCP_Beam/.test(o.name)){o.material=beamMaterial(o.material.clone());o.frustumCulled=false;o.renderOrder=2;}
-    if(/^MCP_Tower/.test(o.name)){body=o;o.visible=!rayCast;}
    });
+   // The body's polygons (several meshes under one node) stand in for the ray caster, and are cut up when the tower falls.
+   body=root.getObjectByName('MCP_Tower')??null;if(body)body.visible=!rayCast;
    if(site.mcpTower.shuttlePad){
     const materials={};
     root.traverse(o=>{for(const m of [].concat(o.material??[])){if(m.name==='MCP_Surface_Dark')materials.surface??=m;if(m.name==='MCP_Edge_Light')materials.edge??=m;if(m.name==='MCP_Slot_Light')materials.slot??=m;}});
-    if(materials.surface&&materials.edge&&materials.slot)root.add(createShuttlePad(site.mcpTower.shuttlePad,materials));
+    if(materials.surface&&materials.edge&&materials.slot)actualSize.add(createShuttlePad(site.mcpTower.shuttlePad,materials));
    }
    const ray=rayCast?createMcpTowerRaycast():null;
    if(ray)root.add(ray);
    // The shield ring (turned by the MCP, src/simulation/mcp-shield.js) and its plates.
    const shieldNode=root.getObjectByName('MCP_Shield')??null;
    const plates=Array.from({length:12},(_,i)=>root.getObjectByName(`MCP_Shield_Plate_${String(i).padStart(2,'0')}`)).map(node=>node&&{node,home:node.position.clone(),homeRotation:node.rotation.clone()});
+   // The model's own plates are replaced by flat, mirroring tiles.
+   if(plates.some(Boolean)){
+    root.updateMatrixWorld(true);
+    const geometry=createShieldTileGeometry(),material=createShieldTileMaterial(actualSize.matrixWorld.clone().invert());
+    for(const plate of plates)if(plate){plate.node.clear();plate.node.add(new T.Mesh(geometry,material));}
+   }
    // Everything that glows with the beam turns from its warm colour to blue as Clu takes the data.
-   const beamBlue={value:0},seen=new Set();
+   const beamBlue={value:0},beamPale={value:0},seen=new Set();
    root.traverse(o=>{if(!o.isMesh)return;for(const m of [].concat(o.material)){
     if(seen.has(m)||!/^MCP_(Beam|Nexus|Interior_(Core|Flux|Halo))/.test(m.name))continue;
-    seen.add(m);tintBlue(m,beamBlue);
+    seen.add(m);tintBlue(m,beamBlue,beamPale);
    }});
    // Detail materials fade into their surface with distance (see fadeDetail):
    // the surface's colour times its average (greyscale) vertex colour.
@@ -158,7 +195,9 @@ export class McpTowers{
     faded.add(m);fadeDetail(m,surface.color.clone().multiplyScalar(total/n));
    }
    const beamSpin=root.getObjectByName('MCP_Beam_Spin')??null;
-   scene.add(root);towers.towers.push({root,ray,body,shieldNode,plates,beamBlue,beamSpin});
+   const chamberBeam=createChamberBeam({beamBlue,beamPale},(MCP_SHIELD.bottom+MCP_SHIELD.top)/2);
+   chamberBeam.scale.setScalar(1/scale);beamSpin?.add(chamberBeam);
+   scene.add(root);towers.towers.push({root,ray,body,shieldNode,plates,beamBlue,beamPale,beamSpin,chamber:chamber.children[0],beams:['MCP_Beam','MCP_Beam_Pole'].map(n=>root.getObjectByName(n)).concat(chamberBeam).filter(Boolean).map(node=>({node,x:node.scale.x,z:node.scale.z})),pieces:null,fallen:false});
   }
   return towers;
  }
@@ -173,10 +212,30 @@ export class McpTowers{
    if(visible&&shield)applyShield(tower,shield,time);
    if(visible)applyBeamColour(tower,beam,time);
    if(visible&&tower.beamSpin)tower.beamSpin.rotation.y=(time*MCP_BEAM_SPIN.radiansPerSecond)%(2*Math.PI);
-   if(!ray||!visible)continue;
+   if(!visible)continue;
+   const eye=root.worldToLocal(this.eye.setFromMatrixPosition(camera.matrixWorld));
+   const inside=Math.hypot(eye.x,eye.z)<OLD_ROOM_RADIUS-.2&&eye.y<CHAMBER_LOOK.wallHeight/root.scale.x
+    ||Math.abs(eye.x)<GATE_PASSAGE.halfWidth&&eye.z>0&&eye.z<GATE_PASSAGE.end&&eye.y<GATE_PASSAGE.height;
+   if(!ray){if(tower.body)tower.body.visible=!inside;continue;}
    this.sphere.copy(BODY_SPHERE).applyMatrix4(root.matrixWorld);
-   ray.visible=this.frustum.intersectsSphere(this.sphere);
+   // From inside the chamber its wall runs straight up, where the tower's body would cut across it.
+   ray.visible=!inside&&this.frustum.intersectsSphere(this.sphere);
   }
  }
+ /** The tower coming apart (mcp-fall.js), `t` seconds in; 0 puts it back. Call after update(). */
+ fall(t,reducedMotion=false){
+  for(const tower of this.towers){
+   if(t<=0&&!tower.fallen)continue;
+   const state=fallState(t),started=t>0&&state.shot!==null;tower.fallen=t>0;
+   tower.beamPale.value=t>0?state.pale:0;
+   for(const {node,x,z} of tower.beams){const thin=started?state.thin:1;node.scale.x=x*thin;node.scale.z=z*thin;}
+   tower.chamber.visible=!started;
+   if(tower.pieces)tower.pieces.update(started?t:0,reducedMotion);
+   if(started){if(tower.ray)tower.ray.visible=false;if(tower.body)tower.body.visible=false;}
+   else if(t<=0&&tower.body)tower.body.visible=!tower.ray;
+  }
+ }
+ /** Cut the pieces ahead of time, while Clu takes the data. */
+ prepareFall(){for(const tower of this.towers)tower.pieces??=new McpFall(tower.root,tower.body);}
  dispose(){for(const {root} of this.towers){root.removeFromParent();root.traverse(o=>{o.geometry?.dispose();});}this.towers=[];}
 }

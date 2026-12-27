@@ -2,28 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScenario} from '../../src/levels/scenario.js';
 import {createRun,step,cannonPose,cannonTarget} from '../../src/simulation/run.js';
-import {plinthHeight,discHeight,plinthWalls,MCP_PLINTH} from '../../src/levels/mcp-plinth-ground.js';
+import {plinthHeight,discHeight,plinthWalls,MCP_PLINTH,MCP_TOWER_SCALE} from '../../src/levels/mcp-plinth-ground.js';
 import {groundAt,groundPose} from '../../src/levels/ground.js';
 import {surfaceImpact} from '../../src/simulation/surface-impact.js';
 
 const STEP=2*Math.PI/32;
 const cluWorld=()=>createScenario({layout:'blueprint',layoutSeed:7,siteCount:4,centralLabyrinth:true}).world;
 const site=world=>world.MAZE_INSTANCES.find(m=>m.mcpTower);
+// Radii and heights below are the model's metres; the tower stands at K times that.
+const K=MCP_TOWER_SCALE;
 // Tower frame (x, z; +z towards the gate, at -s) to world (x, s); the labyrinth isn't turned.
 const towerToWorld=(world,[x,z])=>{const c=site(world).courtCenter;return {x:c.x+x,s:c.s-z};};
-const radial=(i,r)=>[r*Math.sin(i*STEP),r*Math.cos(i*STEP)];
+const radial=(i,r)=>[r*K*Math.sin(i*STEP),r*K*Math.cos(i*STEP)];
 const yawAlong=([dx,dz])=>Math.atan2(-dx,-dz);   // world forward (-sin yaw, cos yaw) = (dx, -dz)
 
 test('the plinth: a stepped disc, two ramps beside a level lane, and a level chamber',()=>{
- assert.equal(plinthHeight(0,80),0,'outside');
- assert.equal(plinthHeight(0,10),0,'the chamber');
- assert.equal(plinthHeight(0,50),0,'the lane to the gate');
- assert.ok(Math.abs(plinthHeight(...radial(8,70-1e-6))-.24)<1e-6,'the rim');
- assert.ok(Math.abs(plinthHeight(...radial(8,30))-discHeight(30))<1e-9);
- assert.ok(discHeight(30)>6&&discHeight(30)<7.29);
+ assert.equal(plinthHeight(0,80*K),0,'outside');
+ assert.equal(plinthHeight(0,10*K),0,'the chamber');
+ assert.equal(plinthHeight(0,50*K),0,'the lane to the gate');
+ assert.ok(Math.abs(plinthHeight(...radial(8,70-1e-6))-.24*K)<1e-6,'the rim');
+ assert.ok(Math.abs(plinthHeight(...radial(8,30))-discHeight(30*K))<1e-9);
+ assert.ok(discHeight(30*K)>6*K&&discHeight(30*K)<7.29*K);
  // The ramp rises from the rim to the ridge (11.82 m at 36.7 m).
  const foot=plinthHeight(...radial(1.75,69.5)),middle=plinthHeight(...radial(2.3,53)),top=plinthHeight(...radial(2.4,37.5));
- assert.ok(foot<1&&middle>5&&middle<8&&top>11,`${foot} ${middle} ${top}`);
+ assert.ok(foot<1*K&&middle>5*K&&middle<8*K&&top>11*K,`${foot} ${middle} ${top}`);
  for(const [x,z] of [radial(2.3,53),radial(2.4,40)])assert.equal(plinthHeight(x,z),plinthHeight(-x,z),'the ramps mirror');
  // Kerbs stand at least 2.5 m tall, and higher than the ramp beside them.
  for(const w of plinthWalls())assert.ok((w.height??54)>=2.5);
@@ -32,12 +34,12 @@ test('the plinth: a stepped disc, two ramps beside a level lane, and a level cha
 test('Clu drives up a ramp beside the gate to its ridge, held on by the kerbs',()=>{
  const world=cluWorld(),run=createRun(5,world);
  run.recognizers=[];run.enemyTanks=[];
- const footMiddle=radial(1.75,70),topMiddle=[(12.6+radial(3,36.7)[0])/2,(34.5+radial(3,36.7)[1])/2];
+ const footMiddle=radial(1.75,70),topMiddle=[(12.6*K+radial(3,36.7)[0])/2,(34.5*K+radial(3,36.7)[1])/2];
  const axis=[topMiddle[0]-footMiddle[0],topMiddle[1]-footMiddle[1]],length=Math.hypot(...axis),dir=axis.map(v=>v/length);
  const start=towerToWorld(world,[footMiddle[0]-dir[0]*14,footMiddle[1]-dir[1]*14]),goal=towerToWorld(world,topMiddle);
  Object.assign(run,start,{yaw:yawAlong(dir)});
  let previous=groundAt(world,run.x,run.s),highest=previous;
- for(let i=0;i<60*10;i++){
+ for(let i=0;i<60*20;i++){
   // Steer for the top of the ramp.
   const want=Math.atan2(-(goal.x-run.x),goal.s-run.s),error=Math.atan2(Math.sin(want-run.yaw),Math.cos(want-run.yaw));
   step(run,{throttle:1,steer:Math.max(-1,Math.min(1,-error*4))},1/60);
@@ -47,7 +49,7 @@ test('Clu drives up a ramp beside the gate to its ridge, held on by the kerbs',(
   if(Math.hypot(run.x-goal.x,run.s-goal.s)<6)break;
  }
  // Its nose reaches the ridge (11.82 m) and the shoulder above the gate; its centre is a half-hull lower.
- assert.ok(highest>9,`reached the top: ${highest}`);
+ assert.ok(highest>9*K,`reached the top: ${highest}`);
  assert.ok(!run.crushed);
  // Its gun is raised with it.
  assert.ok(cannonPose(run).y>highest);
@@ -57,13 +59,13 @@ test('Clu drives up the disc to the drum, tilted with the slope, and its shots f
  const world=cluWorld(),run=createRun(5,world);
  run.recognizers=[];run.enemyTanks=[];
  // Straight in from outside, from the side (the shuttle's pad is opposite the gate).
- const [sx,sz]=radial(10,90);
+ const [sx,sz]=radial(10,80);
  Object.assign(run,towerToWorld(world,[sx,sz]),{yaw:yawAlong([-sx,-sz])});
  for(let i=0;i<60*8;i++)step(run,{throttle:1},1/60);
  const p=towerToWorld(world,[0,0]),r=Math.hypot(run.x-p.x,run.s-p.s);
  assert.ok(r<MCP_PLINTH.ringWall+7&&r>MCP_PLINTH.ringWall,`stopped at the ring wall: ${r}`);
  const ground=groundAt(world,run.x,run.s);
- assert.ok(ground>5.5,`up on the disc: ${ground}`);
+ assert.ok(ground>5.5*K,`up on the disc: ${ground}`);
  const pose=groundPose(world,run.x,run.s,run.yaw);
  assert.ok(pose.pitch>.05,'nose up the slope');
  // An unaimed shot follows the barrel up the slope instead of hitting the disc in front.
@@ -82,7 +84,7 @@ test('shells strike the plinth and sight lines are blocked by it, but not by the
  const hit=surfaceImpact(world,from,to);
  assert.ok(hit,'a level shot from the courtyard hits the disc');
  const r=Math.hypot(...[hit.x-to.x,hit.s-to.s]);
- assert.ok(r<70&&r>40&&hit.normal.y>.9,`on the disc's face at ${r} m`);
+ assert.ok(r<70*K&&r>40*K&&hit.normal.y>.9,`on the disc's face at ${r} m`);
  // A tank on the disc sees out to the courtyard, and is seen.
  const onDisc=towerToWorld(world,radial(8,45));
  assert.ok(world.lineOfSight({...onDisc,y:groundAt(world,onDisc.x,onDisc.s)+2.8},{...towerToWorld(world,radial(8,120)),y:2.8}));

@@ -1,3 +1,5 @@
+import {mcpFell} from '../simulation/mcp-shield.js';
+import {MCP_FALL} from '../rendering/mcp-fall.js';
 import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
 import { vrMode } from '../xr/vr-mode.js';
@@ -24,6 +26,8 @@ import {clearLegacyMcpCache} from '../mcp/clear-legacy-cache.js';
 import {CycleRendererControl} from '../ui/cycle-renderer-control.js';
 import {PerformanceWatch} from './performance-watch.js';
 import {MenuWarmup} from './menu-warmup.js';
+import {connectionFailure} from '../loading/retry-download.js';
+import {rememberLoadCrash,startGently,recentlyBlocked} from './graphics-crash.js';
 import {createMcpPanel} from '../ui/mcp-panel.js';
 import {createHomeTransition} from '../ui/home-transition.js';
 import {preloadBitResources} from './program-preload.js';
@@ -191,7 +195,7 @@ export async function createGameApp() {
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
-      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',vrMode.active?'vr':'',view?`cycles:${view.cycleRendererMode}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:''].filter(Boolean).join(' ')};
+      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',vrMode.active?'vr':'',view?`cycles:${view.cycleRendererMode}`:'',mode==='loading'&&view?`shaders:${menuWarmup.stats.compiled}${menuWarmup.stats.stopped?` (${menuWarmup.stats.stopped})`:''}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:''].filter(Boolean).join(' ')};
   });
   let arenaLoad=null,solarLoad=null,solarPlaySeconds=0;
   function loadSolarInBackground(){
@@ -411,8 +415,9 @@ export async function createGameApp() {
     if(window.tronRecoverModuleFailure?.(message))return;
     reportError('failure',message);
     $('error-title').textContent=/MULTIPLAYER/i.test(message)?'MULTIPLAYER UNAVAILABLE':'PROGRAM UNAVAILABLE';
-    $('error-message').textContent = /(?:importing a module script failed|failed to fetch dynamically imported module|loading chunk|module script|preload.*(?:css|module))/i.test(message)
-      ? 'PROGRAM FILES COULD NOT LOAD. RELOAD TO CHECK FOR AN UPDATE.' : message;
+    $('error-message').textContent = /(?:importing a module script failed|(?:failed to fetch|error loading) dynamically imported module|loading chunk|module script|preload.*(?:css|module))/i.test(message)
+      ? 'PROGRAM FILES COULD NOT LOAD. RELOAD TO CHECK FOR AN UPDATE.'
+      : connectionFailure(message)?'THE DOWNLOAD WAS INTERRUPTED. CHECK YOUR CONNECTION AND RELOAD.':message;
     setMode('error');
     $('error-home').focus({preventScroll:true});
   }
@@ -598,6 +603,10 @@ export async function createGameApp() {
       event.preventDefault();if(!event.repeat)cycleTuning.show();return;
     }
     const restartKey=['Enter','NumpadEnter'].includes(key);
+    // Skip the MCP's fall.
+    if((restartKey||key==='Space')&&mode==='running'&&mcpFell(run)&&!view?.cameraRig.freeCamera.active){
+      event.preventDefault();if(!event.repeat)deathElapsed=Math.max(deathElapsed,deathHoldSeconds);return;
+    }
     if(multiplayer&&restartKey&&mode==='running'){
       event.preventDefault();if(!event.repeat&&multiplayer.restart())inputController.clear();return;
     }
@@ -1000,6 +1009,9 @@ export async function createGameApp() {
     getGame:()=>selectedGame,beforeReload:()=>multiplayer?.close(),reschedule:()=>loop.reschedule(),
     onLost:()=>{
       reportError('context-lost','WebGL context lost');
+      // Phones also drop the context of a hidden page; that is no crash.
+      if(mode==='loading'&&!document.hidden)rememberLoadCrash();
+      menuWarmup.graphicsLost();
       if(cycleRendererControl.noteContextLost())console.warn('Graphics context lost while POV-Ray cycles were active; switched to the normal cycle renderer.');
     }});
 
@@ -1078,11 +1090,17 @@ export async function createGameApp() {
     }
     if (!run.crushed&&!run.won) {
       deathElapsed = 0;
+      document.body.classList.remove('mcp-fall');
       fade.hidden = true;
       return;
     }
     if (!['running', 'entering'].includes(mode)) return;
-    if(deathElapsed===0)deathHoldSeconds=livingCluKiller(run)?CLU_DEATH_CAMERA.holdSeconds:DEATH_TERMINAL.holdSeconds;
+    if(deathElapsed===0){
+      const fell=mcpFell(run);
+      deathHoldSeconds=fell?MCP_FALL.seconds:livingCluKiller(run)?CLU_DEATH_CAMERA.holdSeconds:DEATH_TERMINAL.holdSeconds;
+      if(fell)sound.effect('mcpFall',{x:run.mcpShield.x,s:run.mcpShield.s});
+      document.body.classList.toggle('mcp-fall',fell);
+    }
     deathElapsed += dt;
     sound.fadeMusic(deathElapsed / (deathHoldSeconds + DEATH_TERMINAL.fadeSeconds));
     const amount = Math.max(
@@ -1316,7 +1334,7 @@ export async function createGameApp() {
       const graphicsRetry=context?null:graphicsRestore.retryAfterReload();
       if(graphicsRetry==='retrying')return;
       if(graphicsRetry==='exhausted')throw new Error(GRAPHICS_RESTORE.blockedMessage);
-      if (!context)throw new Error(webglUnavailableMessage());
+      if (!context)throw new Error(recentlyBlocked()?GRAPHICS_RESTORE.blockedMessage:webglUnavailableMessage());
       performance.mark('tron:assets-start');
       const [[tank, recognizer, boss], carrier] = await Promise.all([
         loadingTimings.async('Tank + Recognizer models (fetch, decode, adapt)',()=>loadVehicles()),
@@ -1331,6 +1349,8 @@ export async function createGameApp() {
         carrierDiagnostics=createCarrierDiagnostics({getView:()=>view,getRun:()=>run,getMode:()=>mode});
       }
       performance.mark('tron:world-ready');
+      describeGpu(view.renderer); // now: a lost context can no longer name its GPU
+      if(startGently()){console.info('Graphics failed while loading recently: starting gently.');menuWarmup.skip('earlier crash');cycleRendererControl.preferNormal();view.quality?.startLow();}
       session.arenaReady=!run.cycleRace;
       session.attachDebris(physics, view.breakups);
       if (disposed) {

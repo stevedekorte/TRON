@@ -8,9 +8,11 @@ export class Horizon {
   this.material=new T.ShaderMaterial({depthTest:false,depthWrite:false,fog:false,
    uniforms:{inverseProjection:{value:new T.Matrix4()},cameraWorld:{value:new T.Matrix4()},
     direction:{value:new T.Vector3(-Math.sin(SPAWN.yaw),0,-Math.cos(SPAWN.yaw))},
-    night:{value:new T.Color(0x03050c)},blue:{value:new T.Color(0x263f9c)},violet:{value:new T.Color(0x6236cb)}},
+    night:{value:new T.Color(0x03050c)},blue:{value:new T.Color(0x263f9c)},violet:{value:new T.Color(0x6236cb)},
+    // The sky when the MCP's tower goes up (mcp-fall.js): a glow at the horizon, all yellow, then a violet dusk.
+    glow:{value:0},yellow:{value:0},dusk:{value:0}},
    vertexShader:`varying vec2 skyNdc;void main(){skyNdc=position.xy;gl_Position=vec4(position.xy,1.,1.);}`,
-   fragmentShader:`uniform mat4 inverseProjection,cameraWorld;uniform vec3 direction,night,blue,violet;varying vec2 skyNdc;
+   fragmentShader:`uniform mat4 inverseProjection,cameraWorld;uniform vec3 direction,night,blue,violet;uniform float glow,yellow,dusk;varying vec2 skyNdc;
     void main(){
      vec4 p=inverseProjection*vec4(skyNdc,1.,1.);
      vec3 ray=normalize(mat3(cameraWorld)*(p.xyz/p.w));
@@ -23,6 +25,10 @@ export class Horizon {
      float rim=exp(-elevation/.0045);
      float above=smoothstep(-.012,0.,ray.y);
      vec3 color=night+sector*above*(blue*haze+violet*rim*.55);
+     vec3 fire=mix(vec3(.95,.66,.1),vec3(.62,.16,.03),smoothstep(0.,.42,elevation))*mix(exp(-elevation/.3),1.,yellow);
+     fire=mix(fire,mix(vec3(.72,.5,.07),vec3(.5,.26,.03),smoothstep(.1,.9,elevation)),yellow);
+     color=mix(color,max(color,fire),glow);
+     color+=dusk*vec3(.1,.045,.32)*exp(-elevation/.16);
      gl_FragColor=vec4(color,1.);
      #include <tonemapping_fragment>
      #include <colorspace_fragment>
@@ -30,6 +36,8 @@ export class Horizon {
   });
   this.mesh=new T.Mesh(new T.PlaneGeometry(2,2),this.material);this.mesh.name='Directional blue horizon';this.mesh.frustumCulled=false;this.mesh.renderOrder=-100;scene.add(this.mesh);
  }
+ /** `state` as from mcp-fall.js fallState, or null for the usual sky. */
+ burn(state){const u=this.material.uniforms;u.glow.value=state?.glow??0;u.yellow.value=state?.yellow??0;u.dusk.value=state?.dusk??0;}
  update(camera,visible){
   this.mesh.visible=visible;if(!visible)return;
   camera.updateMatrixWorld();this.material.uniforms.inverseProjection.value.copy(camera.projectionMatrixInverse);this.material.uniforms.cameraWorld.value.copy(camera.matrixWorld);

@@ -156,6 +156,8 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
       float gridFade=1.-smoothstep(mix(160.,1800.,aerialView),mix(650.,3000.,aerialView),length(cameraPosition-vGround));
       diffuseColor.rgb=mix(diffuseColor.rgb*wash*visibility,vec3(.65,.76,.95),grid*outside*mix(.95,.045,aerialView)*gridFade);`);
   };
-  const floor=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000),floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.renderOrder=-2;floor.userData.arenaFootprint=arenaFootprint;floor.userData.studyFootprint=studyFootprint;scene.add(floor);
+  // In patches: one 40 km square loses so much depth precision near the camera that wedges
+  // of it showed through floors a few centimetres above it (the MCP tower's).
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(40000,40000,64,64),floorMaterial);floor.rotation.x=-Math.PI/2;floor.position.y=-.06;floor.renderOrder=-2;floor.userData.arenaFootprint=arenaFootprint;floor.userData.studyFootprint=studyFootprint;scene.add(floor);
   return {floor,slabs,seams,aerialView,canyonEnclosure};
 }

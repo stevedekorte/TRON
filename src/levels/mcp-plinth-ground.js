@@ -14,16 +14,28 @@
 // the drum and the chamber's wall), the solid shoulders between each ramp's top
 // and the drum, and kerbs along the ramps' sides wherever they stand more than
 // about 1 m above the ground beside them, so tanks can't drive off them.
-const STEP=2*Math.PI/32;
-const ROOM=27.32,DRUM=25.5,RIDGE=11.82,RAMP_TOP=36.7,RIM=70,RIM_HEIGHT=.24,RIM_BEVEL=.6;
-const PROFILE=[[25.5,7.29],[35.3,5.916],[36.7,5.53],[46.2,4.136],[47.6,3.74],[57.2,2.282],[58.6,1.88],[70,.24]];
+//
+// The shapes are the model's, in its own metres; the tower stands in the game at
+// MCP_TOWER_SCALE times that (so the chamber is 55 m in radius, as in the film, where
+// programs are bound along its wall). Everything exported here is at the game's size.
+export const MCP_TOWER_SCALE=2;
+const K=MCP_TOWER_SCALE,STEP=2*Math.PI/32;
+const ROOM=27.32*K,DRUM=25.5*K,RIDGE=11.82*K,RAMP_TOP=36.7*K,RIM=70*K,RIM_HEIGHT=.24*K,RIM_BEVEL=.6*K;
+const PROFILE=[[25.5,7.29],[35.3,5.916],[36.7,5.53],[46.2,4.136],[47.6,3.74],[57.2,2.282],[58.6,1.88],[70,.24]].map(([r,h])=>[r*K,h*K]);
 const radial=(i,r)=>[r*Math.sin(i*STEP),r*Math.cos(i*STEP)];
-const GATE=[12.6,34.5],FOOT=radial(1.5,RIM);
+const GATE=[12.6*K,34.5*K],FOOT=radial(1.5,RIM);
 export const MCP_PLINTH=Object.freeze({
  radius:RIM+RIM_BEVEL,room:ROOM,drum:DRUM,ridge:RIDGE,rampTop:RAMP_TOP,rim:RIM,
- ringWall:28.5,                // the ring wall's outer face (tanks on the disc stop here)
+ ringWall:28.5*K,                // the ring wall's outer face (tanks on the disc stop here)
  kerb:{thickness:.5,cheekEnd:.95,sideEnd:.84,segments:10,clearance:.3,minHeight:2.5},
  maxHeight:RIDGE,
+});
+// The chamber (src/rendering/mcp-chamber.js draws it): bays of wall panels with a buttress
+// fin between each two, at these bearings (about +Y from +z). The fins are solid.
+const BAYS=22,GATE_ANGLE=Math.asin(GATE[0]/ROOM);
+export const MCP_CHAMBER=Object.freeze({
+ radius:ROOM-.1,bays:BAYS,gateHalfAngle:GATE_ANGLE,finDepth:7,finWidth:1.9,finHeight:15,
+ fins:Object.freeze(Array.from({length:BAYS},(_,i)=>i*2*Math.PI/BAYS).filter(t=>Math.abs(Math.atan2(Math.sin(t),Math.cos(t)))>GATE_ANGLE+.05)),
 });
 const rampFraction=r=>(r-RAMP_TOP)/(RIM-RAMP_TOP);
 const rampHeight=f=>RIDGE+(RIM_HEIGHT-RIDGE)*f;
@@ -86,6 +98,11 @@ export function plinthWalls(){
    walls.push({outline,height},{outline:mirror(outline),height});
   }
  };
+ for(const theta of MCP_CHAMBER.fins){
+  const n=Math.sin(theta),c=Math.cos(theta),h=MCP_CHAMBER.finWidth/2,at=(r,side)=>[n*r+c*side,c*r-n*side];
+  const inner=ROOM-MCP_CHAMBER.finDepth;
+  walls.push({outline:[at(inner,-h),at(inner,h),at(ROOM,h),at(ROOM,-h)],height:MCP_CHAMBER.finHeight});
+ }
  kerb(cheek,K.cheekEnd,[-1,0]);           // towards the lane
  kerb(side,K.sideEnd,[1,-.4]);            // towards the disc
  return walls;

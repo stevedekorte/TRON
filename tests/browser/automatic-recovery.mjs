@@ -25,6 +25,11 @@ try{
  assert.equal(navigations,2);assert.equal(page.url(),url);assert.equal(requests,2);
  console.log('Missing entry recovers automatically at the ordinary URL.');
  await context.close();
+ // A tab reopened days after an earlier recovery still has that recovery in its address.
+ requests=0;navigations=0;context=await browser.newContext();page=await context.newPage();
+ await page.goto(url+'?__tron_recover='+(Date.now()-14*86400000));await page.waitForFunction(()=>window.started);
+ assert.equal(navigations,2);console.log('An old recovery address does not prevent another recovery.');
+ await context.close();
  // Install scoped workers/cache data, then provoke a lazy module failure.
  mode='working';requests=0;navigations=0;context=await browser.newContext();page=await context.newPage();await page.goto(url);await page.waitForFunction(()=>window.started);
  await page.evaluate(async()=>{

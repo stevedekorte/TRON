@@ -1,6 +1,6 @@
-// Fast Recognizers move as if they hung on a string from a point a little above them: in a
-// turn the centrifugal force swings the body outward, it lags behind the turn, and
-// afterwards it sways before it hangs straight again. Slow ones hang straight.
+// Fast Recognizers lean into turns as if they hung on a string from a point a little above
+// them: the centrifugal force carries the body outward, a moment behind the turn. The
+// motion is fully damped: it comes back level without rocking. Slower ones stay level.
 //
 // `e.roll` (radians, positive: swung to its right, as in a left turn) is the string's angle.
 // It shapes where the craft is drawn and where shots hit it, not how it flies: e.x, e.y,
@@ -11,15 +11,16 @@ import {worldFor} from '../levels/scenario.js';
 import {groundAt} from '../levels/ground.js';
 import {AIR_HULL,aircraftPoseClear} from './maneuver-geometry.js';
 
-// frequency, damping and pivot are measured from the film (docs/_index.md, 0:45:19-0:45:21).
+// The pivot is the film's (docs/_index.md, 0:45:19-0:45:21). The film's craft rocks once past
+// level; here that read as a pendulum, so the damping is full.
 export const SWING=Object.freeze({
  pivotMeters:6,                // the string's top, above the craft's origin: just over its crown (5.2 m)
- straightSpeed:10,fullSpeed:22,// m/s: none of the swing below the first, all of it from the second
+ straightSpeed:24,fullSpeed:45,// m/s: level below the first, all of the lean from the second
  pull:.6,                      // share of the real centrifugal force; hard turns ease towards maxRadians
  maxRadians:.49,               // 28 degrees
- frequency:2.3,                // rad/s: a sway takes about 2.8 s
- damping:.25,                  // of critical: it swings well past straight, then settles
- heldFrequency:5,              // held straight (stomping, landing, between walls): quickly and without sway
+ frequency:2.6,                // rad/s: how promptly it leans and levels
+ damping:1,                    // of critical: no rocking back and forth
+ heldFrequency:5,              // held straight (stomping, landing, between walls): quickly
  maxAcceleration:60,           // m/s^2: harder than this is a crash or a jump, not flight
  wallMeters:10,dipMeters:3,    // room the swinging legs need beyond the level hull
  groundMeters:8,               // soles this high: room for the whole swing; none on the ground

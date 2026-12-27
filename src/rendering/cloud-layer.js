@@ -1,6 +1,6 @@
 import {DEFAULT_WORLD,worldFor} from '../levels/scenario.js';
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import cloudUrl from '../../assets/runtime/models/cloud.glb?url';
 import {CARRIER} from '../game/carrier.js';
 import {seededRandom} from '../game/random.js';
@@ -31,7 +31,7 @@ export function cloudPose(index,time,seed,b=CLOUD_BOUNDS){
  const z=b.minZ+index*laneWidth+CLOUDS.lanePadding+random()*(laneWidth-2*CLOUDS.lanePadding);
  return {x:b.minX+((travel%width)+width)%width,y:CLOUDS.altitude,z,yaw:CLOUDS.yaw,scale:.8+random()*.5,cycle};
 }
-export async function loadCloud(){const {scene}=await new GLTFLoader().loadAsync(cloudUrl);let mesh;scene.traverse(o=>{if(o.isMesh)mesh=o;});return mesh;}
+export async function loadCloud(){const {scene}=await loadGltf(cloudUrl);let mesh;scene.traverse(o=>{if(o.isMesh)mesh=o;});return mesh;}
 export class CloudLayer{
  constructor(source,scene,world=DEFAULT_WORLD){
   this.bounds=cloudBounds(world);

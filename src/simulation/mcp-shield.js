@@ -1,30 +1,40 @@
 // The MCP's shield in the chamber under its tower (Clu's game): a ring of 12
-// plates around the beam, turned by the MCP to keep a plate between Clu and the
-// beam. Clu's shells break plates (two hits each) but do nothing to the beam
+// plates around the beam, whirled by the MCP to keep a plate between Clu and the
+// beam. It moves in darts, as in the film (measured frame by frame, 1:26:33): up to about
+// two turns a second, braking in a third of a second, then resting before the next one. Clu's shells break plates (one hit each) but do nothing to the beam
 // itself. Once enough plates are broken, Clu drives through the gap into the
 // beam and stops there: the data transfer (src/simulation/data-beams.js) wins
 // the round. Any tank that touches a plate is destroyed, and while any plate stands
 // so is any Recognizer that crosses the beam, at any height. Plan:
 // docs/plans/mcp-finale/_index.md.
 //
-// The dimensions match the model (assets/source/models/mcp-tower/interior,
-// nodes MCP_Shield and MCP_Nexus), in the tower's frame: metres, +Y up, the
+// The places match the model (assets/source/models/mcp-tower/interior,
+// nodes MCP_Shield and MCP_Nexus), whose own plates the tiles replace, in the tower's frame: metres, +Y up, the
 // tower axis at the origin, plate i centred at a turn of i·30° about +Y from
 // +Z, plus the ring's own turn `angle`.
 import {isLive,damageVehicle} from './vehicle-damage.js';
 import {AIR_HULL} from './maneuver-geometry.js';
 import {RECOGNIZER_SCALE} from '../game/config.js';
+// The plates are flat tiles (src/rendering/mcp-shield-tiles.js) in a 12-sided ring; what
+// shells and tanks meet is the thin curved band they stand in.
+const TILE_WIDTH=5.9,TILE_RADIUS=11.3;
 export const MCP_SHIELD=Object.freeze({
  plates:12,
- plateArc:24*Math.PI/180,   // each plate; the gaps are 6°
- innerRadius:11,thickness:.6,bottom:.6,top:8.6,
- plateHits:2,
- maxSpin:.4,spinAcceleration:.8,   // rad/s, rad/s²: slow enough to slip through a wide gap (tuning)
+ tileWidth:TILE_WIDTH,
+ plateArc:2*Math.atan(TILE_WIDTH/2/TILE_RADIUS),   // each plate, 29.3°; the gaps are about 15 cm
+ innerRadius:11,thickness:.6,bottom:2.1,top:7.1,
+ plateHits:1,
+ // Darts. The film's ring peaks near 12.6 rad/s and stops at about 50 rad/s².
+ maxSpin:12.6,spinAcceleration:50,   // rad/s, rad/s²
+ reactionSeconds:.4,       // at rest this long after Clu is left uncovered: the chance to slip through a gap
+ coveredFraction:.35,      // Clu counts as covered this far from a plate's middle (of its width)
+ breakWhirlTurns:1,        // a broken plate is answered with this many whole turns more
  tankRadius:3.5,
  beamRadius:7,
- chamberRadius:26,   // Clu is in the chamber (its wall is at about 27 m): the MCP speaks
+ chamberRadius:52,   // Clu is in the chamber (its wall is at about 55 m): the MCP speaks
 });
 // The MCP's lines from the film (src/audio/sound.js plays them), each once per run.
+// The first plate lost brings 'firstHit', the next 'firstBreak'.
 export const MCP_VOICE_LINES=Object.freeze(['enter','firstHit','firstBreak','opened','struck']);
 function say(run,line){
  const shield=run.mcpShield;if(shield.said[line])return;
@@ -37,7 +47,7 @@ const wrap=a=>a-TAU*Math.round(a/TAU);
 export function createMcpShield(world){
  const site=world?.MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);
  if(!site)return null;
- return {x:site.courtCenter.x,s:site.courtCenter.s,yaw:site.mcpTower.yaw??0,angle:0,spin:0,said:{},
+ return {x:site.courtCenter.x,s:site.courtCenter.s,yaw:site.mcpTower.yaw??0,angle:0,spin:0,dart:null,exposedFor:0,whirl:0,said:{},
   plates:Array.from({length:MCP_SHIELD.plates},()=>({hits:0,alive:true,brokenAt:null}))};
 }
 
@@ -54,21 +64,30 @@ export function plateAt(shield,theta){
  return Math.abs(wrap(local-i*STEP))<=MCP_SHIELD.plateArc/2?i:-1;
 }
 
-/** Turn the ring so that a plate faces Clu. */
+/** Dart the ring round so that a plate faces Clu, then rest until he is uncovered again. */
 export function steerMcpShield(shield,run,dt){
  if(!shield)return;
- const alive=shield.plates.map((p,i)=>p.alive?i:-1).filter(i=>i>=0);
- let want=0;
- if(alive.length&&!run.crushed&&!run.won){
+ const S=MCP_SHIELD;
+ if(!shield.dart){
+  const alive=shield.plates.map((p,i)=>p.alive?i:-1).filter(i=>i>=0);
+  if(!alive.length||run.crushed||run.won)return;
   const target=bearing(toTower(shield,run.x,run.s));
   // The living plate that can be brought in front of Clu with the least turn.
   let best=Infinity;
   for(const i of alive){const d=wrap(target-i*STEP-shield.angle);if(Math.abs(d)<Math.abs(best))best=d;}
-  // Slow down to arrive: v = sqrt(2·a·distance), capped.
-  want=Math.sign(best)*Math.min(MCP_SHIELD.maxSpin,Math.sqrt(2*MCP_SHIELD.spinAcceleration*Math.abs(best)));
+  if(Math.abs(best)<=S.coveredFraction*S.plateArc&&!shield.whirl){shield.exposedFor=0;return;}
+  shield.exposedFor+=dt;
+  if(shield.exposedFor<S.reactionSeconds)return;
+  shield.dart={left:best+(Math.sign(best)||1)*TAU*shield.whirl};
+  shield.exposedFor=0;shield.whirl=0;
  }
- const dv=Math.max(-MCP_SHIELD.spinAcceleration*dt,Math.min(MCP_SHIELD.spinAcceleration*dt,want-shield.spin));
- shield.spin+=dv;shield.angle=wrap(shield.angle+shield.spin*dt);
+ // Speed up, then brake to arrive: v = sqrt(2·a·distance), capped.
+ const left=shield.dart.left,want=Math.sign(left)*Math.min(S.maxSpin,Math.sqrt(2*S.spinAcceleration*Math.abs(left)));
+ shield.spin+=Math.max(-S.spinAcceleration*dt,Math.min(S.spinAcceleration*dt,want-shield.spin));
+ let turn=shield.spin*dt;
+ if(Math.abs(turn)>=Math.abs(left)||Math.abs(left)<.002){turn=left;shield.dart=null;shield.spin=0;}
+ else shield.dart.left-=turn;
+ shield.angle=wrap(shield.angle+turn);
 }
 
 /**
@@ -102,7 +121,11 @@ export function shieldImpact(shield,a,b){
 export function hitShieldPlate(shield,index,time){
  const plate=shield.plates[index];if(!plate?.alive)return false;
  plate.hits++;
- if(plate.hits>=MCP_SHIELD.plateHits){plate.alive=false;plate.brokenAt=time;return true;}
+ if(plate.hits>=MCP_SHIELD.plateHits){
+  plate.alive=false;plate.brokenAt=time;
+  if(!shield.dart)shield.whirl=MCP_SHIELD.breakWhirlTurns;
+  return true;
+ }
  return false;
 }
 
@@ -134,6 +157,11 @@ export function crossesBeam(shield,e){
  return Math.hypot(across,along)<=MCP_SHIELD.beamRadius;
 }
 
+/** The MCP's own beam: the one in its tower. */
+export const mcpBeam=run=>run.mcpShield?run.dataBeams.find(b=>Math.hypot(b.x-run.mcpShield.x,b.s-run.mcpShield.s)<1)??null:null;
+/** Has Clu won by taking the MCP's data? Then its tower comes apart (src/rendering/mcp-fall.js). */
+export const mcpFell=run=>!!run.won&&mcpBeam(run)?.collectedAt!=null;
+
 /**
  * Each step: turn the ring, and destroy any tank touching a plate, Clu's or an
  * enemy's (the plates sweep round, so a tank that gets too close is struck).
@@ -141,7 +169,7 @@ export function crossesBeam(shield,e){
 export function updateMcpShield(run,dt){
  const shield=run.mcpShield;if(!shield)return;
  // The MCP's own beam, once its data is taken, ends the round, whatever other data remains.
- const beam=run.dataBeams.find(b=>Math.hypot(b.x-shield.x,b.s-shield.s)<1);
+ const beam=mcpBeam(run);
  if(beam?.collectedAt!=null&&!run.won&&!run.crushed){run.won=true;run.speed=0;run.events.push({type:'victory'});return;}
  if(!run.crushed&&!run.won&&Math.hypot(run.x-shield.x,run.s-shield.s)<MCP_SHIELD.chamberRadius)say(run,'enter');
  steerMcpShield(shield,run,dt);
@@ -175,7 +203,7 @@ export function shellMeetsShield(run,shell,a,b){
  run.events.push({type:'hit',subject:'shieldPlate',index:hit.index,broke,...at});
  if(broke)run.events.push({type:'shieldPlateBroken',index:hit.index,...at});
  if(clus){
-  say(run,broke?'firstBreak':'firstHit');
+  say(run,shield.said.firstHit?'firstBreak':'firstHit');
   // Two neighbouring plates gone: a gap wide enough to drive through.
   const n=MCP_SHIELD.plates,gone=i=>!shield.plates[(i+n)%n].alive;
   if(broke&&(gone(hit.index-1)||gone(hit.index+1)))say(run,'opened');

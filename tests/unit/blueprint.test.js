@@ -44,14 +44,14 @@ test('central labyrinth preserves courtyard, holes and matching collision triang
   assert.ok(Math.abs(roof-triangles)<1e-5);
  }
  const center=lab.pixelToWorld([724,514]);assert.deepEqual(lab.COURTYARD_CENTER,center);
- // Tanks drive on the plinth: only the ring round the chamber (about 27.3–28.5 m) is solid,
- // except at the gate (-s side); the courtyard around it stays clear to 250 m, and the beam
+ // Tanks drive on the plinth: only the ring round the chamber (about 54.6–57 m) is solid,
+ // except at the gate (-s side); the courtyard around it stays clear to 280 m, and the beam
  // in the chamber is reached through the gate.
  for(let a=0;a<360;a+=15){const r=a*Math.PI/180,at=d=>[center.x+Math.cos(r)*d,center.s+Math.sin(r)*d];
-  for(const d of [250,72,50])assert.equal(lab.wallAt(...at(d)),false,`${a} at ${d} m`);
+  for(const d of [280,144,100])assert.equal(lab.wallAt(...at(d)),false,`${a} at ${d} m`);
   // Beside the gate, the shoulders between the ramps' tops and the drum are solid.
-  if(Math.abs(a-270)>40){assert.equal(lab.wallAt(...at(33)),false,`${a} at 33 m`);assert.ok(lab.wallAt(...at(27.9)),`${a} ring`);}}
- assert.ok(lab.wallIntersection({x:center.x,s:center.s-90,y:2},{...lab.BEAM_POSITION,y:2},4,true)===null);
+  if(Math.abs(a-270)>40){assert.equal(lab.wallAt(...at(66)),false,`${a} at 66 m`);assert.ok(lab.wallAt(...at(55.8)),`${a} ring`);}}
+ assert.ok(lab.wallIntersection({x:center.x,s:center.s-175,y:2},{...lab.BEAM_POSITION,y:2},4,true)===null);
  const court=lab.BEAM_POSITION;assert.ok(lab.freePosition(court.x,court.s,20));
  const {groundRoute}=await import('../../src/simulation/ground-routing.js');
  // The game's route grid (GROUND_NAVIGATION.cellMeters); a 12 m lattice misses the pad.
@@ -72,9 +72,9 @@ test('the shuttle pad in the courtyard blocks driving but not shots or sight',as
  assert.notEqual(lab.wallIntersection({...across[0],y:.3},{...across[1],y:.3}),null);
  assert.equal(lab.wallIntersection({...across[0],y:2},{...across[1],y:2}),null);
  assert.ok(lab.lineOfSight({...across[0],y:3},{...across[1],y:3}));
- // It stays inside the boss tank's inner court radius (100 m) and clear of the gate side.
+ // It stays inside the boss tank's inner court radius (180 m) and clear of the gate side.
  const far=Math.hypot(Math.abs(pad.x)+pad.width/2,Math.abs(pad.z)+pad.depth/2);
- assert.ok(far<100&&Math.abs(pad.z)-pad.depth/2>70,'between the plinth and the boss court');assert.ok(pad.z<0,'opposite the gate');
+ assert.ok(far<180&&Math.abs(pad.z)-pad.depth/2>140,'between the plinth and the boss court');assert.ok(pad.z<0,'opposite the gate');
 });
 
 test('fifth maze fits between four grid-aligned outer sites and participates in gameplay',async()=>{

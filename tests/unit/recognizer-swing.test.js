@@ -18,18 +18,18 @@ function flying(speed,y=110){
 }
 const steps=(run,input,seconds,each)=>{for(let i=0;i<Math.round(seconds*60);i++){step(run,input,1/60);each?.();}};
 
-test('in a fast turn the body swings outward, then sways and hangs straight again',()=>{
+test('in a fast turn the body leans outward, then comes level without rocking',()=>{
  for(const steer of [-1,1]){
   const {run,e}=flying(45);let before=0,jump=0;
   const watch=()=>{jump=Math.max(jump,Math.abs(e.roll-before));before=e.roll;};
   steps(run,{throttle:1,steer},.2,watch);assert.ok(Math.abs(e.roll)<.1,'it lags the turn');
   steps(run,{throttle:1,steer},1.3,watch);
-  assert.equal(Math.sign(e.roll),-steer);assert.ok(Math.abs(e.roll)>.3&&Math.abs(e.roll)<=SWING.maxRadians,`${e.roll}`);
+  assert.equal(Math.sign(e.roll),-steer);assert.ok(Math.abs(e.roll)>.25&&Math.abs(e.roll)<=SWING.maxRadians,`${e.roll}`);
   // Outward: away from the side it turns to, and up, as on a string.
   const at=swungPosition(e),right=(at.x-e.x)*Math.cos(e.yaw)+(at.s-e.s)*Math.sin(e.yaw);
   assert.equal(Math.sign(right),-steer);assert.ok(at.y>e.y);
   let back=0;steps(run,{throttle:1},4,()=>{watch();back=Math.max(back,e.roll*steer);});
-  assert.ok(back>.03,`it swings past straight: ${back}`);assert.ok(jump<.03,`${jump} a step`);
+  assert.ok(back<.01,`it rocks past level: ${back}`);assert.ok(jump<.03,`${jump} a step`);
   steps(run,{throttle:1},8);assert.ok(Math.abs(e.roll)<.01);
  }
 });
@@ -43,15 +43,12 @@ test('shots meet the swinging craft where it is drawn',()=>{
  const c=Math.cos(e.roll)*tip,p={x:at.x+Math.cos(e.yaw)*c,s:at.s+Math.sin(e.yaw)*c,y:at.y+Math.sin(e.roll)*tip};
  assert.equal(enemyHitPart(e,p),'right-shoulder');assert.equal(enemyHitPart({...e,roll:0},p),null);
 });
-test('enemy Recognizers swing too',()=>{
- const run=createRun(1982,world);let most=0;
- for(let i=0;i<60*40;i++){step(run,{},1/60);for(const r of run.recognizers)most=Math.max(most,Math.abs(r.roll||0));}
- assert.ok(most>.08,`${most}`);
-});
-test('let go, it swings as the film\'s does (0:45:19.6, 8 frames a second)',()=>{
- const film=[-12.6,-7.7,-2.2,2,6.4,10,11.8,13,12.6,10.7,8.2,5.9,2.8,1.5,.8].map(d=>d*Math.PI/180);
- const {e}=flying(45);Object.assign(e,{vs:45,roll:film[0],rollVelocity:.72});
- let i=0;for(const angle of film){assert.ok(Math.abs(e.roll-angle)<.05,`${i}: ${e.roll} ${angle}`);for(let k=0;k<(i%2?8:7);k++)updateRecognizerSwing([e],1/60);i++;}
+test('no lean below high speed; a pursuing enemy has some',()=>{
+ for(const [speed,least,most] of [[20,0,0],[34,.03,.45],[45,.2,SWING.maxRadians]]){
+  const {e}=flying(speed);Object.assign(e,{roll:0,rollVelocity:0,vx:0,vs:speed});
+  for(let i=0;i<90;i++){e.yaw+=.62/60;e.vx=-Math.sin(e.yaw)*speed;e.vs=Math.cos(e.yaw)*speed;updateRecognizerSwing([e],1/60);}
+  assert.ok(e.roll>=least&&e.roll<=most,`${speed}: ${e.roll}`);
+ }
 });
 test('parked means folded, down and idle, flown or not',()=>{
  const {run,e}=flying(0,CRUSH.soleHeight+groundAt(world,0,0));

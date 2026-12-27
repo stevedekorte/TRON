@@ -1,6 +1,6 @@
 // Double turret Clu Light Tank: uniform 6.5 m hull width, Y-up, -Z forward.
 export const BOSS_TANK=Object.freeze({
- count:4,courtInnerRadiusMeters:100,courtOuterRadiusMeters:230,
+ count:4,courtInnerRadiusMeters:180,courtOuterRadiusMeters:280,
  health:12,normalHealth:3,speedMultiplier:.8,
  scale:6.5/(.07995702373578287+.07995700823285372),
  sourceCenterZ:(-.09561913696595892+.12177490388750008)/2,

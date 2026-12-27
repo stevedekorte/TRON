@@ -5,7 +5,7 @@
   const retryParam = '__tron_recover';
   const guardKey = `tron-recovery:${root.href}`;
   const cooldownMs = 10 * 60 * 1000;
-  const moduleFailure = /importing a module script failed|failed to fetch dynamically imported module|failed to load module script|loading chunk|module script|preload.*(?:css|module)/i;
+  const moduleFailure = /importing a module script failed|(?:failed to fetch|error loading) dynamically imported module|failed to load module script|loading chunk|module script|preload.*(?:css|module)/i;
   let recovering = false;
   // The error reporter skips failures this recovery is already repairing.
   window.tronRecoveryActive = () => recovering;
@@ -18,7 +18,9 @@
   window.tronRecoverModuleFailure = error => {
     if (!moduleFailure.test(String(error?.message || error))) return false;
     if (recovering) return true;
-    let attempted = new URL(location.href).searchParams.has(retryParam);
+    // The parameter holds the time of the last attempt. A tab reopened days later still
+    // carries it, and must be able to recover again.
+    let attempted = Date.now() - Number(new URL(location.href).searchParams.get(retryParam) || 0) < cooldownMs;
     try { attempted ||= Date.now() - Number(sessionStorage.getItem(guardKey) || 0) < cooldownMs; } catch {}
     if (attempted || navigator.onLine === false) {
       status('PROGRAM FILES COULD NOT LOAD. CHECK YOUR CONNECTION AND RELOAD.');

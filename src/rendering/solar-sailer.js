@@ -1,13 +1,13 @@
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import modelUrl from '../../assets/runtime/models/tron_1982_solar_sailer.glb?url';
 import { SOLAR_SAILER, solarSailerPose } from '../game/solar-sailer.js';
 
 export const SAILER_STYLE=Object.freeze({sailOpacity:.48,starLongRadiusMeters:4.5,starShortRadiusMeters:2.4,starHalfWidthMeters:.16,tipLightRadiusMeters:.14});
 
 export async function loadSolarSailer({previewBeam=false}={}) {
-  const { scene: source } = await new GLTFLoader().loadAsync(modelUrl);
+  const { scene: source } = await loadGltf(modelUrl);
   await yieldToBrowser();
   source.updateMatrixWorld(true);
   // The original yellow guide beam is a separate long, narrow mesh. Its center

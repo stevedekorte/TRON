@@ -7,14 +7,14 @@ import {tagRecognizerBlocks} from './recognizer-blocks.js';
 import {tagRecognizerTrim,configureRecognizerTrim,measureTrimViewport} from './recognizer-trim.js';
 import { TANK } from '../game/tank.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 const glow = (color) => new THREE.MeshBasicMaterial({ color });
 
 // The downloaded source remains unmodified; Vite emits it as a local build asset.
 const tankUrl = new URL('../../assets/runtime/models/tank_-_tron_1982.glb', import.meta.url).href;
 
 export async function createTank() {
-  const {scene} = await new GLTFLoader().loadAsync(tankUrl);
+  const {scene} = await loadGltf(tankUrl);
   await yieldToBrowser();
   scene.updateMatrixWorld(true);
   const root = new THREE.Group(), turret = new THREE.Group(), barrel = new THREE.Group();
@@ -94,7 +94,7 @@ export async function createTank() {
 const recognizerUrl = new URL('../../assets/runtime/models/tron_1982_recognizer.glb', import.meta.url).href;
 
 export async function loadRecognizer() {
-  const {scene} = await new GLTFLoader().loadAsync(recognizerUrl);
+  const {scene} = await loadGltf(recognizerUrl);
   await yieldToBrowser();
   scene.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(scene), center = bounds.getCenter(new THREE.Vector3());

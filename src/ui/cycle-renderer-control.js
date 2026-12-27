@@ -40,6 +40,8 @@ export class CycleRendererControl {
   if(softwareRenderer(rendererName(view.renderer.getContext()))){this.softwareRenderer=true;return false;}
   await this.select('pov');return view.cycleRendererMode==='pov';
  }
+ /** Stay on normal cycles unless the player asks for POV-Ray. */
+ preferNormal(){this.autoAttempted=true;}
  async toggle(){this.autoAttempted=true;return this.select(this.getView()?.cycleRendererMode==='pov'?'normal':'pov');}
 
  async select(mode){

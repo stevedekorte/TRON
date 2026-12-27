@@ -13,7 +13,7 @@ function at(shield,theta,radius){
  return {x:shield.x+dx,s:shield.s-dz};
 }
 
-test('only the tower world has a shield; twelve plates with 6° gaps',()=>{
+test('only the tower world has a shield; twelve plates with narrow gaps',()=>{
  assert.equal(createMcpShield(createScenario({layout:'authored',siteCount:1}).world),null);
  const shield=createMcpShield(cluWorld());
  assert.equal(shield.plates.length,12);
@@ -28,7 +28,7 @@ test('shells stop at a living plate and pass a gap, a broken plate and the beam 
  const hit=shieldImpact(shield,{...from,y},{...beyond,y});
  assert.equal(hit.index,0);
  assert.ok(Math.abs(hit.t*60-(30-11.6))<1e-6,'outer face at 11.6 m');
- assert.equal(hitShieldPlate(shield,0,1),false);assert.equal(hitShieldPlate(shield,0,2),true);
+ assert.equal(hitShieldPlate(shield,0,1),true,'one shell breaks a plate');assert.equal(hitShieldPlate(shield,0,2),false,'already gone');
  assert.equal(shieldImpact(shield,{...from,y},{...at(shield,0,0),y}),null,'through the broken plate, into the beam: nothing');
  const gap=at(shield,15*deg,30);
  assert.equal(shieldImpact(shield,{...gap,y},{...at(shield,0,0),y}),null,'through a gap');
@@ -75,7 +75,7 @@ test('the MCP speaks each line once: on entry, first hit, first break, a gap ope
  const run=createRun(1982,cluWorld()),shield=run.mcpShield;
  run.enemyTanks=[];run.events=[];
  const lines=()=>run.events.filter(e=>e.type==='mcpVoice').map(e=>e.line);
- const outside=at(shield,0,40);Object.assign(run,{x:outside.x,s:outside.s});
+ const outside=at(shield,0,70);Object.assign(run,{x:outside.x,s:outside.s});
  updateMcpShield(run,1/60);assert.deepEqual(lines(),[]);
  const inside=at(shield,0,22);Object.assign(run,{x:inside.x,s:inside.s});
  updateMcpShield(run,1/60);updateMcpShield(run,1/60);assert.deepEqual(lines(),['enter']);
@@ -83,12 +83,27 @@ test('the MCP speaks each line once: on entry, first hit, first break, a gap ope
  const shoot=index=>{const th=shield.angle+index*30*deg,a=at(shield,th,20),b=at(shield,th,5);
   assert.ok(shellMeetsShield(run,{faction:'clu'},{...a,y:3},{...b,y:3}));};
  shoot(0);assert.deepEqual(lines(),['enter','firstHit']);
- shoot(0);assert.deepEqual(lines(),['enter','firstHit','firstBreak']);
- shoot(2);shoot(2);assert.deepEqual(lines(),['enter','firstHit','firstBreak'],'not neighbours: no gap yet');
- shoot(1);shoot(1);assert.deepEqual(lines(),['enter','firstHit','firstBreak','opened']);
+ shoot(2);assert.deepEqual(lines(),['enter','firstHit','firstBreak'],'not neighbours: no gap yet');
+ shoot(1);assert.deepEqual(lines(),['enter','firstHit','firstBreak','opened']);
  // Enemy shells don't make it speak.
  run.events=[];shellMeetsShield(run,{faction:'enemy'},{...at(shield,shield.angle+6*30*deg,20),y:3},{...at(shield,shield.angle+6*30*deg,5),y:3});assert.deepEqual(lines(),[]);
  // Struck by a plate.
- shield.spin=0;const close=at(shield,shield.angle+6*30*deg,14);Object.assign(run,{x:close.x,s:close.s});
+ shield.spin=0;shield.dart=null;const close=at(shield,shield.angle+6*30*deg,14);Object.assign(run,{x:close.x,s:close.s});
  updateMcpShield(run,1/60);assert.equal(run.crushed,true);assert.deepEqual(lines(),['struck']);
+});
+
+test('the ring moves in darts, as in the film: it waits, whirls round fast, stops dead and rests',()=>{
+ const shield=createMcpShield(cluWorld()),run={...at(shield,13*deg,40),crushed:false},dt=1/60;
+ const settle=()=>{let steps=0,peak=0,turned=0;for(;steps<240&&(steps<2||shield.dart||shield.exposedFor>0||shield.whirl);steps++){const a=shield.angle;steerMcpShield(shield,run,dt);peak=Math.max(peak,Math.abs(shield.spin));turned+=Math.abs(Math.atan2(Math.sin(shield.angle-a),Math.cos(shield.angle-a)));}return {seconds:steps*dt,peak,turned};};
+ // Uncovered: a rest first, then a dart of under a quarter second.
+ for(let i=0;i<20;i++)steerMcpShield(shield,run,dt);
+ assert.equal(shield.angle,0,'still at rest');
+ settle();assert.ok(Math.abs(shield.angle-13*deg)<1e-6);assert.equal(shield.spin,0);
+ // A small move by Clu leaves him covered: nothing stirs.
+ Object.assign(run,at(shield,20*deg,40));for(let i=0;i<120;i++)steerMcpShield(shield,run,dt);
+ assert.ok(Math.abs(shield.angle-13*deg)<1e-6);
+ // A broken plate is answered with a whole turn at full speed, ending with a plate before Clu.
+ hitShieldPlate(shield,0,1);const whirl=settle();
+ assert.ok(whirl.peak>11,`peak ${whirl.peak}`);assert.ok(whirl.turned>2*Math.PI-30*deg-1e-6,`turned ${whirl.turned}`);assert.ok(whirl.seconds<1.5,`${whirl.seconds} s`);
+ assert.ok(shield.plates[plateAt(shield,20*deg)]?.alive);
 });

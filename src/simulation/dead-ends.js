@@ -17,7 +17,7 @@
 //   repair     cube         Clu's maximum health rises by one hit, for the rest of the run
 //   rapidFire  tetrahedron  Clu stores two more shots (filled at once) for the rest of the run;
 //                           each stored shot still takes CLU_WEAPON.reserveRecharge to refill
-//   radar      octahedron   shows every enemy through walls for 4 minutes
+//   radar      octahedron   shows every enemy and power-up through walls for 4 minutes
 //   cloak      icosahedron  enemies see Clu only within the near range until Clu fires
 //
 // A power-up belongs to the vehicle that touches it, not to Clu: his tank's are kept in the

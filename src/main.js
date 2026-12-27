@@ -18,6 +18,7 @@ if(isMobileTerminal())document.body.classList.add('mobile-terminal');
   performance.mark('tron:module-ready');
   const app=await createGameApp();
   // VR headsets: the program menu's VR choices, shown only where WebXR VR is available.
-  const {setupVrMenu}=await import('./xr/vr-menu.js');setupVrMenu();
+  // Optional: without it the game still plays.
+  try{const {setupVrMenu}=await import('./xr/vr-menu.js');setupVrMenu();}catch(error){console.warn('VR menu unavailable:',error);}
   if(import.meta.hot)import.meta.hot.dispose(app.dispose);
 }

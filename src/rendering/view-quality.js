@@ -29,6 +29,8 @@ export class ViewQuality{
     const start=this.memory.start(game)??{...this.defaultStart,source:'gpu class'};
     this.startLevel=start;this.adaptiveAA.startAt(start);this.memory.begin(game);this.resize();
   }
+  /** After a graphics crash while loading: the cheapest usual start, and no benchmark. */
+  startLow(){this.defaultStart=INTEGRATED_GPU_START;this.startLevel={...this.defaultStart,source:'after a crash'};this.failed=true;this.adaptiveAA.startAt(this.defaultStart);this.resize();}
   /** Counts play at the ladder's current level (`adapting`: the ladder is free to move). */
   sample(dt,adapting){this.memory.sample(dt,adapting,this.adaptiveAA.quality);}
   save(){this.memory.save();}

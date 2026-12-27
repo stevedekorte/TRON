@@ -1,12 +1,12 @@
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {DEFAULT_WORLD,worldFor} from '../levels/scenario.js';
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import carrierUrl from '../../assets/runtime/models/tron_1982_carrier.glb?url';
 import {CARRIER,carrierFor} from '../game/carrier.js';
 import {loadShuttle,dockShuttle,flyShuttle} from './carrier-shuttle.js';
 export async function loadCarrier(){
- const {scene:root}=await new GLTFLoader().loadAsync(carrierUrl);
+ const {scene:root}=await loadGltf(carrierUrl);
  await yieldToBrowser();
  root.position.sub(new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3()));
  const ship=new THREE.Group();ship.add(root);

@@ -7,7 +7,7 @@
 //   stands as a mesa; the pit has its own floor and walls. The Grid's floor is cut
 //   away over the pit (src/rendering/world.js).
 import * as T from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import canyonUrl from '../../assets/runtime/models/canyon_escape.glb?url';
 import {DECKS,WALL_OUTLINES,SHELF,BASIN,PIT,BASIN_DEPTH,SHELF_DEPTH,toLocal} from '../levels/canyon-escape.js';
 import {MAZE_WALL_EDGE_STYLE} from './maze-wall-pattern.js';
@@ -77,7 +77,7 @@ export class CanyonEscape{
  static async create(scene,world){
   const canyon=new CanyonEscape(),sites=(world.features||[]).filter(f=>f.kind==='canyonEscape');
   if(!sites.length)return canyon;
-  const {scene:model}=await new GLTFLoader().loadAsync(canyonUrl);
+  const {scene:model}=await loadGltf(canyonUrl);
   model.traverse(o=>{
    if(!o.isMesh)return;
    const name=o.material?.name??'';

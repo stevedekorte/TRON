@@ -7,7 +7,7 @@ import { loadLightCycles, LightCycleRaceView } from './light-cycles.js';
 import { arenaSite } from '../../shared/simulation/levels/arena.js';
 export { arenaSite } from '../../shared/simulation/levels/arena.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import modelUrl from '../../assets/runtime/models/preti_light_cycle_arena.glb?url';
 import { createArenaFloor } from './arena-floor.js';
 import { styleArena } from './arena-style.js';
@@ -15,7 +15,7 @@ import { styleArena } from './arena-style.js';
 export async function loadArena(world,floorReceivers=[]) {
   const site = arenaSite(world);
   if (!site) return null;
-  const [{ scene }, cycles] = await Promise.all([new GLTFLoader().loadAsync(modelUrl), loadLightCycles()]);
+  const [{ scene }, cycles] = await Promise.all([loadGltf(modelUrl), loadLightCycles()]);
   await yieldToBrowser();
   const group = new THREE.Group();
   group.name = 'Light cycle arena';

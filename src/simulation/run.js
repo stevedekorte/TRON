@@ -18,6 +18,7 @@ import {updateMouseAim,accelerateMouseAim} from './mouse-aim.js';
 import {stabilizeTurret} from './turret.js';
 import {finishStartup,finishStartupAsync} from './startup-work.js';
 import {prepareGroundTanks,updateGroundTanks,reactToGroundHit,createDormantTank} from './ground-tanks.js';
+import {updateBitGuide,BIT} from './bit-guide.js';
 import {rollDeadEnds,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from './dead-ends.js';
 import {intercept} from './intercept.js';
 import {groundAt,groundPitch} from '../levels/ground.js';
@@ -47,7 +48,7 @@ function* prepareRun(seed,world,settings) {
   for(const spot of deadEnds.tanks)run.enemyTanks.push(createDormantTank(spot,run.enemyTanks.length,world,dormantRandom));
   for(const spot of deadEnds.recognizers)run.recognizers.push(createParkedRecognizer(spot,run.recognizers.length,world,dormantRandom));
   if(deadEnds.superTank)run.enemyTanks.push(createSuperTank(deadEnds.superTank,world,dormantRandom));
-  Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,powerUpNotice:null});
+  Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,powerUpNotice:null,bit:null,bitNextAt:BIT.firstSeconds});
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
   return attachWorld(run,world);
@@ -329,7 +330,7 @@ export function step(run,input,dt) {
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
   if(pilotInput)flyRecognizer(run,pilotInput,dt);else tryCapture(run);
   if(falling)advanceFall(run,dt);else startFall(run);
-  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateTeleporters(run);updateHearing(run);
+  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateBitGuide(run,dt);updateTeleporters(run);updateHearing(run);
   if(run.crushed)run.health=0;
   else if(run.health>0&&run.health<maxHealth(run))run.health=Math.min(maxHealth(run),run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
 }

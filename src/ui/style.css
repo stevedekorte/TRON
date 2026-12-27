@@ -288,3 +288,6 @@ body.terminal #cycle-speed-notice{display:none}
 #performance-prompt button:disabled{opacity:.5;cursor:default}
 #performance-prompt pre{max-height:28vh;overflow:auto;margin:12px 0 0;font:11px/1.35 monospace!important;text-transform:none!important;white-space:pre-wrap;color:#aab8c9}
 #performance-prompt::backdrop{background:transparent}
+
+/* The MCP's tower coming apart (src/rendering/mcp-fall.js): nothing over the picture. */
+body.mcp-fall #hud{visibility:hidden}

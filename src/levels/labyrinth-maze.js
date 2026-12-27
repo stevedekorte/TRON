@@ -1,7 +1,7 @@
 import {createOutlineMaze} from './outline-maze.js';
 import {SHAPES,BLUEPRINT_SIZE,METERS_PER_PIXEL} from './labyrinth-outlines.js';
 import {MCP_TOWER_COLLISION} from './mcp-tower-collision.js';
-import {MCP_PLINTH,plinthWalls,plinthHeight,plinthGroundHit,plinthNormal} from './mcp-plinth-ground.js';
+import {MCP_TOWER_SCALE,MCP_PLINTH,plinthWalls,plinthHeight,plinthGroundHit,plinthNormal} from './mcp-plinth-ground.js';
 // Measured center of the circular courtyard in the source blueprint, not image center.
 const COURTYARD_PIXEL=[724,514];
 // The MCP's tower stands in the courtyard (src/rendering/mcp-tower.js). Tanks can
@@ -14,8 +14,9 @@ const COURTYARD_PIXEL=[724,514];
 // The carrier's shuttle lands on a low pad in the courtyard, on the far side of
 // the tower from the gate (src/game/shuttle-flights.js). The pad is solid for
 // vehicles but only `height` tall, so shots and sight pass over it.
-export const SHUTTLE_PAD=Object.freeze({x:0,z:-89,width:22,depth:14,height:.6});
-export const MCP_TOWER=Object.freeze({plinthRadius:70,entrance:MCP_TOWER_COLLISION.entrance,shuttlePad:SHUTTLE_PAD});
+export const SHUTTLE_PAD=Object.freeze({x:0,z:-165,width:22,depth:14,height:.6});
+export const MCP_TOWER=Object.freeze({plinthRadius:MCP_PLINTH.rim,scale:MCP_TOWER_SCALE,
+ entrance:Object.freeze({x:0,z:MCP_TOWER_COLLISION.entrance.z*MCP_TOWER_SCALE,width:MCP_TOWER_COLLISION.entrance.width*MCP_TOWER_SCALE}),shuttlePad:SHUTTLE_PAD});
 // Tower frame (x, z; +z towards -s) to blueprint pixels.
 const towerPixel=([x,z])=>[COURTYARD_PIXEL[0]+x/METERS_PER_PIXEL,COURTYARD_PIXEL[1]+z/METERS_PER_PIXEL];
 const padOutline=({x,z,width,depth})=>[[x-width/2,z-depth/2],[x+width/2,z-depth/2],[x+width/2,z+depth/2],[x-width/2,z+depth/2]];

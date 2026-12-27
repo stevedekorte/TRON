@@ -3,7 +3,7 @@
 // slot and fly off on its own, as at 1:20:26 in the film. Model:
 // assets/source/models/carrier-shuttle (7.2 m long, nose towards -Z).
 import * as THREE from 'three';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import shuttleUrl from '../../assets/runtime/models/carrier_shuttle.glb?url';
 import {createShuttleFlights} from '../game/shuttle-flights.js';
 
@@ -22,7 +22,7 @@ export const SHUTTLE_DOCK=Object.freeze({position:[-104.47,228.380695,120.46555]
 const STAND_IN=/^mesh_1(_[123])?$/;
 
 export async function loadShuttle(){
- const {scene}=await new GLTFLoader().loadAsync(shuttleUrl);
+ const {scene}=await loadGltf(shuttleUrl);
  scene.name='Carrier shuttle';
  scene.traverse(o=>{if(o.isMesh){o.material.fog=false;o.castShadow=true;}});
  return scene;

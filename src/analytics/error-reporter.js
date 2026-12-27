@@ -31,17 +31,33 @@ export function describeGpu(renderer){
   try{
     const gl=renderer?.getContext?.();if(!gl)return '';
     const info=gl.getExtension('WEBGL_debug_renderer_info');
-    gpu=clip(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),200);
+    // A lost context answers null: don't remember that as the name.
+    const name=clip(info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),200);
+    if(!name)return '';
+    gpu=name;
   }catch{gpu='';}
   return gpu;
 }
 /** Supplies game state (mode, renderer, quality) at report time. */
 export function setErrorContext(provider){contextProvider=provider;}
 
+/** One line for anything that can be thrown. Errors from another frame are not
+ *  `instanceof Error`, and they and DOM events turn into a bare "{}" as JSON. */
+export function describeError(error){
+  if(typeof error==='string')return error;
+  try{
+    if(error instanceof Error||typeof error?.message==='string'&&error.message)return `${error.name||'Error'}: ${error.message}`;
+    const json=JSON.stringify(error);
+    if(error===null||typeof error!=='object'||json!==undefined&&json!=='{}'&&!/^\{"isTrusted":\w+\}$/.test(json))return json??String(error);
+    const target=error.target,from=target?.src||target?.href||target?.tagName||target?.constructor?.name;
+    return `${error.constructor?.name||'Object'} without a message${error.name?` (${error.name})`:''}${error.type?` (${error.type}${from?` from ${from}`:''})`:''}`;
+  }catch{return String(error);}
+}
+
 /** Builds the report body. Exported for tests. */
 export function buildErrorReport(kind,error,extra={}){
   let context={};try{context=contextProvider?.()??{};}catch{}
-  const message=error instanceof Error?`${error.name}: ${error.message}`:typeof error==='string'?error:(()=>{try{return JSON.stringify(error);}catch{return String(error);}})();
+  const message=describeError(error);
   return {
     kind:KINDS.has(kind)?kind:'error',
     message:clip(message,ERROR_REPORTING.maxMessageChars),

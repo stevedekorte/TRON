@@ -76,7 +76,7 @@ export class MenuWarmup{
     while(!this.done&&performance.now()<deadline){
       this.busy=true;
       const step=this.step(view).catch(error=>{console.warn('Shader warm-up stopped:',error);this.finish();}).finally(()=>{this.busy=false;});
-      let timer;const late=new Promise(resolve=>{timer=setTimeout(()=>resolve('late'),Math.max(0,deadline-performance.now()));});
+      let timer;const late=new Promise(resolve=>{this.interrupt=resolve;timer=setTimeout(()=>resolve('late'),Math.max(0,deadline-performance.now()));});
       const result=await Promise.race([step,late]);clearTimeout(timer);
       if(result==='late')break;
       await new Promise(resolve=>setTimeout(resolve,0)); // let the loading terminal draw
@@ -122,5 +122,9 @@ export class MenuWarmup{
     this.target?.dispose();this.target=null;this.tasks=null;
   }
   summary(){return {...this.stats,enabled:this.enabled,remaining:this.tasks?.length??null};}
+  /** The graphics context was lost: stop compiling, and let a waiting boot go on. */
+  graphicsLost(){if(this.done)return;this.done=true;this.stats.stopped='graphics lost';this.tasks=null;this.interrupt?.('late');}
+  /** Leave the shaders to be compiled as they are drawn (after a crash while loading). */
+  skip(reason){if(!this.done){this.done=true;this.stats.stopped=reason;}}
   dispose(){this.done=true;for(const type of INPUT_EVENTS)removeEventListener(type,this.onInput,{capture:true});this.target?.dispose();}
 }

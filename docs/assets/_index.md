@@ -193,3 +193,7 @@ The game and `raycast-cycle.html` study adapt **Carl N. Hoff's** solid-geometry 
 ## Retired grid cloud asset
 
 The grid cloud is no longer loaded or shown in the game or credits. The retained study files were extracted from [Tron 1982 by jvouillon](https://sketchfab.com/3d-models/tron-1982-d7b1e9a03bca4bb6aa636b56ae45ec88), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), centered and converted to game coordinates. This records provenance for the archived asset.
+
+## Bit in Clu's game — December 26
+
+`assets/runtime/models/bit/*.obj` are copies of the Bit program's models (`public/bit`, by ControllingTransmission, 2018, MIT; the license is beside them). `assets/runtime/audio/bit-yes.mp3` and `bit-no.mp3` are its `yes.wav` and `no.wav`, re-encoded at 128 kbit/s.

@@ -32,9 +32,14 @@ export const MCP_VOICE=Object.freeze({gain:1,maxWait:6,
  lines:Object.freeze({enter:'mcp-part-of-me',firstHit:'mcp-sark-1',firstBreak:'mcp-sark-2',opened:'mcp-take-them',struck:'mcp-little-program'})});
 export {MCP_BEAM_SOUND} from './mcp-beam-whirr.js';
 import {MCP_BEAM_SOUND} from './mcp-beam-whirr.js';
+// Bit's answers (src/simulation/bit-guide.js), from the Bit program.
+import bitYesUrl from '../../assets/runtime/audio/bit-yes.mp3?url';
+import bitNoUrl from '../../assets/runtime/audio/bit-no.mp3?url';
+const bitUrls={'bit-yes':bitYesUrl,'bit-no':bitNoUrl},BIT_VOICE=Object.freeze({gain:.6,refDistance:30});
 const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mcp-sark-2':mcpSark2Url,'mcp-take-them':mcpTakeThemUrl,'mcp-little-program':mcpLittleProgramUrl};
 import { createTurretServo } from './turret-servo.js';
 import { audioContextClass } from './audio-param.js';
+import { MCP_FALL_SOUND, mcpFallSamples } from './mcp-fall.js';
 import { TANK_EXPLOSION, tankExplosionSamples } from './tank-explosion.js';
 import { RECOGNIZER_STARTS, recognizerStarts } from '../game/recognizer-roster.js';
 import { CARRIER, carrierFor } from '../game/carrier.js';
@@ -208,10 +213,11 @@ export class Sound {
   }
   async loadSamples() {
     await Promise.all(
-      [...files, ...keyFiles, 'end-of-line', 'tower-guardian', ...Object.keys(mcpVoiceUrls)].map(async (name) => {
+      [...files, ...keyFiles, 'end-of-line', 'tower-guardian', ...Object.keys(mcpVoiceUrls), ...Object.keys(bitUrls)].map(async (name) => {
         try {
           const response = await fetch(
             mcpVoiceUrls[name] ? mcpVoiceUrls[name]
+            : bitUrls[name] ? bitUrls[name]
             : name === 'end-of-line'
               ? endOfLineUrl
               : name === 'clu-cannon'
@@ -483,6 +489,35 @@ export class Sound {
     // The labyrinth's dead ends (src/simulation/dead-ends.js).
     if (type === 'powerUp') {
       playPowerUp(this.context, this.master, event.kind);
+      return;
+    }
+    if (type === 'mcpFall') {
+      if (!this.mcpFallBuffer) {
+        const channels = mcpFallSamples();
+        this.mcpFallBuffer = this.context.createBuffer(2, channels[0].length, MCP_FALL_SOUND.rate);
+        channels.forEach((a, i) => this.mcpFallBuffer.copyToChannel(a, i));
+      }
+      const gain = this.context.createGain();
+      gain.gain.value = MCP_FALL_SOUND.gain;
+      gain.connect(this.master);
+      const source = this.source(this.mcpFallBuffer, gain);
+      source.onended = () => { source.disconnect(); gain.disconnect(); this.sources.delete(source); };
+      return;
+    }
+    if (type === 'bitAnswer') {
+      const buffer = this.samples['bit-' + event.answer];
+      if (!buffer) return;
+      const emitter = stereoEmitter(this.context, this.master, BIT_VOICE.refDistance);
+      emitter.gain.gain.value = BIT_VOICE.gain;
+      emitter.position(event.x, event.y, -event.s, 0);
+      const source = this.source(buffer, emitter.input);
+      source.onended = () => {
+        source.disconnect();
+        emitter.input.disconnect();
+        emitter.panners.forEach((p) => p.disconnect());
+        emitter.gain.disconnect();
+        this.sources.delete(source);
+      };
       return;
     }
     if (type === 'tankWake') {

@@ -16,7 +16,7 @@ import { RecognizerShadows } from './recognizer-shadows.js';
 import { repairCycleSurface, repairCycleHubs, refineCycleRearWheel, refineCycleWheelInteriors, removeCycleWheelHighlights, applyCycleBlackRims, removeCycleInscriptions, applyCycleMaterialLighting } from './cycle-surface.js';
 import { LightCycleWalls } from './light-cycle-walls.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import {loadGltf} from '../loading/load-gltf.js';
 import goldUrl from '../../assets/runtime/models/preti_light_cycle_gold.glb?url';
 import blueUrl from '../../assets/runtime/models/preti_light_cycle_blue.glb?url';
 import povMeshUrl from '../../assets/runtime/models/pov_light_cycle.glb?url';
@@ -41,7 +41,7 @@ export function cycleFallbackModel(search=globalThis.location?.search??''){
   return new URLSearchParams(search).get('cycleModel')==='preti'?'preti':CYCLE_FALLBACK_MODEL.model;
 }
 async function loadPovLightCycles(){
-  const {scene}=await new GLTFLoader().loadAsync(povMeshUrl);
+  const {scene}=await loadGltf(povMeshUrl);
   return [0,1].map(team=>{
     const root=team===0?scene:scene.clone(true);
     root.name=`POV-Ray light cycle mesh (${team===0?'gold':'blue'})`;
@@ -60,7 +60,7 @@ async function loadPovLightCycles(){
 export async function loadLightCycles({refineWheels=true,model=cycleFallbackModel()}={}){
   if(model==='pov')return loadPovLightCycles();
   return Promise.all([goldUrl,blueUrl].map(async(url,team)=>{
-    const {scene}=await new GLTFLoader().loadAsync(url);
+    const {scene}=await loadGltf(url);
     removeCycleInscriptions(scene);
     const bounds=new THREE.Box3().setFromObject(scene);
     scene.scale.setScalar(C.lengthMeters/(bounds.max.z-bounds.min.z));

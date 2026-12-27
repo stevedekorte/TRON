@@ -28,6 +28,9 @@ import { CarrierShadows } from './carrier-shadows.js';
 import { MazeShadows } from './maze-shadows.js';
 import { RecognizerShadows } from './recognizer-shadows.js';
 import { DataBeams } from './data-beams.js';
+import { BitGuide } from './bit-guide.js';
+import { McpFall, fallState } from './mcp-fall.js';
+import { mcpBeam, mcpFell } from '../simulation/mcp-shield.js';
 import { McpTowers } from './mcp-tower.js';
 import { PowerUps } from './power-ups.js';
 import { deadEndSites, DEAD_ENDS, effectActive, radarActive } from '../simulation/dead-ends.js';
@@ -215,6 +218,8 @@ export class View {
     this.mcpTowers = await McpTowers.create(this.scene, map).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
     this.canyonEscape = await CanyonEscape.create(this.scene, map).catch((error) => { console.error('Canyon escape', error); return new CanyonEscape(); });
     this.powerUps = new PowerUps(this.scene);
+    // Without its models Bit is only heard.
+    this.bitGuide = await BitGuide.create(this.scene).catch((error) => { console.error('Bit', error); return new BitGuide(this.scene); });
     this.teleportPads = createTeleporters(this.world.floor.material, createTeleportPads(map.MAZE_INSTANCES, map.WALL_HEIGHT));
     this.solarSailer = null;
     this.carrier = carrier;
@@ -387,6 +392,7 @@ export class View {
   }
 
   reset() {
+    this.fallTime = 0;
     this.sceneryClock?.reset();
     this.cluHaze.reset();
     this.cameraRig.reset();
@@ -508,6 +514,15 @@ export class View {
       pilotHeight: pilotPose?.y ?? null,
       pilotSpeed: pilot?.pilotSpeed ?? 0,
     });
+    // The MCP is beaten: its tower comes apart, seen from outside.
+    if (mcpBeam(run)?.transferStartedAt != null) this.mcpTowers.prepareFall();
+    const falling = mcpFell(run);
+    if (!falling) this.fallTime = 0;
+    else if (['running', 'entering'].includes(mode)) this.fallTime += dt;
+    const cutaway = falling && !vrMode.active && !this.cameraRig.freeCamera.active &&
+      McpFall.aim(this.camera, this.fallTime, new THREE.Vector3(run.mcpShield.x, 0, -run.mcpShield.s), run.mcpShield.yaw, this.cameraRig.reducedMotion);
+    if (this.wasCutaway && !cutaway) this.cameraRig.freshCamera = true;
+    this.wasCutaway = cutaway;
     this.cluCannonBolts.update(run.projectiles,this.camera);
     this.updateCockpits(run,cycleRace);
     this.tank.root.visible = cameraResult.tankVisible && run.playerVehicle!=='cycle';
@@ -520,9 +535,13 @@ export class View {
         ...this.enemyTanks.map((c) => c.root),
       ]);
     this.updateFog(run,x,s,dt,mode,aerialMix,preview);
+    if (cutaway) this.scene.fog.density *= .25;
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
-    this.mcpTowers.update(this.camera,true,run.mcpShield,run.time,run.mcpShield&&run.dataBeams.find(b=>Math.hypot(b.x-run.mcpShield.x,b.s-run.mcpShield.s)<1));
-    this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode));
+    this.mcpTowers.update(this.camera,true,run.mcpShield,run.time,mcpBeam(run));
+    this.mcpTowers.fall(this.fallTime,this.cameraRig.reducedMotion);
+    this.horizon.burn(falling ? fallState(this.fallTime) : null);
+    this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode), radarActive(run) ? this.camera.position : null);
+    this.bitGuide.update(run, previous, alpha, mode === 'paused' ? 0 : dt, !preview && ['running', 'entering', 'paused'].includes(mode));
     this.updateGunnerTargets(run,gunner);
     this.smaa.enabled = !this.lowQuality;
     this.bloom.strength = config.bloom;
@@ -803,7 +822,8 @@ export class View {
 
   /** Gunner view: enemy outlines and the aim solution. */
   updateGunnerTargets(run,gunner){
-    // Radar power-up (dead-ends.js): every enemy outlined, through walls too.
+    // Radar power-up (dead-ends.js): every enemy outlined, through walls too
+    // (power-ups.js marks the power-ups).
     const radar = radarActive(run);
     this.enemyOutline.enabled = gunner || radar;
     this.enemyOutline.hiddenEdgeColor.setHex(radar ? RADAR_LOOK.hiddenEdgeColor : 0x000000);
