@@ -520,6 +520,48 @@
       "unresolvedProvenance": false
     },
     {
+      "id": "asset-5b41cbf79ae0056d",
+      "category": "audio",
+      "path": "assets/runtime/audio/music/Tron/08 Miracle and Magician.mp3",
+      "sourcePath": "assets/source/audio/music/Tron/08 Miracle and Magician.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "wendy-carlos",
+      "author": "Wendy Carlos",
+      "sourceUrl": "https://www.wendycarlos.com/+tron.html",
+      "license": "Copyright soundtrack excerpts; not open source.",
+      "provenanceRecords": [
+        "docs/credits_extended.txt"
+      ],
+      "transformations": "Unmodified copy of the source track.",
+      "conversionCommands": [],
+      "bytes": 4782612,
+      "sha256": "3cc38d2e8f21c87092dd134bfaf3ce443cead5a45f7977f0fb720eba5ac16735",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
+      "id": "asset-a219a4e38491d97d",
+      "category": "audio",
+      "path": "assets/runtime/audio/music/Tron/09 Magic Landings.mp3",
+      "sourcePath": "assets/source/audio/music/Tron/09 Magic Landings.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "wendy-carlos",
+      "author": "Wendy Carlos",
+      "sourceUrl": "https://www.wendycarlos.com/+tron.html",
+      "license": "Copyright soundtrack excerpts; not open source.",
+      "provenanceRecords": [
+        "docs/credits_extended.txt"
+      ],
+      "transformations": "Unmodified copy of the source track.",
+      "conversionCommands": [],
+      "bytes": 6301678,
+      "sha256": "355a35fcdcc78b4269885c66c7df231b075722e4913d390a7ad245d8d8a0c63d",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": false
+    },
+    {
       "id": "asset-f17be04b4c9a3463",
       "category": "audio",
       "path": "assets/runtime/audio/music/Tron/20 Break In (For Strings, Flutes And Celesta - Bonus).mp3",

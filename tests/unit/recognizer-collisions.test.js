@@ -89,8 +89,9 @@ test('the MCP\'s beam destroys a Recognizer at any height until every plate is b
  for(const open of [false,true])for(const y of [75,130]){
   const {run,e}=flying(),shield=run.mcpShield;
   if(open)shield.plates.forEach(p=>{p.alive=false;});
-  Object.assign(e,{x:shield.x,s:shield.s-60,y});e.pilotSpeed=45;
-  run60(run,{throttle:1},3);
+  // Put there: the tower round the beam is solid (tower-solid.test.js).
+  Object.assign(e,{x:shield.x,s:shield.s-3,y});
+  run60(run,{},.1);
   assert.equal(e.state==='destroyed',!open,`plates ${open?'gone':'standing'}, height ${y}`);
   assert.equal(run.crushed,!open);
  }

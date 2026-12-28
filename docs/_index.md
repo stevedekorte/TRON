@@ -3575,7 +3575,7 @@ Plan: [VR headsets (WebXR) follow-up](plans/vr/index.html) (new [Plans](plans/in
 
 ## Radar shows the power-ups — December 26
 
-- [x] While a vehicle has radar, every remaining power-up is marked through walls in green, in its own shape (cube repair, tetrahedron rapid fire, octahedron radar, icosahedron cloak); enemies keep their yellow and blue outlines. Marks dim with distance and end at 700 m like the enemies', and grow with distance so the shape stays readable. `RADAR_MARK` in `src/rendering/power-ups.js`.
+- [x] While a vehicle has radar, every remaining power-up is marked through walls in blue (green at first), in its own shape (cube repair, tetrahedron rapid fire, octahedron radar, icosahedron cloak); enemies keep their yellow and blue outlines. Marks dim with distance and end at 700 m like the enemies'. They are drawn at the power-up's true size, so that distance can be read from them; at first they grew with distance, which looked wrong. `RADAR_MARK` in `src/rendering/power-ups.js`.
 - [x] Checks: `tests/unit/power-up-radar.test.js`, `tests/browser/radar-power-ups.mjs` (with and without radar, one taken; screenshots in `test-results/radar-power-ups/`).
 
 ## Recognizers lean without rocking — December 26
@@ -3634,7 +3634,13 @@ User direction: one ramp and one bridge as a test; the bridge a flat surface wit
 - [x] Falls: over 6 m is fatal, less is only a jolt. Recognizers stomp him on the walls and the bridge, not on the ramp. Enemy tanks go round the ramp and don't climb it. Bit shows the way up when Clu nears the ramp's foot.
 - [ ] The tank has no shadow on the ramp, walls or bridge: the game draws vehicle shadows on the floor only.
 - [ ] Judge by play: the slope, the length of the climb, falling.
+- [x] **More of it** (December 27, after the trial worked well): 3 ramps and 14 bridges in all. One new ramp in the east of the maze and one in the west; bridges join both to the first and lead on to the wall over the MCP's gate. `RAMPS` and `BRIDGES` in `src/levels/high-road.js`; each piece is a feature of its own, so that its bounds stay small. No enemy starts in a ramp's foot. No new power-ups; Bit still leads up only from the first ramp.
 - Checks: `tests/unit/high-road.test.js`, `tests/browser/high-road.mjs`.
+
+## Recognizers and the MCP's tower; programs that would not open — December 27
+
+- [x] Recognizers keep out of the tower. The keep-out was 66 m from its axis, but its body is 80 m in radius since the model was doubled in size; it is now 94 m to a craft's middle (`TOWER_CLEARANCE`, `src/simulation/tower-clearance.js`). Every way of steering goes round it: plain, tactical, arena patrol, carrier escort. The one Clu flies meets it as a wall and is damaged at speed, so the beam can no longer be reached by air; the beam's own rule stays. Checks: `tests/unit/tower-solid.test.js`.
+- [x] RECOGNIZER, and MCP the same way, failed to open on a second visit to the live site (the browser's own error page). The host redirects `endless-canyon.html` to `/endless-canyon`; the offline worker kept the redirected answer, and browsers refuse to open a page from one. `src/pwa/sw.js` now keeps plain copies, and asks the network first for these pages as it does for the menu. The panels open `...html?menu`, which workers installed earlier leave to the network. Checks: `tests/unit/pwa-cache.test.js`; a second visit and an offline one against `wrangler dev`.
 
 ## RECOGNIZER, the endless canyon — December 27
 
@@ -3652,6 +3658,7 @@ User direction: recombine the canyon's parts into an effectively infinite canyon
 - [x] **One Recognizer for both games** (`src/simulation/recognizer-dynamics.js`, class `RecognizerFlight`): eased turns, J and L to turn harder, lean, thrust, climb and stomp, used by the canyons and by the stolen Recognizer in Clu's game, which had stiffer turns. Each game keeps its own walls and damage. The turbo reserve is shared too (`turbo.js`). SPACE stomps in the canyons, with the legs folding as in Clu's game. Craft are plain data, not objects with methods, because runs are copied each step.
 - [x] **Enemy tanks** (`tanks.js`, `tank-view.js`) on floors, bridges and in chambers: Clu's single-barrelled tank and the double-barrelled super tank, with the same models, lights, shells and break-up. Their crews are shared (`src/simulation/tank-gunner.js`: driving, leading, spread, reloading); where they stand and what they see is the canyon's own, and their barrels rise to the target. Crushing one mends the Recognizer: 12% of its health, a super tank 25%.
 - [ ] The hunting Recognizers of Clu's game still fly by their own rules (`flight.js`); the canyon's tanks stay on their runs and don't search or call each other. In Clu's game bright things bloom; in the canyons shells have a soft halo instead.
+- [ ] **Music** (`src/canyon/music.js`): "Miracle and Magician" from 0:20 over the opening, then "Magic Landings" from its start once flying, again after 20 s of rest. These are first settings: Steve will choose the parts and cues, all in the `MUSIC` table. Matched by audio fingerprint, the film plays "Miracle and Magician" from its start at 0:54:09 to about 0:56:40, and "Magic Landings" 0:58:10–0:58:40 and 0:58:55–0:59:50 (track 0:17–0:47 and 0:40–1:37); no album track matched at 0:57:10–0:58:05 or from 0:59:50 through the crash.
 - [x] **Sound** cut from the film's flight: sharp turns, passing obstacles, crash, scrape, re-forming, engine (`tools/assets/extract-recognizer-canyon-sfx.mjs`; `assets/runtime/audio/recognizer-canyon/provenance.json`). Film excerpts: they ship with the site.
 - [x] **Shadows** (`shadow.js`) of walls, bridges, blocks, tanks and the craft on one another; single outlines on the craft; a camera that goes under bridges as the craft does.
 - [ ] Judge by flying and listening: speed, width, variety, danger, the sounds. Then chases, a reason to explore, touch controls, and the way in from the maze.

@@ -2,6 +2,7 @@ import { worldFor } from '../levels/scenario.js';
 import { configFor } from '../game/config.js';
 import { airEscortSlot, carrierFor } from '../game/carrier.js';
 import { hearingGoal } from './hearing.js';
+import { aroundTower, towerOf } from './tower-clearance.js';
 import { advanceFlightToward, advanceYaw, advanceLift } from './flight.js';
 import { AIR_HULL, aircraftSweepClear } from './maneuver-geometry.js';
 export const ESCORT_NAVIGATION = Object.freeze({
@@ -31,8 +32,9 @@ export function flyCarrierEscort(e, now, dt) {
   e.memory = null;
   e.canSee = false;
   e.tactical = null;
-  const dx = goal.x - e.x,
-    ds = goal.s - e.s,
+  const way = aroundTower(towerOf(world), e, goal);
+  const dx = way.x - e.x,
+    ds = way.s - e.s,
     d = Math.hypot(dx, ds),
     yaw = -Math.atan2(dx, ds);
   // Rise above roofs before translating. A moving slot is not a stop waypoint.

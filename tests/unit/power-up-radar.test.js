@@ -9,11 +9,13 @@ test('radar marks the power-ups that are left, within range, and only while it l
  const marks=()=>view.items.map(i=>i.mark.visible);
  view.update(run,0,true);assert.deepEqual(marks(),[false,false,false]);
  view.update(run,0,true,at);assert.deepEqual(marks(),[true,false,false]);
+ view.update(run,0,true,new THREE.Vector3(0,5,500));assert.equal(view.items[0].mark.visible,true);assert.equal(view.items[0].mark.getWorldScale(new THREE.Vector3()).x,1);
+ view.update(run,0,true,at);
  view.update(run,0,true);assert.deepEqual(marks(),[false,false,false]);
  view.dispose();assert.equal(scene.children.length,0);
 });
-test('a mark dims and grows with distance',()=>{
+test('a mark dims with distance, and stays at the power-up\'s true size',()=>{
  const near=radarMark(20),far=radarMark(650);
- assert.deepEqual(near,{scale:1,opacity:1});
- assert.ok(far.scale>4&&far.opacity<.4&&far.opacity>=.25);assert.equal(radarMark(701),null);
+ assert.deepEqual(near,{opacity:1});
+ assert.ok(far.opacity<.4&&far.opacity>=.25);assert.equal(radarMark(701),null);
 });

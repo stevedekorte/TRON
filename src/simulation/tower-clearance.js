@@ -2,9 +2,11 @@
 //   tanks         clear of the shield's plates, which strike down anything they touch
 //   Recognizers   clear of the tower itself and the beam above it; when Clu is inside they
 //                 wait in the air before the gate
+import {AIR_HULL} from './maneuver-geometry.js';
 export const TOWER_CLEARANCE=Object.freeze({
  ringMeters:22,goalMeters:26,          // for tanks, from the axis; the ring's reach is about 15 m
- airMeters:66,airGoalMeters:100,       // for Recognizers
+ bodyMeters:80,                        // the tower's own radius at the heights Recognizers fly (its model, at the game's size)
+ airMeters:94,airGoalMeters:128,       // for Recognizers, from the axis to their middle: half their width clear of the body
  gateSpread:.9,                        // rad to either side of the gate that they wait in
 });
 /** The circle tanks keep out of while any plate stands, or null. */
@@ -27,6 +29,14 @@ export function outsideCircle(circle,goal,from,radius=TOWER_CLEARANCE.goalMeters
  return {...goal,x:circle.x+dx/d*radius,s:circle.s+ds/d*radius};
 }
 
+/** The big maze's tower, {x, s, yaw}, or null. */
+export const towerOf=world=>{const m=world?.MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);return m?{x:m.courtCenter.x,s:m.courtCenter.s,yaw:m.mcpTower.yaw??0}:null;};
+/** How far a Recognizer's hull is from the tower's body (negative: in it). Its craft never fly over it. */
+export function towerGap(tower,e){
+ if(!tower)return Infinity;
+ const dx=tower.x-e.x,ds=tower.s-e.s,c=Math.cos(e.yaw),n=Math.sin(e.yaw);
+ return Math.hypot(Math.max(0,Math.abs(dx*c+ds*n)-AIR_HULL.halfWidth),Math.max(0,Math.abs(-dx*n+ds*c)-AIR_HULL.halfDepth))-TOWER_CLEARANCE.bodyMeters;
+}
 /** Where a Recognizer should fly for a goal at or beyond the tower. `tower`: {x, s, yaw}. */
 export function aroundTower(tower,e,goal){
  if(!tower)return goal;
@@ -49,6 +59,7 @@ export function holdOutsideTower(tower,e,dt){
  if(!tower)return;
  const dx=e.x-tower.x,ds=e.s-tower.s,d=Math.hypot(dx,ds),r=TOWER_CLEARANCE.airMeters;
  if(d>=r||d<1e-6)return;
- const nx=dx/d,ns=ds/d,out=Math.min(r-d,30*dt),inward=Math.min(0,(e.vx||0)*nx+(e.vs||0)*ns);
+ // Solid from outside; one that starts well inside is eased out.
+ const nx=dx/d,ns=ds/d,out=r-d<3?r-d:30*dt,inward=Math.min(0,(e.vx||0)*nx+(e.vs||0)*ns);
  e.x+=nx*out;e.s+=ns*out;e.vx-=nx*inward;e.vs-=ns*inward;
 }

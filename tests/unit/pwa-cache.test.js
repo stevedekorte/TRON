@@ -53,3 +53,12 @@ test('failed new cache installation preserves the working release',async()=>{
  h.caches.open=async name=>{const cache=await original(name);if(name.endsWith(':two'))cache.add=async()=>{throw Error('offline');};return cache;};
  await assert.rejects(worker.run('install'),/offline/);assert.deepEqual([...h.stores.keys()],['tron-game:'+scope+':one']);
 });
+test('a page the site redirects to is kept and served as a plain copy, also from an older cache',async()=>{
+ const h=harness(),redirected=body=>{const r=new Response(body,{headers:{'content-type':'text/html'}});Object.defineProperty(r,'redirected',{value:true});const clone=r.clone.bind(r);r.clone=()=>{const c=clone();Object.defineProperty(c,'redirected',{value:true});return c;};return r;};
+ const old=await h.caches.open('tron-game:'+scope+':old');await old.put(scope+'endless-canyon.html',redirected('page'));
+ const worker=h.worker('new',{'endless-canyon.html':'page'});await worker.run('install');
+ const stored=await (await h.caches.open('tron-game:'+scope+':new')).match(scope+'endless-canyon.html');assert.equal(stored.redirected,false);assert.equal(await stored.text(),'page');
+ // A worker holding a redirected copy still gives out a plain one.
+ await (await h.caches.open('tron-game:'+scope+':new')).put(scope+'endless-canyon.html',redirected('page'));
+ assert.equal((await worker.fetch('endless-canyon.html')).redirected,false);
+});

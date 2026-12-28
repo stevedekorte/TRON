@@ -14,7 +14,8 @@ export function createCanyonPanel({onClose}){
    if(frame)return;
    frame=document.createElement('iframe');frame.id='canyon-panel';frame.title='Recognizer';frame.allow='autoplay';
    Object.assign(frame.style,{position:'fixed',inset:'0',width:'100%',height:'100%',border:'0',zIndex:'1100',background:'#010207'});
-   frame.src=new URL('./endless-canyon.html',document.baseURI).href;frame.addEventListener('load',()=>frame?.contentWindow.focus());document.body.append(frame);frame.focus();
+   // `?menu`: offline workers installed before December 27 fail on the plain address (src/pwa/sw.js).
+   frame.src=new URL('./endless-canyon.html?menu',document.baseURI).href;frame.addEventListener('load',()=>frame?.contentWindow.focus());document.body.append(frame);frame.focus();
   },
   dispose(){window.removeEventListener('message',receive);frame?.remove();frame=null;},
  };

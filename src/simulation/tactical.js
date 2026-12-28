@@ -9,6 +9,7 @@ import {HEARING,hearingFor} from '../game/hearing.js';
 import {config,angleDelta} from '../game/config.js';
 import {TACTICAL} from '../game/tactical.js';
 import {turboSpeed} from './recognizer-turbo.js';
+import {aroundTower,towerOf} from './tower-clearance.js';
 import {advanceFlightToward,advanceFlight,advanceYaw,advanceLift} from './flight.js';
 import {beginCrush,crushOpportunity,advanceCrush,stompTarget,stompIntercept,CRUSH} from './crush.js';
 import {aircraftPoseClear,aircraftSweepClear,overheadRoute,corridorRoute,SAFE_ALTITUDE,AIR_HULL} from './maneuver-geometry.js';
@@ -212,7 +213,7 @@ export function navigateTactical(e,now,dt,others,budget=null){
     if(distance(e,current)>Math.max(TACTICAL.arrivalDistance,Math.hypot(e.vx,e.vs)*TACTICAL.routeLookAheadSeconds)||Math.abs(current.y-e.y)>.3||Math.abs(angleDelta(e.yaw,current.yaw))>TACTICAL.arrivalAngle||Math.abs(angleDelta(current.yaw,next.yaw))>.08||Math.abs(next.y-current.y)>.3)break;
     t.index++;
    }
-   const waypoint=plan.route?.[t.index]||plan.goal,dist=distance(e,waypoint),vertical=Math.abs(waypoint.y-e.y),speed=Math.hypot(e.vx,e.vs);
+   const next=plan.route?.[t.index]||plan.goal,waypoint={...next,...aroundTower(towerOf(worldFor(e)),e,{x:next.x,s:next.s})},dist=distance(e,waypoint),vertical=Math.abs(waypoint.y-e.y),speed=Math.hypot(e.vx,e.vs);
    const finalApproach=distance(waypoint,plan.goal)<STOMP_POSITION.arrivalMeters;
    const arrival=finalApproach&&['pursue','strike','low-approach'].includes(plan.kind)?STOMP_POSITION.arrivalMeters:TACTICAL.arrivalDistance;
    const offensive=['pursue','strike','low-approach'].includes(plan.kind)&&e.health>TACTICAL.retreatHealth;
@@ -227,7 +228,7 @@ export function navigateTactical(e,now,dt,others,budget=null){
    // Carry speed through straight route segments; only the next real corner
    // or final approach is a braking destination.
    let travelDistance=dist,previous=waypoint;
-   for(let i=t.index+1;vertical<.3&&i<(plan.route?.length||0);i++){
+   for(let i=t.index+1;waypoint.x===next.x&&waypoint.s===next.s&&vertical<.3&&i<(plan.route?.length||0);i++){
     const next=plan.route[i];
     if(Math.abs(angleDelta(previous.yaw,next.yaw))>.08||Math.abs(previous.y-next.y)>.3)break;
     travelDistance+=distance(previous,next);previous=next;

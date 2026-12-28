@@ -5,6 +5,7 @@ import { worldFor } from '../levels/scenario.js';
 import { updateRecognizerSwing } from './recognizer-swing.js';
 import { hearingGoal } from './hearing.js';
 import { AIR_HULL, aircraftSweepClear } from './maneuver-geometry.js';
+import { aroundTower, towerOf } from './tower-clearance.js';
 import { advanceFlightToward, advanceLift, advanceYaw } from './flight.js';
 export function returningToArena(e, now) {
   return e.role === 'arena-patrol' && !e.attack && !e.canSee &&
@@ -26,7 +27,7 @@ export function flyArenaPatrol(e, now, dt) {
   e.memory = null; e.tactical = null; e.state = 'wander'; e.goal = goal;
   const altitude = Math.max(world.WALL_HEIGHT, ARENA_PATROL.wallHeightMeters) + AIR_HULL.bottom + ARENA_PATROL.soleClearanceMeters;
   const before = {x:e.x,s:e.s,y:e.y,yaw:e.yaw};
-  const dx=goal.x-e.x,ds=goal.s-e.s,distance=Math.hypot(dx,ds);
+  const way=aroundTower(towerOf(world),e,goal),dx=way.x-e.x,ds=way.s-e.s,distance=Math.hypot(dx,ds);
   const clear = e.y >= altitude - 0.5;
   advanceLift(e,dt,altitude);
   advanceYaw(e,dt,clear ? -Math.atan2(dx,ds) : null);

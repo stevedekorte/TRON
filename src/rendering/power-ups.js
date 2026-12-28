@@ -7,15 +7,14 @@ import {LineSegmentsGeometry} from 'three/addons/lines/LineSegmentsGeometry.js';
 import {LineMaterial} from 'three/addons/lines/LineMaterial.js';
 import {OUTLINE_DISTANCE} from './outline-distance.js';
 
-// On radar: each power-up's own shape in green, through walls (enemies are yellow and blue).
-// It dims with distance and ends where the enemies' outlines do, and never looks smaller
-// than `minAngle`, so its shape can be made out from far away.
-export const RADAR_MARK=Object.freeze({color:0x10ff50,widthPixels:1.5,minAngle:.038});
-/** The mark's size (of the solid's own) and brightness at a distance; null beyond radar range. */
+// On radar: each power-up's own edges in blue, through walls (hidden enemies are yellow).
+// Always at the solid's true size, so that how far away it is can be seen. It dims with
+// distance and ends where the enemies' outlines do.
+export const RADAR_MARK=Object.freeze({color:0x1a5cff,widthPixels:1.5});
+/** The mark's brightness at a distance; null beyond radar range. */
 export function radarMark(distance,{fullMeters,cutoffMeters,farBrightness}=OUTLINE_DISTANCE){
   if(distance>cutoffMeters)return null;
-  return {scale:Math.max(1,distance*RADAR_MARK.minAngle/POWER_UP_LOOK.sizeMeters),
-    opacity:1-(1-farBrightness)*THREE.MathUtils.smoothstep(distance,fullMeters,cutoffMeters)};
+  return {opacity:1-(1-farBrightness)*THREE.MathUtils.smoothstep(distance,fullMeters,cutoffMeters)};
 }
 
 export const POWER_UP_LOOK=Object.freeze({
@@ -87,7 +86,7 @@ export class PowerUps{
       solid.children[1].visible=age==null;
       const seen=radarFrom&&age==null?radarMark(Math.hypot(p.x-radarFrom.x,root.position.y+solid.position.y-radarFrom.y,-p.s-radarFrom.z)):null;
       mark.visible=!!seen;
-      if(seen){mark.scale.setScalar(seen.scale);mark.material.opacity=seen.opacity;}
+      if(seen)mark.material.opacity=seen.opacity;
       if(age==null){solid.scale.setScalar(1);edgeMaterial.opacity=1;continue;}
       // Burst: the solid swells and fades.
       const f=age/L.burstSeconds;

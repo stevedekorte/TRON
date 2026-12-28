@@ -23,7 +23,7 @@ const {MAZE_LENGTH}=DEFAULT_WORLD;
 import { config, RECOGNIZER_SCALE, angleDelta, clamp } from '../game/config.js';
 import {groundAt,groundUnder} from '../levels/ground.js';
 import {quarryOf,suspect} from './disguise.js';
-import {aroundTower,holdOutsideTower} from './tower-clearance.js';
+import {aroundTower,holdOutsideTower,towerOf} from './tower-clearance.js';
 
 // A tank that spots Clu without a fresh firsthand fix is surprised: its turret
 // holds still this long (longer when Clu appears behind it) before tracking.
@@ -221,7 +221,7 @@ export function navigate(e,now,dt,others) {
     }
   }
   const formation=!e.attackAssignment&&(e.state==='pursue'||e.state==='investigate')?formationTarget(e,others,e.goal,radioRangeFor(e)):null;
-  const destination=aroundTower(towerOf(e),e,supportingAttack(e)&&e.memory?attackSupportGoal(e,e.memory):formation||e.goal);
+  const destination=aroundTower(towerOf(worldFor(e)),e,supportingAttack(e)&&e.memory?attackSupportGoal(e,e.memory):formation||e.goal);
   const dx=destination.x-e.x,ds=destination.s-e.s,distance=Math.hypot(dx,ds);
   if(supportingAttack(e)&&distance<18){advanceYaw(e,dt);advanceFlight(e,dt,0,1);advanceLift(e,dt,WALL_HEIGHT+22*RECOGNIZER_SCALE+7);return;}
   const observedDistance=e.memory?Math.hypot(e.memory.x-e.x,e.memory.s-e.s):Infinity;
@@ -266,7 +266,6 @@ export function navigate(e,now,dt,others) {
   if(e.memory?.craft!=null)altitude=Math.max(altitude,Math.min(WALL_HEIGHT+110,e.memory.y+AIR_HULL.bottom+AIR_HULL.top+5));
   advanceLift(e,dt,altitude);
 }
-const towerOf=e=>{const m=worldFor(e).MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);return m?{x:m.courtCenter.x,s:m.courtCenter.s,yaw:m.mcpTower.yaw??0}:null;};
 export function updateRecognizers(run,dt) {
   // A Recognizer Clu is flying (recognizer-pilot.js) is his, not the enemy's.
   const now=run.time,active=[...run.recognizers,...(run.enemyTanks||[])].filter(e=>!e.teleport&&!e.piloted&&e.state!=='destroyed'&&e.state!=='materializing');
@@ -293,13 +292,14 @@ export function updateRecognizers(run,dt) {
     e.lastBroadcast=e.memory.seenAt;e.nextRadio=now+SENSORS.radioInterval;
   }
   coordinateAttacks(active,now);
+  const tower=towerOf(worldFor(run));
   for(const e of active.filter(e=>e.kind!=='ground')){
     if(e.dormant&&idleParked(e,run,dt))continue;
     const toCarrier=returningToCarrier(e,now),toArena=returningToArena(e,now);
     updateRecognizerTurbo(e,now,dt,!toCarrier&&!toArena);
-    if(toArena){flyArenaPatrol(e,now,dt);continue;}
+    if(toArena){flyArenaPatrol(e,now,dt);holdOutsideTower(tower,e,dt);continue;}
     e.arenaPatrolling=false;
-    (toCarrier?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));holdOutsideTower(towerOf(e),e,dt);resolveCrush(run,e);}
+    (toCarrier?flyCarrierEscort:tacticalEnabled(run)?navigateTactical:navigate)(e,now,dt,active,enemyPlanningBudget(run));holdOutsideTower(tower,e,dt);resolveCrush(run,e);}
   // Physical clearance backs up steering avoidance when several observers converge.
   // Shoulder width and physical spacing grow together with model scale.
   const separation=48*RECOGNIZER_SCALE;
@@ -311,4 +311,6 @@ export function updateRecognizers(run,dt) {
     if(!a.attack&&b.attackAssignment?.leaderId!==a.id){const weight=b.attack||a.attackAssignment?.leaderId===b.id?2:1;const p={...a,x:a.x+nx*correction*weight,s:a.s+ns*correction*weight};if(!tacticalEnabled(run)||aircraftSweepClear(a,p)){a.x=p.x;a.s=p.s;}}
     if(!b.attack&&a.attackAssignment?.leaderId!==b.id){const weight=a.attack||b.attackAssignment?.leaderId===a.id?2:1;const p={...b,x:b.x-nx*correction*weight,s:b.s-ns*correction*weight};if(!tacticalEnabled(run)||aircraftSweepClear(b,p)){b.x=p.x;b.s=p.s;}}
   }
+  // Not pushed into the tower by one another either.
+  if(tower)for(const e of active)if(e.kind!=='ground'&&!e.dormant)holdOutsideTower(tower,e,dt);
 }

@@ -32,6 +32,7 @@ import {damageVehicle} from './vehicle-damage.js';
 import {stompRate} from './dead-ends.js';
 import {RecognizerFlight} from './recognizer-dynamics.js';
 import {hostileAct} from './disguise.js';
+import {towerOf,towerGap} from './tower-clearance.js';
 
 const FLIGHT=new RecognizerFlight({turboSpeed:TURBO.speedMultiplier,turboAcceleration:TURBO.accelerationMultiplier});
 /** Hangs into its turns and with its thrust, as the canyons' does (recognizer-swing.js calls this). */
@@ -103,6 +104,9 @@ export function leaveRecognizer(run){
 function tryMove(e,p){
  const next={x:e.x,s:e.s,y:e.y,yaw:e.yaw,...p};
  const climbing=next.x===e.x&&next.s===e.s&&next.yaw===e.yaw&&next.y>=e.y;
+ // The MCP's tower is solid, all the way up; from inside it (it never should be) the way out is open.
+ const tower=towerOf(worldFor(e)),gap=towerGap(tower,next);
+ if(gap<0&&gap<towerGap(tower,e)+1e-9&&!climbing)return false;
  if(climbing||aircraftPoseClear(next,null,TACTICAL.clearance,worldFor(e))){Object.assign(e,p);return true;}
  return false;
 }

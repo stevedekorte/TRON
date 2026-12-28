@@ -7,6 +7,7 @@ import {Surroundings,Pilot,createCraft,fly,startOf,passed,spread,FLIGHT,HARM} fr
 import {loadCraft,poseCraft} from './craft.js';
 import {CanyonShadows} from './shadow.js';
 import {CanyonSound} from './sound.js';
+import {CanyonMusic} from './music.js';
 import {TankForce} from './tanks.js';
 import {loadTanks,TankView} from './tank-view.js';
 import {OPENING,risen,poseOpening,openingView} from './opening.js';
@@ -26,7 +27,7 @@ const resize=()=>{renderer.setPixelRatio(Math.min(2,devicePixelRatio));renderer.
 addEventListener('resize',resize);resize();
 
 const craftModel=await loadCraft(craftUrl),model=craftModel.root;scene.add(model);
-const shadows=new CanyonShadows(renderer,scene),sound=new CanyonSound(),tankView=new TankView(scene,await loadTanks());
+const shadows=new CanyonShadows(renderer,scene),sound=new CanyonSound(),music=new CanyonMusic(sound),tankView=new TankView(scene,await loadTanks());
 
 // From the menu it stands in a frame there; ESC then goes back.
 const embedded=window.parent!==window;
@@ -46,7 +47,9 @@ function load(limit){
  for(const p of removed){const m=meshes.get(p.id);if(m){scene.remove(m);disposePiece(m);meshes.delete(p.id);}}
  for(const p of added)show(p);if(removed.length||limit===Infinity)shadows.invalidate();return added.length;
 }
+let runs=0;
 function start(value,withOpening=true){
+ runs++;
  for(const m of meshes.values()){scene.remove(m);disposePiece(m);}meshes.clear();
  seed=value>>>0;around=new Surroundings(seed);craft=createCraft(startOf(seed));force=new TankForce(seed);pilot=null;auto=false;origin={x:craft.x,s:craft.s};previous={...craft};chase=new Chase(craft.yaw);stompQueued=false;trail=[];
  load(Infinity);if(!embedded)history.replaceState(null,'',`?seed=${seed}`);
@@ -91,7 +94,7 @@ addEventListener('keydown',e=>{
  if(e.repeat)return;
  sound.start();if(e.code==='KeyO')sound.mute();if(e.code==='KeyP')toggleAuto();if(e.code==='KeyM')showMap=!showMap;if(e.code==='KeyN')start(randomSeed());if(e.code==='Escape'){if(embedded)window.parent.postMessage({type:'canyon-home'},location.origin);else paused=!paused;}if(e.code==='Space'){e.preventDefault();if(auto)toggleAuto();stompQueued=true;}
 });
-addEventListener('keyup',e=>{held.delete(KEYS[e.code]);dismissed.delete(e.code);});addEventListener('blur',()=>{held.clear();dismissed.clear();});addEventListener('pointerdown',()=>sound.start());
+addEventListener('keyup',e=>{held.delete(KEYS[e.code]);dismissed.delete(e.code);});addEventListener('blur',()=>{held.clear();dismissed.clear();});addEventListener('pointerdown',()=>sound.start());document.addEventListener('visibilitychange',()=>{if(document.hidden)music.hold();});
 const axis=(a,b)=>(held.has(a)?1:0)-(held.has(b)?1:0);
 function step(){
  previous={...craft};
@@ -152,7 +155,7 @@ renderer.setAnimationLoop(now=>{
  if(!still){carry+=dt;while(carry>=STEP){step();carry-=STEP;}}
  // One new piece a frame, far ahead in the dark, so that making them is never felt.
  if(frames++%6===0)load(1);
- draw(carry/STEP,still?0:dt);sound.engine(craft,craft.turboRemaining>0,still||(opening&&opening.time<OPENING.rise[0]));if(frames%10===0)hud();
+ draw(carry/STEP,still?0:dt);sound.engine(craft,craft.turboRemaining>0,still||(opening&&opening.time<OPENING.rise[0]));music.update(opening?'opening':'flying',runs,still,dt);if(frames%10===0)hud();
 });
-if(import.meta.env.DEV)window.__canyon={get craft(){return craft;},get around(){return around;},get pilot(){return pilot;},renderer,toggleAuto,start,load,sound,camera,craftModel,tankView,get force(){return force;},get chase(){return chase;},
+if(import.meta.env.DEV)window.__canyon={get craft(){return craft;},get around(){return around;},get pilot(){return pilot;},renderer,toggleAuto,start,load,sound,music,camera,craftModel,tankView,get force(){return force;},get chase(){return chase;},
  get opening(){return opening;},begin,place(v){begin();Object.assign(craft,v);previous={...craft};chase.reset(craft.yaw);load(Infinity);}};

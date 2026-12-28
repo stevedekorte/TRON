@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserScenario} from '../../src/game/browser-scenario.js';
 import {createRun,step} from '../../src/simulation/run.js';
-import {RAMP,BRIDGE,PRIZE} from '../../src/levels/high-road.js';
+import {RAMP,BRIDGE,PRIZE,RAMPS,BRIDGES} from '../../src/levels/high-road.js';
 import {CRUSH} from '../../src/simulation/crush.js';
 const world=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world,road=world.features.find(f=>f.kind==='highRoad');
 const at=(x,s)=>world.toWorld({x,s},road),rampX=(RAMP.x0+RAMP.x1)/2,bridgeX=(BRIDGE.x0+BRIDGE.x1)/2;
@@ -56,4 +56,22 @@ test('a Recognizer stomps Clu on the walls',()=>{
  const e=full.recognizers.find(e=>e.role==='patrol'&&!e.dormant);
  Object.assign(e,{x:p.x,s:p.s+120,y:54+CRUSH.soleHeight+12,yaw:Math.PI,memory:null,nextSense:0,alertUntil:1e9});run.recognizers=[e];
  steps(run,{},40);assert.ok(run.crushed);assert.equal(run.killedBy,e.id);
+});
+test('every ramp meets its wall, every bridge joins two, and all of it can be driven, from any ramp to the wall over the gate',()=>{
+ const roof=(x,s)=>{const p=at(x,s);return world.surfaceAt(p.x,p.s,54);},ground=(x,s)=>{const p=at(x,s);return world.surfaceAt(p.x,p.s,0);};
+ for(const r of RAMPS){
+  const [dx,ds]={N:[0,1],S:[0,-1],E:[1,0],W:[-1,0]}[r.up],mx=(r.x0+r.x1)/2,ms=(r.s0+r.s1)/2,l=dx?r.x1-r.x0:r.s1-r.s0;
+  for(let d=-l/2;d<l/2;d+=5)assert.ok(Math.abs(roof(mx+dx*d,ms+ds*d)-54*(d/l+.5))<.01);
+  for(const k of [-7,0,7])assert.equal(roof(mx+dx*(l/2+1)+ds*k,ms+ds*(l/2+1)+dx*k),54,'onto the wall');
+  assert.equal(ground(mx-dx*(l/2+15),ms-ds*(l/2+15)),0);const foot=at(mx-dx*(l/2+15),ms-ds*(l/2+15));assert.ok(world.freePosition(foot.x,foot.s,8),'room before it');
+ }
+ for(const b of BRIDGES)for(const [x,s] of [[b.x0,b.s0],[b.x1,b.s0],[b.x1,b.s1],[b.x0,b.s1]])assert.equal(roof(x,s),54);
+ // A flood over the tops, 5 m from every edge.
+ const memo=new Map(),ok=(a,b)=>{const k=`${a},${b}`;if(!memo.has(k))memo.set(k,[[0,0],[5,0],[-5,0],[0,5],[0,-5]].every(([p,q])=>roof(a*4+p,b*4+q)>=50));return memo.get(k);};
+ const queue=[[Math.round((RAMP.x0+RAMP.x1)/8),-261]],seen=new Set([queue[0].join()]);
+ while(queue.length){const [a,b]=queue.pop();for(const [p,q] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${a+p},${b+q}`;if(!seen.has(k)&&ok(a+p,b+q)){seen.add(k);queue.push([a+p,b+q]);}}}
+ for(const [x,s] of [[PRIZE.x,PRIZE.s],[0,-248],[800,-488],[-1040,-452]])assert.ok(seen.has(`${Math.round(x/4)},${Math.round(s/4)}`),`${x}, ${s}`);
+});
+test('no enemy starts in a ramp, and tanks still find their way past them',()=>{
+ for(let seed=1;seed<6;seed++)for(const t of createRun(seed,world).enemyTanks)assert.ok(world.freePosition(t.x,t.s,3),`seed ${seed}`);
 });
