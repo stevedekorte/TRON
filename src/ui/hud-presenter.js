@@ -166,6 +166,9 @@ export class HudPresenter {
       !GUNNER.mouseEnabled || globalThis.tronBoardDevice || document.pointerLockElement === $('game') ? '' : 'CLICK / MOUSE AIM';
     $('gunner-sight').classList.toggle('on-target', !!view.gunnerHit);
     $('gunner-sight').classList.toggle('critical-target', !!view.gunnerHit?.critical);
+    // The gauge at the left: 45° up to 20° down, 5 units a degree (index.html).
+    $('pitch-pointer').setAttribute('transform',`translate(0 ${(-(run.aimPitch||0)*180/Math.PI*5).toFixed(2)})`);
+    $('gunner-sight').classList.toggle('level', Math.abs(run.aimPitch||0)<=GUNNER.levelRadians);
     $('gunner-zoom').textContent = ['1×', '2×', '4×', '8×'][run.gunnerZoom];
     $('pitch-hint').hidden=!run.gunner&&!view.cameraRig.aerial&&!cycleMode;
     $('pitch-hint').textContent=!run.gunner&&!cycleMode?'I/K / ZOOM':'IK / AIM';

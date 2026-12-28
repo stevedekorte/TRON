@@ -3612,6 +3612,10 @@ User direction, with two film frames: the tower's inside should look as in the f
 - [x] Checks: `tests/unit/{mcp-shield,mcp-plinth,mcp-fall,bit-guide}.test.js`, `tests/browser/mcp-fall-and-bit.mjs`.
 - [ ] Play the shield fight and follow Bit by hand. `tests/browser/data-beams.mjs` fails (1 beam group where it expects 4), as it did before this work.
 
+## Asking Bit — December 27
+
+Hold T (right stick click on a controller) in Clu's game and ask Bit a yes-or-no question aloud. It comes to the tank and answers yes, no, "yes yes yes" when very sure, or jitters when it doesn't know. The browser's own speech recognition writes the question down (Chrome, Safari), the game adds what Bit knows as plain statements, and Jev chooses the answer. Details, trials and what is left: [plan](plans/bit-questions/index.html). Needs the public worker deployed before the site.
+
 ## Error log review: crashes while loading, dropped downloads, stale tabs — December 27
 
 From the 149 stored error reports (November 21 – December 26):
@@ -3650,6 +3654,16 @@ User direction: one ramp and one bridge as a test; the bridge a flat surface wit
 - [ ] The tank has no shadow on the ramp, walls or bridge: the game draws vehicle shadows on the floor only.
 - [ ] Judge by play: the slope, the length of the climb, falling.
 - [x] **More of it** (December 27, after the trial worked well): 3 ramps and 14 bridges in all. One new ramp in the east of the maze and one in the west; bridges join both to the first and lead on to the wall over the MCP's gate. `RAMPS` and `BRIDGES` in `src/levels/high-road.js`; each piece is a feature of its own, so that its bounds stay small. No enemy starts in a ramp's foot. No new power-ups; Bit still leads up only from the first ramp.
+- [x] **Lifts instead of ramps** (December 27, user direction): the three ramps are gone. At the top end of each, a piece 16 m wide and 20 m deep is cut out of the wall (`LIFTS`, `cutNotches` in `src/levels/high-road.js`; the labyrinth has the notches only where it stands alone). That piece moves (`src/simulation/lifts.js`): down when Clu is before it on the ground, within 135 m and in sight; up when he is within 220 m on the walls' tops. When he is on it, it takes him to the other end in about 6 s, then waits until he has left it. On the tops he has to stop on it first. It brakes the tank and keeps it in from the open edge; he can turn and aim on the way.
+- [x] A lift is solid as high as it stands, for tanks, shots, sight, cameras and Recognizers. A stomp waits until he is at the top. Bit waits on the lift, then leads on. A hum while it moves and a thud when it stops (`src/audio/lift-sound.js`).
+- [x] **The turret sight below level** (December 27, user direction): Clu's gun aims down to 20 degrees (`GUNNER.minPitch`; before, no lower than level), up to 45 as before, by keys, mouse, stick and touch. A gauge at the sight's left shows the elevation between those limits with a notch at level; within half a degree of level the notch and pointer turn pale, "LEVEL" appears and two bars stand beside the crosshair. F still levels. The sight's "will hit" cue stops at the floor. The chase view's assisted fire keeps its old floor at level. Also corrected: at a wall's edge the drop ahead was taken for a slope, which put the muzzle far below the tank and blocked its fire. Checks: `tests/unit/aim-below-level.test.js`, `tests/unit/gunner.test.js`, `tests/browser/gunner-level.mjs`.
+- [x] **The MCP's fall, closer to the film** (December 27, user request; `src/rendering/mcp-fall.js`, `mcp-fall-stage.js`), compared frame by frame with 1:27:21-1:27:40: the shell's plates now swing out from their tops, like an umbrella, over a smooth drum; from above, a red web on teal ground; the drum opens into fourteen dark staves about a steel pole; they drop flat, turn white, snap together and burst; slivers and rings over a purple mesa's rim under an orange sky; dark; then a blue beam, and sparks that run out along red lines and turn them blue. Its shots are on a stage of their own (camera layer 7), without the maze, so it does not show the game's court. 18.2 s; Enter or Space still skips. Left out: the film's programs walking out, Yori, and the canyon lighting up. The sound is unchanged and does not yet have the sparks.
+- [x] **The MCP tower's polished steel** (December 28, user request; `src/rendering/mcp-tower-metal.js`), after 1:22:35 and 1:27:19-1:27:26: plates that face the camera are deep navy, those turned aside or down pale steel, with a narrow pale green shine on the curves. Each pixel looks up its mirror ray in fixed lights standing round the tower, so the shine moves as you drive and as the plates swing. One shader for the ray-cast tower (whose second ray is now the mirror ray, so its plates show in each other, instead of the key light's shadow; the same cost: about 13 ms a frame at 90 m, 2160×1275), its polygons on low-power devices, and the falling pieces and drum. The shell is now cut clean down the middle of each arch, as in the film, instead of along ragged triangles.
+- [x] Development: `/?ending=mcp` goes straight to the MCP's fall (`__tron.showMcpFall()`).
+- [x] **Slow first seconds in CLU** (December 27, user report): on an M5 Max at 1440 × 850, 1.5×/4×, a frame took 31 ms (32 fps for 10 s, until the quality ladder had stepped down twice). 28 ms of it was the ray-cast MCP tower, traced over the whole screen whenever its direction was in view, even 1.9 km off behind walls. The tracer was compiled in twice (sight and shadow rays). Now one call in a loop, over the tower's bounding box only: 3.8 ms at the start, 7.2 ms at 90 m (before: 44 ms), the same picture. A ladder step up is now a trial, taken back within about a second instead of five. One 1.8 s freeze was seen in one of seven long runs, not again; cause unknown.
+- [x] **Enemy tanks on the lifts** (December 27, user direction; `src/simulation/tank-outings.js`): every 45 to 90 s a lift is picked at random and the nearest free patrol within 450 m sets out for it, two at most at once. It rides up, drives to 2 to 4 places on the walls' tops within 180 m, also over the bridges, and comes down to patrol on. A lift is held for it while it gets on, rides and gets off; otherwise Clu's call comes first. Seeing Clu ends an approach; up there it stops and fires at him, and comes down when it only hears of him. The super tanks and sleeping tanks don't. Checks: `tests/unit/tank-outings.test.js`, `tests/browser/tank-outings.mjs`.
+- [ ] The walls' shadows are fixed and fall as if every lift were up.
+- [ ] Judge by play: the lifts' speed, when they come, their sound.
 - Checks: `tests/unit/high-road.test.js`, `tests/browser/high-road.mjs`.
 
 ## Recognizers and the MCP's tower; programs that would not open — December 27
@@ -3684,6 +3698,34 @@ User direction: recombine the canyon's parts into an effectively infinite canyon
 - [x] No glow or haze on Bit within 18 m of the camera (it returns by 45 m), and less light of its own, so its faces show. Same size as in the film; it now speaks about 11 m from the camera instead of 20, and holds each answer 1.6 s.
 - [x] Bit leads only to a power-up within 130 m (260 m by the way there). It shows the way to the MCP only once every power-up is taken, by anyone. The one up on the walls counts: he leads up the ramp to it.
 - [x] Four of the labyrinth's 46 dead ends (2, 11, 13, 35) are walled off from the entrances; power-ups, sleeping units and the super tank could be put there. They are marked `sealed` and left empty. A test floods the maze from Clu's start with the tank's radius and finds the same four.
+
+## Clu's game: shadows and music up on the walls — December 28
+
+- [x] **Shadows.** Tanks cast shadows on the walls' tops and faces, the lifts and the bridges (`src/rendering/tank-shadows.js`: a shadow map for the three tanks nearest the camera). Before, a tank only painted its silhouette on the ground. Recognizers, wreckage and the carrier, which already shaded the walls, now shade the lifts and bridges too. Off on low power, as the other shadow maps are. No measurable drawing cost (about 6 ms a frame at 1800×1100 with and without).
+- [x] **Music.** Up there every Recognizer within 1.4 km sees Clu, so the chase music hardly stopped. It now speaks only of chasers within 400 m (until 500 m) while he is up there (`TOPS_MUSIC`); on the ground it is as before. The Recognizers still see him and come.
+- [x] A tank on the ground sees Clu up on the walls only within 150 m (`SENSORS.wallTopRange`); it could pick out his turret over an edge from 600 m.
+- Checks: `tests/unit/music-selection.test.js`, `tests/unit/tank-outings.test.js`.
+
+## RECOGNIZER: J and L strafe — December 28
+
+- [x] In the canyons J and L slide the Recognizer left and right, 16 m/s, without turning it (they turned it harder before). Standing still it stays level; the faster it flies on, the more it leans the way it goes, up to about 14°, on top of its lean into turns (`strafe`, `lean` in `src/simulation/recognizer-dynamics.js`). Walls stop it; struck sideways at full strafe they do a little harm, as any knock over 8 m/s does.
+- [x] The same in the Recognizer Clu steals: J and L, or the controller's right stick, strafe; nothing turns harder any more. Walls and vehicles stop each part of its motion by itself, and enemies who know it lead it by the way it moves.
+- Checks: `tests/unit/endless-canyon.test.js`, `tests/unit/recognizer-pilot.test.js`, `tests/browser/recognizer-menu.mjs`.
+
+## Clu's game: which Recognizers are heard — December 28
+
+- [x] Parked Recognizers seemed to hum. They are silent (measured beside all six of a game, at the speakers' end); what was heard were others flying 175 to 500 m off behind the walls. Those that only wander or escort now fade out behind walls between 60 and 200 m (`HIDDEN_VOICE`, `src/audio/recognizer-voices.js`). Those in sight, or after Clu, are heard as before.
+- Checks: `tests/unit/recognizer-voices.test.js`.
+
+## Clu's game: a chasing Recognizer stays in view — December 28
+
+- [x] Fleeing with the turret turned back, a Recognizer one could lock on to was often above the picture: the camera only looked up for those within 110 m, though one 80 m up leaves the picture at about 150 m, and it forgot to whenever a wall pushed it in. It now looks up for those within 220 m that it can see, just far enough for the crown to show, sooner, widens its view when it must, holds on for half a second behind an obstacle, and keeps all this at walls (`ENCOUNTER_FRAMING`, `src/rendering/camera-rig.js`).
+- Measured over twelve simulated flights of 50 s: of the times a lock was possible at 80 to 150 m, the Recognizer was off the picture 10% before and never after; sudden jerks of the view (over 120° a second) fell from 27 to 3.
+- Checks: `tests/unit/encounter-camera.test.js`.
+
+## Clu's game: super tanks red on the radar — December 28
+
+- [x] With the radar, the double-barrelled super tanks are outlined in red, in sight or behind walls; the others stay pale blue and yellow (`RADAR_LOOK`, `src/rendering/view.js`). It is the same single outline pass: their models are marked, and the mask's unused alpha carries the mark (`src/rendering/outline-distance.js`).
 
 
 ---
@@ -5990,6 +6032,7 @@ Work planned or in progress, one page per plan
 - [VR headsets (WebXR): follow-up](plans/vr/index.html): what the first VR release leaves out (no HUD in the headset, hand and Vision Pro input, staying in VR between rounds, frame rate), and what we want to learn from players.
 - [The MCP finale in Clu's game](plans/mcp-finale/index.html): the ring of shield plates round the MCP's beam and its nexus; break plates with Clu's shells (the beam itself can't be hurt), don't touch them, slip through a gap and stop in the beam: the transfer turns the beam from orange to blue and wins. Mechanics, numbers, the code done and still to write.
 - [Canyons, the arena exit and ground below the Grid](plans/canyons/index.html): joining the canyon escape, the Recognizer canyon and the arena's exit tunnel and pit floor into one outdoor region; ground that can drop below the flat Grid (a ground model, walls with a base and top, vehicles with height, falls and per-level routing); phases, risks, and the film's tank cliff-fall effect.
+- [Asking Bit](plans/bit-questions/index.html): spoken questions to Bit in Clu's game, answered yes or no by Jev from facts the game works out. Built for Clu's game, not yet deployed or tried with a real voice.
 
 ## Future ideas
 
@@ -5998,6 +6041,100 @@ Not planned yet; noted for later.
 - **Horizon colour from the Grid clock** (December 10): the film's horizons are blue in some scenes, red in others, and black in the MCP finale. Idea: the horizon follows Pacific time, so every player (and every multiplayer race) shares one sky: blue by day, fading to red over about an hour at dusk and back at dawn. Black is kept for climactic moments, as in the film (the last fight in Clu's game, a multiplayer final round), rather than for late night. Before building: check the reds and black against enemy cycles, trails and Clu's red trim, which must stay easy to see; give players a cue that it is deliberate (a slow fade, perhaps a "GRID NIGHT" line); sample the film's horizon colours from the reference footage; preview with an address switch that forces each horizon.
 
 Finished work and its checks are recorded in the dated entries of the [project plan](index.html).
+
+
+---
+
+<!-- Page: plans/bit-questions -->
+Source: plans/bit-questions/
+
+# Asking Bit
+
+Spoken questions in Clu's game, answered yes or no from facts the game supplies
+
+## Where it stands
+
+Steps 1 to 5 built for Clu's game on December 27, 2026, with the suggestions under "To decide"; not deployed. The public worker must be deployed first, or Bit answers without knowing the game. Not yet tried with a real voice and microphone.
+
+- `src/simulation/bit-facts.js`: what Bit knows. Dead ends are found by exploring the floor ahead (right at 65 of 69 places driving in, 66 of 69 driving out); the best way to the MCP is searched for while Clu speaks. About 1 ms a question.
+- `src/audio/speech-input.js` listens; `src/app/bit-talk.js` runs the conversation; `simulation/bit-guide.js` is Bit's part. While the key is held the game's sound drops to 15% and the enemies' own Jev requests wait.
+- `tools/validation/bit-questions.mjs` asks Jev 41 questions in two situations: 41 right, median 86 ms. Right answers had confidences down to 0.22, so Bit counts as not knowing only below 0.2.
+- Instead of the text box of step 3: `__tron.askBit('is this a dead end')` in the browser's console, in development.
+- Not used yet: recognition on the player's own computer, and the list of expected words.
+
+The idea: hold a key, ask Bit something aloud ("is there a tank around the corner?"), and it answers in its two words.
+
+Most of the parts exist:
+
+- **The BIT program** (`public/bit`) listens with the browser's speech recognition and sends the question to Jev through our relay (`controller: 'bit'` in `shared/jev-protocol.js`), which answers yes, no or unsure with a confidence.
+- **Bit in Clu's game** (`src/simulation/bit-guide.js`, `src/rendering/bit-guide.js`) flies out of the tank, leads the way, and has the shapes and sounds for both words.
+- **Bit's own hints** (`src/simulation/bit-hints.js`) already work out empty dead ends, Recognizers closing in unseen, the sleeping super tank, and whether Clu is cloaked.
+
+## Trial of Jev with game facts
+
+The same 20 typed questions, on one made-up situation, through the local relay:
+
+| Given to Jev | Right |
+|---|---|
+| Facts already worked out ("nearest enemy: Recognizer, 60 m, behind Clu") | 20 of 20 |
+| Raw positions, headings and walls | 15 of 20 |
+
+Median answer 77 ms, 90th percentile 130 ms, slowest 339 ms. About $0.00003 a question. So **the game does the geometry; Jev only interprets the question.** This is a small trial: real speech, with its mishearings, and more situations are still to be tried.
+
+## To decide
+
+Built with these suggestions; still open to change.
+
+1. **How much may Bit give away?** Only what Clu could know, or more. Suggested: a little more than Clu, such as enemies within about 150 m even behind walls, so that it is worth asking; but never the whole map.
+2. **Which button?** Suggested: hold T (it does nothing in Clu's game now) and, on a controller, the right stick click (not used by default). Both changeable under CONTROLS.
+3. **RECOGNIZER too?** Suggested: after Clu's game works.
+
+## Plan
+
+### 1. Facts
+- A new `src/simulation/bit-facts.js`: from the run, a short set of plain statements. No rendering, no network.
+- First set: nearest enemy, its kind, distance and side (ahead, behind, left, right); whether it has seen Clu; what lies ahead, left and right (open, dead end, toward or away from the MCP); shields left and whether the beam is safe; health, cloak and turbo; nearest power-up, its kind and side; the super tank.
+- Whatever the first decision rules out is left out here, so Jev cannot reveal it.
+- Reuses the dead-end and line-of-sight code behind `bit-hints.js`.
+
+### 2. The request
+- An optional `facts` field on the Bit request in `shared/jev-protocol.js`, checked and limited in size. The BIT program goes on working without it.
+- The local relay takes one request at a time, 600 ms apart, shared with the enemies' own Jev requests. A question must go first, or be tried again, rather than be refused.
+- The public worker has to be deployed **before** the site that uses it.
+
+### 3. Typed questions first
+- A development-only text box, to tune facts and wording without a microphone.
+- A fixed list of questions and situations with the right answers, run by hand against Jev and kept for comparison when the wording changes.
+
+### 4. Listening
+- Use the browsers' own speech recognition (Web Speech API, `SpeechRecognition` or `webkitSpeechRecognition`), as the BIT and MCP programs do. Chrome and Safari have it, Firefox has it off by default, Edge is listed as without it (caniuse, December 2026; try it). Detect it; never go by the browser's name.
+- Where offered, use its newer options: recognition on the player's own computer (`processLocally`, after `available()` and `install()`; the language pack is a download) and a list of expected words (`phrases`: Recognizer, MCP, Clu, Bit, Sark). Which browser versions have them is not confirmed.
+- Decided (December 27, 2026): only the browser's own recognition, no paid transcription service. Browsers without it do not get the feature. Keep listening in one small module (start, stop, text).
+- Hold to talk. An open microphone would hear the engines, the cannon and Bit itself. Lower the game's sound while the button is held.
+- Ask for the microphone on the first use only, never at the start of the game.
+- Take over from the BIT program: closing the microphone before Bit speaks, ignoring its own "yes" or "no", and the wait for Bluetooth headsets to switch back.
+- Where the browser has no speech recognition, offer nothing and leave the game as it is.
+- The browser may send the recording to its maker's service to be recognized; say so where the microphone is first asked for.
+
+### 5. Bit's manner
+- On the button it comes out, or turns from leading the way, and hovers close; it leans in while waiting.
+- Sure: "yes" or "no". Very sure: "yes yes yes", as in the film. Unsure, or no answer in about two seconds: it jitters and says nothing.
+- Afterwards it returns to what it was doing. A question does not reset its visits or hints.
+
+### 6. RECOGNIZER, if wanted
+- Its own small set of facts (the way ahead, tanks, lifts and bridges); the same request, listening and manner.
+
+## Risks
+
+- **Confident wrong answers.** Jev may answer from a fact that is missing. State what is unknown, and count low confidence as unsure.
+- **Speech recognition** differs between browsers, needs a connection in most, and will probably be the slowest part. Not measured yet.
+- **The microphone can change the sound** on Bluetooth headsets while it is open.
+
+## Checks
+
+- Unit tests for the facts in known places of the maze, including that nothing ruled out is ever stated.
+- Browser test with a stand-in for speech recognition: ask, answer, no answer, permission refused, restart in the middle of a question.
+- Real play with speakers, wired and Bluetooth headphones. This needs a person.
 
 
 ---

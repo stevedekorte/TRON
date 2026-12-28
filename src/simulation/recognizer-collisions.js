@@ -77,7 +77,8 @@ function stop(run,v,awayX,awayS,closing){
  if(v.kind==='ground'){v.x-=(v.vx||0)*run.collisionStep;v.s-=(v.vs||0)*run.collisionStep;v.speed=0;v.vx=v.vs=0;return;}
  if(v.piloted){
   if(v.pilotFrom)Object.assign(v,v.pilotFrom);
-  v.pilotSpeed=-Math.sign(v.pilotSpeed||0)*Math.min(PILOT_REBOUND,Math.abs(v.pilotSpeed||0)*COLLISION.bounce);v.vy=0;return;
+  for(const part of ['pilotSpeed','pilotSlide'])v[part]=-Math.sign(v[part]||0)*Math.min(PILOT_REBOUND,Math.abs(v[part]||0)*COLLISION.bounce);
+  v.vy=0;return;
  }
  if(v.dormant)return;
  v.vx=awayX*closing*COLLISION.bounce;v.vs=awayS*closing*COLLISION.bounce;

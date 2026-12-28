@@ -1,63 +1,54 @@
-// The high road (Clu's game): ramps up to the tops of the maze's walls, and flat bridges
+// The high road (Clu's game): lifts up to the tops of the maze's walls, and flat bridges
 // from wall to wall over the corridors between. Clu drives on the walls' tops; anything can
-// pass under a bridge. From any of the ramps all of it can be reached: the reward near the
+// pass under a bridge. From any of the lifts all of it can be reached: the reward near the
 // front, and the wall over the MCP's gate.
+// A lift is a piece cut out of a wall, open to one side, that sinks into the ground and comes
+// up again (moved by src/simulation/lifts.js). Up, the wall is whole.
 // Placed features (maze-world.js), one to a piece, in the central labyrinth's own coordinates (m; x, s; y up).
 import {createOutlineMaze} from './outline-maze.js';
 
 const TOP=54;   // the maze walls' height (outline-maze.js)
-const ramp=(x0,x1,s0,s1,up)=>Object.freeze({x0,x1,s0,s1,up,top:TOP}),bridge=(x0,x1,s0,s1)=>Object.freeze({x0,x1,s0,s1,top:TOP,depth:2});
-/** `up`: the way it climbs (N is +s, E is +x). Each is 180 m long and ends at a wall's face. */
-export const RAMPS=Object.freeze([
- ramp(353.6,369.6,-1231.2,-1051.2,'N'),    // straight ahead of Clu's start
- ramp(820.8,1000.8,-496,-480,'W'),         // in the east of the maze
- ramp(-1048,-1032,-432,-252,'S'),          // in the west
+const lift=(x0,x1,s0,s1,mouth)=>Object.freeze({x0,x1,s0,s1,mouth,top:TOP}),bridge=(x0,x1,s0,s1)=>Object.freeze({x0,x1,s0,s1,top:TOP,depth:2});
+/** `mouth`: the open side (N is +s, E is +x), in the wall's face. Each is 16 m wide and goes 20 m into the wall. */
+export const LIFTS=Object.freeze([
+ lift(353.6,369.6,-1051.2,-1031.2,'S'),    // straight ahead of Clu's start
+ lift(800.8,820.8,-496,-480,'E'),          // in the east of the maze
+ lift(-1048,-1032,-452,-432,'N'),          // in the west
 ]);
 /** 14 m wide; each goes a metre onto the walls at its ends. */
 export const BRIDGES=Object.freeze([
  bridge(461,475,-925,-893),
  // Inwards, to the wall over the MCP's gate.
  bridge(423.5,443,-779,-765),bridge(183.5,217,-381,-367),bridge(78,118,-341,-327),bridge(19,33,-326.5,-308.5),
- // From the eastern ramp.
+ // From the eastern lift.
  bridge(561,575,-351,-323),bridge(511,525,-412,-383),bridge(572.5,606,-515,-501),bridge(589.5,618,-763,-749),
- // From the western ramp.
+ // From the western lift.
  bridge(-839,-824.5,-449,-435),bridge(-623,-609,-481,-450),bridge(-399,-385,-476.5,-450.5),bridge(-345,-331,-595.5,-541.5),bridge(-56.5,-29,-859,-845),
 ]);
-export const RAMP=RAMPS[0],BRIDGE=BRIDGES[0];
+export const LIFT=LIFTS[0],BRIDGE=BRIDGES[0];
 /** What waits at the far end of the second wall's top. */
 export const PRIZE=Object.freeze({kind:'rapidFire',x:578,s:-744,y:TOP});
-/** The way to it for a tank: from the ramp's foot, up and along the walls' tops, 4 m from any edge. */
-export const WAY=Object.freeze([[361.6,-1241],[361.6,-1046],[454,-962],[466,-920],[488,-768],[498,-764],[578,-744]].map(([x,s])=>Object.freeze({x,s})));
+/** The way to it for a tank: from before the lift, onto it (the second point), and along the walls' tops, 4 m from any edge. */
+export const WAY=Object.freeze([[361.6,-1063],[361.6,-1041],[361.6,-1022],[454,-962],[466,-920],[488,-768],[498,-764],[578,-744]].map(([x,s])=>Object.freeze({x,s})));
 // The highest step a tank takes without climbing: also how far below a surface it still counts as on it.
 export const STEP_METERS=2;
 
 const inRect=(r,x,s,e=.05)=>x>=r.x0-e&&x<=r.x1+e&&s>=r.s0-e&&s<=r.s1+e;
-const along={N:r=>['s',r.s0,1],S:r=>['s',r.s1,-1],E:r=>['x',r.x0,1],W:r=>['x',r.x1,-1]};
-const lengthOf=r=>r.up==='N'||r.up==='S'?r.s1-r.s0:r.x1-r.x0;
-/** A ramp's height over a point. */
-export function rampHeight(r,x,s){const [axis,foot,way]=along[r.up](r);return r.top*Math.max(0,Math.min(1,way*((axis==='x'?x:s)-foot)/lengthOf(r)));}
+/** Where a point is from a lift's mouth: `out` in front of the wall's face (negative: on the lift), `side` off its middle (m). */
+export function fromMouth(r,x,s){
+ const mx=(r.x0+r.x1)/2,ms=(r.s0+r.s1)/2;
+ return {S:{out:r.s0-s,side:x-mx},N:{out:s-r.s1,side:x-mx},E:{out:x-r.x1,side:s-ms},W:{out:r.x0-x,side:s-ms}}[r.mouth];
+}
 
-const H=2000,SLICES=60,outline=(x0,x1,s0,s1)=>[[x0,s0],[x1,s0],[x1,s1],[x0,s1]].map(([x,s])=>[x+H,H-s]);
+const H=2000,outline=(x0,x1,s0,s1)=>[[x0,s0],[x1,s0],[x1,s1],[x0,s1]].map(([x,s])=>[x+H,H-s]);
 const solid=shapes=>createOutlineMaze({shapes,size:[2*H,2*H],metersPerPixel:1,gridSize:2});
 const box=r=>[[-1,0,0,-r.x0],[1,0,0,r.x1],[0,0,-1,-r.s0],[0,0,1,r.s1]];
-// What a tank on the ground runs into, and the plan sees: a ramp in slices, each as high as
-// its lower end.
-function slices(r){
- const [axis,foot,way]=along[r.up](r),l=lengthOf(r);
- return Array.from({length:SLICES},(_,i)=>{
-  const a=foot+way*l*i/SLICES,b=foot+way*l*(i+1)/SLICES,lo=Math.min(a,b),hi=Math.max(a,b);
-  return {hidden:true,height:Math.max(.1,r.top*i/SLICES),outline:axis==='x'?outline(lo,hi,r.s0,r.s1):outline(r.x0,r.x1,lo,hi)};
- });
-}
-// Exact solids for segments: planes [nx, ny, ns, d], solid where n·p <= d.
-function rampPlanes(r){
- const [axis,foot,way]=along[r.up](r),slope=r.top/lengthOf(r),k=Math.hypot(1,slope),n=-slope*way/k;
- return [...box(r),[0,-1,0,1],[axis==='x'?n:0,1/k,axis==='s'?n:0,n*foot]];
-}
-/** One ramp, as a feature's source. */
-function rampSource(r){
- const {insideWall,closestWallPoint,WALLS}=solid(slices(r));
- return {insideWall,closestWallPoint,WALLS:WALLS.map(w=>({...w,drivable:true})),...solidity(rampPlanes(r)),deckAt:(x,s)=>inRect(r,x,s)?rampHeight(r,x,s):null,STEP_METERS};
+/** One lift's moving piece: solid from the ground to its top, wherever that is now (setHeight). */
+function liftSource(r){
+ const {insideWall,closestWallPoint,WALLS}=solid([{hidden:true,height:r.top,outline:outline(r.x0,r.x1,r.s0,r.s1)}]);
+ const roof=[0,1,0,r.top];let height=r.top;
+ return {insideWall,closestWallPoint,WALLS:WALLS.map(w=>({...w,drivable:true,lift:true})),...solidity([...box(r),[0,-1,0,1],roof]),
+  LIFT:r,deckAt:(x,s)=>inRect(r,x,s)?height:null,setHeight(y){height=roof[3]=y;},STEP_METERS};
 }
 /** One bridge. It is overhead: it stops shots, sight, cameras and Recognizers, not tanks. */
 function bridgeSource(r){
@@ -86,9 +77,27 @@ function solidity(planes){
   },
  };
 }
-const PIECES=[...RAMPS.map((r,i)=>({id:i?`highRoad:ramp${i}`:'highRoad',source:rampSource(r)})),...BRIDGES.map((r,i)=>({id:`highRoad:bridge${i}`,source:bridgeSource(r)}))];
-/** The pieces to place. The first, of kind 'highRoad', stands for them all: its frame is everyone's. */
+/** The pieces to place. The first, of kind 'highRoad', stands for them all: its frame is everyone's. Each world has its own, for the lifts move. */
 export function highRoadFeatures(instances){
- const m=instances.find(m=>m.kind==='labyrinth');
- return m&&instances.length===1?PIECES.map((p,i)=>({id:p.id,kind:i?'highRoadPiece':'highRoad',source:i?p.source:{...p.source,PRIZE,WAY},x:m.x,s:m.s,angle:m.angle})):[];
+ const m=instances.find(m=>m.kind==='labyrinth');if(!m||instances.length!==1)return [];
+ const pieces=[...LIFTS.map((r,i)=>({id:i?`highRoad:lift${i}`:'highRoad',source:liftSource(r)})),...BRIDGES.map((r,i)=>({id:`highRoad:bridge${i}`,source:bridgeSource(r)}))];
+ return pieces.map((p,i)=>({id:p.id,kind:i?'highRoadPiece':'highRoad',source:i?p.source:{...p.source,PRIZE,WAY},x:m.x,s:m.s,angle:m.angle}));
+}
+/** Cuts rectangles (as LIFTS) out of the edges of outlines, given how to turn {x, s} into the outlines' own points. */
+export function cutNotches(shapes,rects,toPoint){
+ return rects.reduce((shapes,r)=>{
+  const {x0,x1,s0,s1}=r,ends={S:[[x0,s0],[x1,s0],[x1,s1],[x0,s1]],N:[[x0,s1],[x1,s1],[x1,s0],[x0,s0]],E:[[x1,s0],[x1,s1],[x0,s1],[x0,s0]],W:[[x0,s0],[x0,s1],[x1,s1],[x1,s0]]}[r.mouth];
+  const [p,q,q2,p2]=ends.map(([x,s])=>toPoint({x,s}));let cut=false;   // the mouth's two ends, then the back
+  const next=shapes.map(shape=>{
+   const o=shape.outline,i=cut?-1:o.findIndex((a,i)=>{
+    const b=o[(i+1)%o.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+    return [p,q].every(([x,y])=>{const t=((x-a[0])*dx+(y-a[1])*dy)/l;return Math.abs((x-a[0])*dy-(y-a[1])*dx)/l<.01&&t>0&&t<l;});
+   });
+   if(i<0)return shape;
+   cut=true;const near=([x,y])=>Math.hypot(x-o[i][0],y-o[i][1]);
+   return {...shape,outline:[...o.slice(0,i+1),...(near(p)<near(q)?[p,p2,q2,q]:[q,q2,p2,p]),...o.slice(i+1)]};
+  });
+  if(!cut)throw new Error(`No wall face at the lift's mouth: ${JSON.stringify(r)}`);
+  return next;
+ },shapes);
 }

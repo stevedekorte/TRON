@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {loadGltf} from '../loading/load-gltf.js';
+import {markOutline} from './outline-distance.js';
 import {BOSS_TANK as B} from '../game/boss-tank.js';
 const url=new URL('../../assets/runtime/models/extra/double_turret_clu_light_tank.glb',import.meta.url).href;
 export async function createBossTank(){
@@ -24,10 +25,10 @@ export async function createBossTank(){
   mesh.geometry.applyMatrix4(new THREE.Matrix4().multiplyMatrices(normalize,mesh.matrixWorld));
   if(moving)mesh.geometry.translate(-B.pivot[0],-B.pivot[1],-B.pivot[2]);
   mesh.position.set(0,0,0);mesh.quaternion.identity();mesh.scale.setScalar(1);mesh.material=body;
-  (moving?barrel:root).add(mesh);
+  (moving?barrel:root).add(mesh);markOutline(mesh.geometry);
   const edges=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry,35),trim);
   edges.userData.breakupExclude=true;edges.userData.bossTrim=true;mesh.add(edges);
-  const shadow=new THREE.Mesh(mesh.geometry,shadowMaterial);shadow.frustumCulled=false;shadow.renderOrder=-1;shadow.userData.breakupExclude=true;mesh.parent.add(shadow);
+  const shadow=new THREE.Mesh(mesh.geometry,shadowMaterial);shadow.name='tank-ground-shadow';shadow.frustumCulled=false;shadow.renderOrder=-1;shadow.userData.breakupExclude=true;mesh.parent.add(shadow);
  }
  originals.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());
  for(const muzzle of B.muzzles){

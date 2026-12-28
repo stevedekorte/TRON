@@ -92,7 +92,7 @@ export function crushOpportunity(e,now,oriented=false) {
   const flying=e.memory.craft!=null;
   if(flying&&e.y-AIR_HULL.bottom<e.memory.y+AIR_HULL.top)return;
   if(flying&&e.memory.y-AIR_HULL.bottom>worldFor(e).WALL_HEIGHT)return {target,duration,floor:worldFor(e).WALL_HEIGHT+CRUSH.soleHeight+2};
-  // On top of the maze's walls (levels/high-road.js) nothing stands in the way. On its ramp the Recognizers wait.
+  // On top of the maze's walls (levels/high-road.js) nothing stands in the way. While he is on a lift the Recognizers wait.
   if(level!==null){const roof=worldFor(e).WALL_HEIGHT;return level>=roof-.5&&e.y-AIR_HULL.bottom>level?{target,duration,level,floor:level+CRUSH.soleHeight}:undefined;}
   // Conservative whole-craft clearance prevents a drop through a roof or wall.
   if(oriented?!aircraftSweepClear(e,{...e,x:landing.x,s:landing.s,y:CRUSH.soleHeight}):!freePosition(e.x,e.s,CRUSH.clearance+1))return;

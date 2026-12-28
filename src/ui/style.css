@@ -30,6 +30,10 @@ body.entering #turbo,body.entering #survey{display:none}
 
 #gunner-sight{position:fixed;inset:0;pointer-events:none;color:#56d633;z-index:3}#gunner-sight svg{width:100%;height:100%;filter:drop-shadow(0 0 2px #51dd46);opacity:.8}#gunner-zoom{font:30px monospace;letter-spacing:1px}body.paused #gunner-sight{opacity:.35}
 
+@font-palette-values --sight-level{font-family:FilmTerminal;override-colors:0 #e5ffd8,1 #e5ffd8,2 #e5ffd8,3 #e5ffd8,4 #e5ffd8,5 #e5ffd8,6 #e5ffd8,7 #e5ffd8}
+#level-marks,#pitch-label{visibility:hidden}#pitch-label{font:18px monospace;letter-spacing:1px;font-palette:--sight-level}
+#gunner-sight.level #level-marks,#gunner-sight.level #pitch-label{visibility:visible}#gunner-sight.level :is(#level-marks,#pitch-level,#pitch-pointer){color:#e5ffd8}
+
 #death-fade{position:fixed;inset:0;background:#020204;z-index:20;pointer-events:none}
 
 
@@ -277,6 +281,8 @@ body.playing-multiplayer #controls-prompt{top:82px}
 .board-device #performance-prompt{text-align:center;inset:50% auto auto 50%;transform:translate(-50%,-50%)}
 .board-device #performance-prompt .performance-actions{justify-content:center}
 
+#bit-question{position:fixed;top:82px;left:15%;right:15%;text-align:center;color:#c8c8ff;font-size:var(--game-font-size);pointer-events:none;z-index:5}
+body.terminal #bit-question{display:none}
 #cycle-speed-notice{position:fixed;top:82px;left:0;right:0;text-align:center;color:#91bcd0;font-size:var(--game-font-size);pointer-events:none;z-index:5}
 body.playing-multiplayer #cycle-speed-notice{top:106px}
 body.terminal #cycle-speed-notice{display:none}

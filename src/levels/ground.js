@@ -27,9 +27,10 @@ export function groundPose(world,x,s,yaw,y=null){
  [centre,front,back,right,left]=[centre,front,back,right,left].map(held);
  return {y:Math.max(centre,(front+back)/2,(left+right)/2),pitch:Math.atan2(front-back,2*L),roll:Math.atan2(right-left,2*W)};
 }
-/** The ground's pitch along a heading (rise over run, as an angle). */
+/** The ground's pitch along a heading (rise over run, as an angle). A drop (a cliff, a wall's edge) is no slope: that end counts as level. */
 export function groundPitch(world,x,s,yaw,y=null,reach=3.5){
  if(!world?.groundAt)return 0;
  const fx=-Math.sin(yaw),fs=Math.cos(yaw);
- return Math.atan2(groundAt(world,x+fx*reach,s+fs*reach,y)-groundAt(world,x-fx*reach,s-fs*reach,y),2*reach);
+ const centre=groundAt(world,x,s,y),held=v=>Math.abs(v-centre)>GROUND_CONTACT.dropMeters?centre:v;
+ return Math.atan2(held(groundAt(world,x+fx*reach,s+fs*reach,y))-held(groundAt(world,x-fx*reach,s-fs*reach,y)),2*reach);
 }

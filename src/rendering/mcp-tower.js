@@ -11,6 +11,7 @@ import towerUrl from '../../assets/runtime/models/mcp_tower.glb?url';
 import {createMcpTowerRaycast} from './mcp-tower-raycast.js';
 import {createShieldTileGeometry,createShieldTileMaterial} from './mcp-shield-tiles.js';
 import {createMcpChamber,createChamberBeam,CHAMBER_LOOK} from './mcp-chamber.js';
+import {polishTower,towerFrame} from './mcp-tower-metal.js';
 import {McpFall,fallState} from './mcp-fall.js';
 import {lowPowerDevice} from './low-power.js';
 import {MCP_SHIELD} from '../simulation/mcp-shield.js';
@@ -156,6 +157,7 @@ export class McpTowers{
    });
    // The body's polygons (several meshes under one node) stand in for the ray caster, and are cut up when the tower falls.
    body=root.getObjectByName('MCP_Tower')??null;if(body)body.visible=!rayCast;
+   if(body&&!rayCast)polishTower(body,towerFrame(root));
    if(site.mcpTower.shuttlePad){
     const materials={};
     root.traverse(o=>{for(const m of [].concat(o.material??[])){if(m.name==='MCP_Surface_Dark')materials.surface??=m;if(m.name==='MCP_Edge_Light')materials.edge??=m;if(m.name==='MCP_Slot_Light')materials.slot??=m;}});

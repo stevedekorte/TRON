@@ -31,7 +31,7 @@ export const SURPRISE=Object.freeze({facingSeconds:.7,behindSeconds:1.5,freshMem
 // Radio reports name an area, not a fix: the receiver gets the position blurred
 // within this radius (staying on open ground) and no velocity.
 export const RADIO_REPORT=Object.freeze({uncertaintyMeters:25,attempts:8});
-export const SENSORS = Object.freeze({range:MAZE_LENGTH,groundNearRange:12,fov:Math.PI*.82,interval:.2,radioRange:radioRangeFor(null),radioDelay:.45,radioInterval:1.4,memorySeconds:38,predictionSeconds:5});
+export const SENSORS = Object.freeze({range:MAZE_LENGTH,groundNearRange:12,wallTopRange:150,fov:Math.PI*.82,interval:.2,radioRange:radioRangeFor(null),radioDelay:.45,radioInterval:1.4,memorySeconds:38,predictionSeconds:5});
 function random(e) {e.seed=(Math.imul(e.seed,1664525)+1013904223)>>>0;return e.seed/4294967296;}
 export function createRecognizers(rng=Math.random,world=DEFAULT_WORLD) {
  const {OPEN_CELLS,WALL_HEIGHT}=world,RECOGNIZER_STARTS=recognizerStarts(world),CARRIER=carrierFor(world);
@@ -77,6 +77,8 @@ export function canSeeClu(e,clu) {
   // `clu` is his tank, on the ground, or the Recognizer he has stolen (disguise.js).
   const dx=clu.x-e.x,ds=clu.s-e.s,distance=Math.hypot(dx,ds),level=clu.craft!=null?clu.y:2.8+groundUnder(clu);
   if(Math.hypot(distance,e.y-level)>MAZE_LENGTH)return false;
+  // From the ground, his tank up on the walls' tops shows only over a near edge, not as a speck far down a corridor.
+  if(e.kind==='ground'&&clu.craft==null&&level-e.y>20&&distance>SENSORS.wallTopRange)return false;
   // Downward vision includes the area immediately under the craft.
   const bearing=-Math.atan2(dx,ds),nearRange=e.kind==='ground'?SENSORS.groundNearRange:Math.max(24,(e.y-CRUSH.soleHeight)*.9);
   const hullError=Math.abs(angleDelta(e.yaw,bearing));
@@ -145,7 +147,7 @@ export function perceive(e,clu,now) {
   }
   e.canSee=visible;
   if(visible){
-    if(!previouslyVisible&&e.kind!=='ground')clu.events?.push({type:'recognized',id:e.id});
+    if(!previouslyVisible&&e.kind!=='ground')clu.events?.push({type:'recognized',id:e.id,meters:Math.hypot(clu.x-e.x,clu.s-e.s),raised:!!clu.raised&&clu.craft==null});
     if(e.spotlight)e.spotlight.target=observation;
     remember(e,observation,now);
   }else if(e.spotlight){e.spotlight.target=null;}

@@ -1,4 +1,5 @@
 import {createOutlineMaze} from './outline-maze.js';
+import {cutNotches} from './high-road.js';
 import {SHAPES,BLUEPRINT_SIZE,METERS_PER_PIXEL} from './labyrinth-outlines.js';
 import {MCP_TOWER_COLLISION} from './mcp-tower-collision.js';
 import {MCP_TOWER_SCALE,MCP_PLINTH,plinthWalls,plinthHeight,plinthGroundHit,plinthNormal} from './mcp-plinth-ground.js';
@@ -22,7 +23,10 @@ const towerPixel=([x,z])=>[COURTYARD_PIXEL[0]+x/METERS_PER_PIXEL,COURTYARD_PIXEL
 const padOutline=({x,z,width,depth})=>[[x-width/2,z-depth/2],[x+width/2,z-depth/2],[x+width/2,z+depth/2],[x-width/2,z+depth/2]];
 const TOWER_FOOTPRINT=[...plinthWalls().map(({outline,height})=>({hidden:true,height,outline:outline.map(towerPixel)})),
  {hidden:true,height:SHUTTLE_PAD.height,outline:padOutline(SHUTTLE_PAD).map(towerPixel)}];
-export const {WALL_HEIGHT,HALF,FLOOR_HALF,SIZE,CELL,BASIS,gridToWorld,worldToGrid,pixelToWorld,cellAt,cellCenter,WALLS,insideWall,nearbyWalls,wallAt,closestWallPoint,freePosition,GRID,solidCell,OPEN_CELLS,wallIntersection,lineOfSight}=createOutlineMaze({shapes:[...SHAPES,...TOWER_FOOTPRINT],size:BLUEPRINT_SIZE,metersPerPixel:METERS_PER_PIXEL,gridSize:144});
+const mazeOf=shapes=>createOutlineMaze({shapes:[...shapes,...TOWER_FOOTPRINT],size:BLUEPRINT_SIZE,metersPerPixel:METERS_PER_PIXEL,gridSize:144});
+export const {WALL_HEIGHT,HALF,FLOOR_HALF,SIZE,CELL,BASIS,gridToWorld,worldToGrid,pixelToWorld,cellAt,cellCenter,WALLS,insideWall,nearbyWalls,wallAt,closestWallPoint,freePosition,GRID,solidCell,OPEN_CELLS,wallIntersection,lineOfSight}=mazeOf(SHAPES);
+/** This maze with pieces cut out of its walls (the lifts of high-road.js): what to use in place of the exports above. */
+export const withNotches=rects=>mazeOf(cutNotches(SHAPES,rects,({x,s})=>[BLUEPRINT_SIZE[0]/2+x/METERS_PER_PIXEL,BLUEPRINT_SIZE[1]/2-s/METERS_PER_PIXEL]));
 
 export const COURTYARD_CENTER=pixelToWorld(COURTYARD_PIXEL);
 // Where CLU stops to transfer data: in the tower's beam, inside the chamber.

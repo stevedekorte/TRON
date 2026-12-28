@@ -27,15 +27,17 @@ import { Horizon } from './horizon.js';
 import { CarrierShadows } from './carrier-shadows.js';
 import { MazeShadows } from './maze-shadows.js';
 import { RecognizerShadows } from './recognizer-shadows.js';
+import { TankShadows } from './tank-shadows.js';
 import { DataBeams } from './data-beams.js';
 import { BitGuide } from './bit-guide.js';
 import { McpFall, fallState } from './mcp-fall.js';
+import { FALL_LAYER } from './mcp-fall-stage.js';
 import { mcpBeam, mcpFell } from '../simulation/mcp-shield.js';
 import { McpTowers } from './mcp-tower.js';
 import { PowerUps } from './power-ups.js';
 import { deadEndSites, DEAD_ENDS, effectActive, radarActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
-import { fadeOutlinesWithDistance, OUTLINE_DISTANCE } from './outline-distance.js';
+import { fadeOutlinesWithDistance, OUTLINE_DISTANCE, colorMarkedOutlines } from './outline-distance.js';
 import { gunnerSolution } from '../simulation/gunner-solution.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
 import { mouseTarget } from './mouse-target.js';
@@ -62,6 +64,8 @@ import { vrMode } from '../xr/vr-mode.js';
 import {placeOnGround} from './ground-pose.js';
 import {CanyonEscape} from './canyon-escape.js';
 import {createHighRoad} from './high-road.js';
+import {liftUnder} from '../simulation/lifts.js';
+import {onLift} from '../simulation/tank-outings.js';
 import {swungPosition} from '../simulation/recognizer-swing.js';
 
 
@@ -70,7 +74,8 @@ const TURBO_GLOW = Object.freeze({ base: 1.8, pulse: 1.2, hz: 2, response: 10 })
 // Clu's old tank fades away once he has taken over another.
 const LEFT_TANK_FADE_SECONDS = 1.5;
 const DORMANT_LOOK = Object.freeze({ power: .18, wakeSeconds: 1.2 });
-const RADAR_LOOK = Object.freeze({ hiddenEdgeColor: 0xffe45c, edgeStrength: 3 });
+// The super tanks' outlines are red, in sight or not.
+const RADAR_LOOK = Object.freeze({ hiddenEdgeColor: 0xffe45c, superTankColor: 0xff1a0a, edgeStrength: 3 });
 const CLOAK_LOOK = Object.freeze({ opacity: .3, shimmer: .12, shimmerHz: .8 });
 /** Scales a vehicle's glow from 0 to 1: emissive surfaces and its trim lines, and with `body` its base colour too. */
 function setCraftPower(craft, power, body = false) {
@@ -101,6 +106,15 @@ function setCraftOpacity(craft, opacity) {
       material.opacity = base.opacity * opacity;
     }
   });
+}
+
+/** This shadow is drawn on the floor only: none from up on the walls (levels/high-road.js), where the wall's own lies. What a tank casts up there is in tank-shadows.js. */
+const FLOOR_SHADOW_MAX_METERS = 4;
+function showFloorShadow(craft, height) {
+  const visible = height < FLOOR_SHADOW_MAX_METERS;
+  if (craft.floorShadowShown === visible) return;
+  craft.floorShadowShown = visible;
+  craft.root.traverse(o => { if (o.name === 'tank-ground-shadow') o.visible = visible; });
 }
 
 const AIRCRAFT_SHADOWS = Object.freeze({ maxCasters: 12, arenaWallDarkness: .88 });
@@ -259,10 +273,11 @@ export class View {
     this.recognizerTemplate = recognizer;
     this.recognizerShadows = new RecognizerShadows(
       this.recognizers,
-      [this.world.slabs, this.world.seams, this.world.floor,...(this.arena?.userData.recognizerShadowReceivers??[])],
+      [this.world.slabs, this.world.seams, this.world.floor, ...(this.highRoad?.receivers ?? []), ...(this.arena?.userData.recognizerShadowReceivers??[])],
       5,
       { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, unusedOnLowPower:true, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
     );
+    this.tankShadows = this.createTankShadows();
     await yieldToBrowser();
     this.requestedGroundShadowMode=null;
     this.mazeShadows = new MazeShadows(
@@ -281,7 +296,7 @@ export class View {
           this.tank.root,
           ...this.enemyTanks.map((c) => c.root),
           ...this.recognizers.map((c) => c.root),
-        ])
+        ], this.highRoad?.receivers)
       : null;
     await yieldToBrowser();
     this.surfaceImpacts = new SurfaceImpacts(this.scene);
@@ -340,6 +355,7 @@ export class View {
     this.enemyOutline.edgeThickness = 1;
     this.enemyOutline.enabled = false;
     fadeOutlinesWithDistance(this.enemyOutline);
+    this.superTankOutline = colorMarkedOutlines(this.enemyOutline, RADAR_LOOK.superTankColor);
     this.composer.addPass(this.enemyOutline);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), config.bloom, 0.5, 0.85);
     this.composer.addPass(this.bloom);
@@ -516,6 +532,11 @@ export class View {
     const cutaway = falling && !vrMode.active && !this.cameraRig.freeCamera.active &&
       McpFall.aim(this.camera, this.fallTime, new THREE.Vector3(run.mcpShield.x, 0, -run.mcpShield.s), run.mcpShield.yaw, this.cameraRig.reducedMotion);
     if (this.wasCutaway && !cutaway) this.cameraRig.freshCamera = true;
+    // The fall has a stage of its own, without the maze (mcp-fall-stage.js).
+    if (cutaway !== !!this.wasCutaway) {
+      if (cutaway) { this.camera.layers.set(FALL_LAYER); this.scene.traverse(o => { if (o.isLight) o.layers.enable(FALL_LAYER); }); this.horizon.mesh.layers.enable(FALL_LAYER); }
+      else { this.camera.layers.set(0); this.camera.updateProjectionMatrix(); }
+    }
     this.wasCutaway = cutaway;
     this.cluCannonBolts.update(run.projectiles,this.camera);
     this.updateCockpits(run,cycleRace);
@@ -613,7 +634,10 @@ export class View {
     const x = previous.x + (run.x - previous.x) * alpha;
     const s = previous.s + (run.s - previous.s) * alpha;
     const yaw = previous.yaw + angleDelta(previous.yaw, run.yaw) * alpha;
-    placeOnGround(this.tank.root, this.map, x, s, yaw, this.tank, mode === 'paused' ? 0 : dt, run.groundY ?? null);
+    this.highRoad?.update(run, previous, alpha);
+    const lift = this.highRoad && !run.pilot ? liftUnder(run) : -1;
+    placeOnGround(this.tank.root, this.map, x, s, yaw, this.tank, mode === 'paused' ? 0 : dt, run.groundY ?? null, lift < 0 ? null : this.highRoad.lifts[lift].position.y);
+    showFloorShadow(this.tank, run.raised ? run.groundY : 0);
     // Over a cliff (src/simulation/falls.js): drop, tipping nose-down.
     if (run.fall) {
       const age = run.time - run.fall.startedAt;
@@ -693,7 +717,9 @@ export class View {
     run.enemyTanks.forEach((e) => {
       const craft = this.enemyTanks[e.id - 100];
       craft.root.visible = !preview && e.state !== 'destroyed';
-      placeOnGround(craft.root, this.map, e.x, e.s, e.yaw, craft, dt);
+      const lift = this.highRoad && e.outing && e.groundY != null && onLift(run, e, e.outing.lift) ? this.highRoad.lifts[e.outing.lift].position.y : null;
+      placeOnGround(craft.root, this.map, e.x, e.s, e.yaw, craft, dt, e.groundY ?? null, lift);
+      showFloorShadow(craft, e.groundY ?? 0);
       craft.turret.rotation.y = e.turretYaw;
       craft.barrel.position.z = e.recoil * 0.35;
       craft.flash.visible = !e.teleport && e.recoil > 0.75;
@@ -723,7 +749,7 @@ export class View {
           for (let i = 0; i < 2 && this.particles.length < 140; i++)
             this.particles.push({
               x: enemy.x + Math.cos(enemy.yaw) * localX,
-              y: ground ? 1 : enemy.y - 12 * RECOGNIZER_SCALE,
+              y: ground ? 1 + (enemy.groundY ?? 0) : enemy.y - 12 * RECOGNIZER_SCALE,
               z: -enemy.s - Math.sin(enemy.yaw) * localX,
               vx: Math.sin(tick * 2.3 + i) * 2,
               vy: 1.5 + i,
@@ -811,6 +837,7 @@ export class View {
     const radar = radarActive(run);
     this.enemyOutline.enabled = gunner || radar;
     this.enemyOutline.hiddenEdgeColor.setHex(radar ? RADAR_LOOK.hiddenEdgeColor : 0x000000);
+    this.superTankOutline.on.value = radar ? 1 : 0;
     this.enemyOutline.edgeStrength = radar ? RADAR_LOOK.edgeStrength : 1.6;
     if (radar) {
       // Nothing beyond the outline cut-off (the shader also cuts there, per pixel).
@@ -863,10 +890,14 @@ export class View {
     if(!lowPower)race?.trailShadows.update();
     this.mazeShadows.update(this.renderer);
     if(!lowPower)this.recognizerShadows.update(this.renderer, this.breakups.bursts, this.camera.position);
+    if(!lowPower)this.tankShadows.update(this.renderer, [], this.camera.position);
     if(!lowPower)this.carrierShadows?.update(this.renderer);
     if(!lowPower&&run.cycleRace&&run.cycleRace.phase!=='idle')this.arena?.userData.cycleRace.shadows.update(this.renderer,[],this.camera.position);
   }
 
+  createTankShadows() {
+    return new TankShadows([...new Set([this.cluTank, ...this.enemyTanks])], [this.world.slabs, this.world.seams, ...(this.highRoad?.receivers ?? [])]);
+  }
   connectMazeOcclusion() {
     this.recognizerShadows.setOcclusion(this.mazeShadows);
     this.carrierShadows?.setOcclusion(this.mazeShadows);
@@ -885,6 +916,7 @@ export class View {
     this.cockpitOutline?.dispose();this.cockpitOutline=null;
     this.carrierShadows?.dispose();
     this.mazeShadows.dispose();
+    this.tankShadows.dispose();
     this.recognizerShadows.dispose();
     const extra = count - this.recognizers.length;
     while (this.recognizers.length < count) {
@@ -897,10 +929,11 @@ export class View {
     this.searchlights.beams.push(...new Searchlights(this.scene, extra, undefined, this.map).beams);
     this.recognizerShadows = new RecognizerShadows(
       this.recognizers,
-      [this.world.slabs, this.world.seams, this.world.floor,...(this.arena?.userData.recognizerShadowReceivers??[])],
+      [this.world.slabs, this.world.seams, this.world.floor, ...(this.highRoad?.receivers ?? []), ...(this.arena?.userData.recognizerShadowReceivers??[])],
       5,
       { maxCrafts: AIRCRAFT_SHADOWS.maxCasters, unusedOnLowPower:true, darknessForReceiver:receiver=>receiver.userData.arenaAircraftShadow?AIRCRAFT_SHADOWS.arenaWallDarkness:undefined },
     );
+    this.tankShadows = this.createTankShadows();
     const vehicles = [
       this.tank.root,
       ...this.enemyTanks.map((c) => c.root),
@@ -914,7 +947,7 @@ export class View {
       {sharpReceiver:this.tank.root},
     );
     this.carrierShadows = this.carrier
-      ? new CarrierShadows(this.carrier, this.world, vehicles)
+      ? new CarrierShadows(this.carrier, this.world, vehicles, this.highRoad?.receivers)
       : null;
     this.connectMazeOcclusion();
   }
@@ -926,6 +959,7 @@ export class View {
     this.disposed = true;
     this.carrierShadows?.dispose();
     this.mazeShadows.dispose();
+    this.tankShadows.dispose();
     this.recognizerShadows.dispose();
     for (const craft of [this.cluTank, ...this.enemyTanks, ...this.recognizers]) craft.rez?.dispose();
     this.recognizerTemplate.traverse((o) => o.material?.dispose());

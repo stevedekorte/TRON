@@ -16,7 +16,7 @@ test('isolated stalls and inactive frames do not lower quality',()=>{
 test('upgrades slowly, backs off after sustained misses and retries only after cooldown',()=>{
  const aa=new AdaptiveAA([0,2,4]),initial=aa.index;
  assert.equal(feed(aa,20,60),0);feed(aa,9,60);assert.equal(aa.index,initial+1);
- feed(aa,5,40);assert.equal(aa.index,initial);assert.equal(aa.ceiling,initial);
+ feed(aa,1.5,40);assert.equal(aa.index,initial);assert.equal(aa.ceiling,initial);
  assert.equal(feed(aa,40,60),0);assert.equal(aa.index,initial);
  feed(aa,25,60);assert.equal(aa.index,initial+1);
 });
@@ -65,4 +65,13 @@ test('integrated GPUs start at one pixel per CSS pixel without MSAA, and keep th
  const aa=new AdaptiveAA([0,2,4]);aa.startAt(INTEGRATED_GPU_START);
  assert.deepEqual({ratio:aa.quality.ratio,samples:aa.quality.samples,pov:aa.quality.pov},{ratio:1,samples:0,pov:false});
  aa.index=aa.levels.length-1;aa.reset();assert.equal(aa.quality.ratio,1);assert.equal(aa.quality.samples,0);
+});
+test('a step up that proves too slow is taken back within about a second',()=>{
+ const aa=new AdaptiveAA([0,2,4,8]);aa.startAt({ratio:1,samples:4});const start=aa.index;
+ let t=0;while(aa.index===start&&t<60){aa.sample(1/60);t+=1/60;}
+ assert.ok(aa.index>start&&t<30);
+ let slow=0;while(aa.index>start&&slow<10){aa.sample(1/30);slow+=1/30;}
+ assert.equal(aa.index,start);assert.ok(slow<1.3,`${slow} s`);
+ // Not tried again at once.
+ for(let i=0;i<60*50;i++)aa.sample(1/60);assert.equal(aa.index,start);
 });

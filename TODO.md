@@ -16,3 +16,4 @@
 - [ ] Have Recognizers spot and cut off escape routes through arena cracks.
 - [ ] Add the spoken “We've got company” dialogue clip.
 - [ ] Improve light cycle driving dynamics outside the arena.
+- [ ] Let the player ask Bit questions aloud in Clu's game; it answers yes or no. Plan: `docs/plans/bit-questions/_index.md`.

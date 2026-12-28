@@ -23,6 +23,9 @@ import {rollDeadEnds,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from '.
 import {intercept} from './intercept.js';
 import {groundAt,groundPitch,groundUnder} from '../levels/ground.js';
 import {startFall,advanceFall} from './falls.js';
+import {drivesOver} from './tank-hull-collision.js';
+import {prepareTops} from './tank-outings.js';
+import {createLifts,syncLifts,updateLifts,holdOnLift} from './lifts.js';
 import { TANK } from '../game/tank.js';
 import { config, CLU_HEALTH, CLU_WEAPON, GUNNER, gunnerAimScale, TURBO, RECOGNIZER_SCALE, clamp, damp, angleDelta } from '../game/config.js';
 import { createRecognizers, updateRecognizers, perceive, createParkedRecognizer } from './recognizers.js';
@@ -57,7 +60,9 @@ function* prepareRun(seed,world,settings) {
   if(highRoad){const p=highRoad.source.PRIZE;run.powerUps.push({id:run.powerUps.length,...p,...world.toWorld(p,highRoad),deadEnd:null,takenAt:null});}
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
-  return attachWorld(run,world);
+  run.lifts=createLifts(world);attachWorld(run,world);syncLifts(run);
+  if(run.lifts.length)prepareTops(world);
+  return run;
 }
 
 export const boostTank=run=>!run.crushed&&!run.teleport&&!run.transferActive&&startTurbo(run);
@@ -102,6 +107,7 @@ export function moveTank(run,dx,ds) {
       continue;
     }
     for(let pass=0;pass<3;pass++)for(const w of nearbyWalls(run.x,run.s,radius)) {
+      if(run.groundY!=null&&drivesOver(w,run.groundY))continue;   // an enemy up on the walls (tank-outings.js)
       const point=closestWallPoint(w,run.x,run.s),inside=insideWall(w,run.x,run.s);
       if(!inside&&point.distance>=radius)continue;
       hit=true;
@@ -130,7 +136,7 @@ export function cannonTarget(run) {
   let best=null;
   for(const e of [...run.recognizers,...run.enemyTanks]) {
     if(e.teleport||e.piloted||e.state==='destroyed'||e.state==='materializing')continue;
-    const targetY=e.kind==='ground'?groundAt(worldFor(run),e.x,e.s)+TANK.muzzle[1]:e.y+1;
+    const targetY=e.kind==='ground'?groundUnder(e)+TANK.muzzle[1]:e.y+1;
     const dx=e.x-pose.x,ds=e.s-pose.s,distance=Math.hypot(dx,ds);
     const error=Math.abs(angleDelta(pose.yaw,-Math.atan2(dx,ds)));
     if(distance>CLU_WEAPON.assistRange||error>=Math.min(.4,Math.atan2(e.kind==='ground'?3.5:18*RECOGNIZER_SCALE,Math.max(1,distance))))continue;
@@ -178,7 +184,7 @@ export function updateWeapons(run,input,dt) {
       const pitchSpread=CLU_WEAPON.assistPitchSpread*spreadScale;
       const shotYaw=-Math.atan2(dx,ds)+(random()*2-1)*yawSpread;
       const pitch=Math.atan2(dy,Math.hypot(dx,ds));
-      const shotPitch=clamp(pitch+(target.verticalAssist&&Math.abs(pitch)>1e-8?(random()*2-1)*pitchSpread:0),GUNNER.minPitch,GUNNER.maxPitch);
+      const shotPitch=clamp(pitch+(target.verticalAssist&&Math.abs(pitch)>1e-8?(random()*2-1)*pitchSpread:0),0,GUNNER.maxPitch);
       dx=-Math.sin(shotYaw)*Math.cos(shotPitch);ds=Math.cos(shotYaw)*Math.cos(shotPitch);dy=Math.sin(shotPitch);
     }
     const length=Math.hypot(dx,ds,dy);
@@ -204,7 +210,7 @@ export function updateWeapons(run,input,dt) {
         const craft=p.craft!=null&&p.craft===run.pilot?.id?pilotedRecognizer(run):null;
         if(craft&&enemyHitPart(craft,p)){p.life=0;run.impact=1;damageVehicle(run,craft,1,{x:p.x,y:p.y,s:p.s},{source:'cannon'});continue;}
         const under=groundUnder;
-        if(run.enemyTanks.some(e=>e.id!==p.owner&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(p.x-e.x,p.s-e.s)<3.5&&p.y<under(e)+3.5)){p.life=0;continue;}
+        if(run.enemyTanks.some(e=>e.id!==p.owner&&!e.teleport&&e.state!=='destroyed'&&Math.hypot(p.x-e.x,p.s-e.s)<3.5&&p.y<under(e)+3.5&&p.y>under(e)-1)){p.life=0;continue;}
         if(!run.crushed&&!run.teleport&&Math.hypot(p.x-run.x,p.s-run.s)<3.5&&p.y<under(run)+3.5&&p.y>under(run)-1){
           p.life=0;if(run.inspection)continue;
           run.health=Math.max(0,run.health-1);run.impact=1;run.events.push({type:'hit',subject:'tank',shotFrom,fatal:run.health<=0,x:p.x,y:p.y,s:p.s});
@@ -219,7 +225,7 @@ export function updateWeapons(run,input,dt) {
           recordEnemyHit(e,p,hitPart,run.time);
           const {critical,damage}=applyPartDamage(e,hitPart);e.hit=1;p.life=0;
           if(e.kind==='ground'&&e.health>0)reactToGroundHit(e,p,run.time);run.events.push({type:'hit',subject:e.kind==='ground'?'enemyTank':'recognizer',id:e.id,shotFrom,hitPart,critical,damage,fatal:e.health===0,x:p.x,y:p.y,s:p.s});
-          if(e.health===0){e.state='destroyed';e.canSee=false;e.memory=null;run.kills++;run.events.push({type:'destroyed',subject:e.kind==='ground'?'enemyTank':undefined,turretYaw:e.turretYaw,id:e.id,hitPart,critical,x:e.x,y:e.kind==='ground'?groundAt(worldFor(run),e.x,e.s):e.y,s:e.s,yaw:e.yaw,fold:e.fold||0,vx:e.vx,vy:e.vy,vs:e.vs,hit:{x:p.x,y:p.y,z:-p.s}});}
+          if(e.health===0){e.state='destroyed';e.canSee=false;e.memory=null;run.kills++;run.events.push({type:'destroyed',subject:e.kind==='ground'?'enemyTank':undefined,turretYaw:e.turretYaw,id:e.id,hitPart,critical,x:e.x,y:e.kind==='ground'?groundUnder(e):e.y,s:e.s,yaw:e.yaw,fold:e.fold||0,vx:e.vx,vy:e.vy,vs:e.vs,hit:{x:p.x,y:p.y,z:-p.s}});}
           break;
         }
       }
@@ -249,6 +255,7 @@ export function step(run,input,dt) {
   if(run.transferActive&&!run.crushed){input={...input,throttle:0,steer:0};run.speed=0;run.steer=0;run.turboRemaining=0;run.cruiseThrottle=false;}
   rechargeTurbo(run,dt);
   run.time+=dt;run.impact=Math.max(0,run.impact-dt*2.5);
+  updateLifts(run,dt);
   const contactPoseBefore=tankContactPose(run);
   const hullYawBefore=run.yaw,aimScale=run.gunner?gunnerAimScale(run.gunnerZoom):1;
   const turretInput=clamp(input.turret||0,-1,1),pitchInput=clamp(input.aimPitch||0,-1,1);
@@ -323,6 +330,7 @@ export function step(run,input,dt) {
     if(travel<Math.abs(run.speed)*dt*.05)run.speed=0;
   }
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
+  holdOnLift(run);
   if(pilotInput)flyRecognizer(run,pilotInput,dt);else tryCapture(run);
   if(falling)advanceFall(run,dt);else startFall(run);
   updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateBitGuide(run,dt);updateTeleporters(run);updateHearing(run);

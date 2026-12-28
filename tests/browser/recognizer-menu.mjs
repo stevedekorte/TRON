@@ -15,8 +15,8 @@ try{
   assert.equal(await page.evaluate(()=>document.activeElement.id),'canyon-panel');
   await page.keyboard.down('KeyW');
   await frame.waitForFunction(()=>!__canyon.opening&&__canyon.craft.speed>15,null,{timeout:8000});
-  const yaw=await frame.evaluate(()=>__canyon.craft.yaw);await page.keyboard.down('KeyL');
-  await frame.waitForFunction(yaw=>__canyon.craft.yaw<yaw-.2,yaw,{timeout:4000});await page.keyboard.up('KeyL');await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyL');
+  await frame.waitForFunction(()=>__canyon.craft.slide>5&&__canyon.craft.roll<-.03,null,{timeout:4000});await page.keyboard.up('KeyL');await page.keyboard.up('KeyW');
   assert.ok(await frame.evaluate(()=>!!__canyon.sound.context),'sound from the start');
   lettering.push(...await frame.evaluate(()=>[...document.querySelectorAll('#status,#vehicle-meters span,#controls-prompt,#controls-help-text')].map(e=>{const c=getComputedStyle(e);return [c.fontSize,c.fontFamily.split(',')[0]].join(' ');})));
   // Y: the controls; any key puts them away. SPACE stomps.

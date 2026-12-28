@@ -4,6 +4,7 @@
 import {publicAssetUrl} from '../assets/public-url.js';
 import {audioContextClass} from '../audio/audio-param.js';
 import {FLIGHT} from './flight.js';
+import {RECOGNIZER_FLIGHT} from '../simulation/recognizer-dynamics.js';
 const film=import.meta.glob('../../assets/runtime/audio/recognizer-canyon/*.{wav,mp3}',{query:'?url',import:'default',eager:true});
 const game=name=>publicAssetUrl(`assets/audio/${name}.wav`);
 const FILES={flight:game('recognizer-flight'),explosion:game('recognizer-explosion'),cannon:game('cannon'),tank:game('tank-explosion'),stomp:game('recognizer-hit'),...Object.fromEntries(Object.entries(film).map(([k,v])=>[k.split('/').at(-1).replace(/\.\w+$/,''),v]))};
@@ -71,7 +72,7 @@ export class CanyonSound{
  /** Each frame: the engine. */
  engine(craft,turbo,silent){
   if(!this.loops)return;
-  const now=this.context.currentTime,pace=Math.min(1,Math.abs(craft.speed)/FLIGHT.maxSpeed),effort=Math.min(1,pace+.2*Math.abs(craft.turn)),boost=turbo&&craft.speed>FLIGHT.maxSpeed?SOUND.engine.turbo:1;
+  const now=this.context.currentTime,pace=Math.min(1,Math.abs(craft.speed)/FLIGHT.maxSpeed),effort=Math.min(1,pace+.2*Math.abs(craft.turn)+.2*Math.abs(craft.slide)/RECOGNIZER_FLIGHT.strafeSpeed),boost=turbo&&craft.speed>FLIGHT.maxSpeed?SOUND.engine.turbo:1;
   [SOUND.engine,SOUND.rumble].forEach((L,i)=>{
    const {s,gain}=this.loops[i],off=silent||craft.lost?0:craft.apart?.45:1;
    gain.gain.setTargetAtTime(off*(L.idle+(L.full-L.idle)*effort),now,SOUND.engine.response);

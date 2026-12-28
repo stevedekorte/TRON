@@ -8,11 +8,14 @@ export function createDevelopmentTools({
   sound,
   autoplay,
   jev,
+  bitTalk,
   getMode,
   start,
   frameTimes,
 }) {
   return {
+    /** Asks Bit in writing (src/app/bit-talk.js), without a microphone. */
+    askBit:question=>bitTalk.ask(question),
     get cycleAI(){return cycleAIDebug(session.run.cycleRace);},
     configureCycleAI({mode='bounded',policy,measure=false}={}){
       if(session.run.multiplayer)throw new Error('Multiplayer AI belongs to the authority');
@@ -49,6 +52,7 @@ export function createDevelopmentTools({
         solarSailer: view.solarSailer ? { visible: view.solarSailer.root.visible && view.solarSailer.ship.visible, position: view.solarSailer.ship.position.toArray() } : null,
         tankVisible: view.tank.root.visible,
         enemyTankVisuals: view.enemyTanks.map((c) => ({
+          floorShadow: c.floorShadowShown !== false && !!c.root.getObjectByName('tank-ground-shadow'),
           visible: c.root.visible,
           turretYaw: c.turret.rotation.y,
           barrelPitch: c.barrel.rotation.x,
@@ -173,6 +177,12 @@ export function createDevelopmentTools({
     place(data) {
       session.place(data);
       getView().reset();
+    },
+    /** Plays the MCP's fall, as if Clu had just taken its data (also at /?ending=mcp). */
+    async showMcpFall() {
+      while(getMode()!=='running')await new Promise(resolve=>setTimeout(resolve,50));
+      const {mcpShield:shield,dataBeams}=session.run;
+      this.place({x:shield.x+1,s:shield.s,speed:0,dataBeams:dataBeams.map(b=>Math.hypot(b.x-shield.x,b.s-shield.s)<1?{...b,transferStartedAt:0,collectedAt:.1}:b)});
     },
     /** Holds the camera at a fixed review pose (free camera, no key input). */
     reviewCamera({position,target,fov=60}) {

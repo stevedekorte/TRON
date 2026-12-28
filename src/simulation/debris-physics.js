@@ -87,7 +87,8 @@ export class DebrisPhysics {
  }
  drainImpacts(){return this.impacts.splice(0);}
  addWall(wall){
-  if(this.walls.has(wall))return;this.walls.add(wall);
+  // The colliders made here don't move: a lift's place (high-road.js) stays open to wreckage.
+  if(wall.lift||this.walls.has(wall))return;this.walls.add(wall);
   for(const edges of wall.triangles||[wall.edges]){
    // Local coordinates avoid loss of precision on distant maze instances.
    const origin=edges[0].a,vertices=[];

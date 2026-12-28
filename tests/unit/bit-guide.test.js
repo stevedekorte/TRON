@@ -1,3 +1,4 @@
+import {syncLifts} from '../../src/simulation/lifts.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createScenario} from '../../src/levels/scenario.js';
@@ -95,14 +96,19 @@ test('in a whole game Bit comes, and the search never holds up a step',()=>{
  assert.doesNotThrow(()=>structuredClone(run.bit));
 });
 
-test('it shows the way up the ramp and along the walls to the power-up there',()=>{
+test('it shows the way up the lift and along the walls to the power-up there',()=>{
  const world=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world,run=createRun(1982,world),prize=run.powerUps.find(p=>p.y);
- Object.assign(run,{enemyTanks:[],recognizers:[],powerUps:[prize],s:run.s+620,time:0,bitNextAt:0,events:[],speed:0});
+ Object.assign(run,{enemyTanks:[],recognizers:[],powerUps:[prize],s:run.s+780,time:0,bitNextAt:0,events:[],speed:0});
  for(let i=0;i<60*20&&run.bit?.phase!=='lead';i++){run.time+=dt;updateBitGuide(run,dt);}
  assert.equal(run.bit?.target.id,prize.id);
- let top=0;const way=run.bit.way,total=way.reduce((d,p,i)=>i?d+gap(p,way[i-1]):0,0);
+ run.lifts=run.lifts.map((l,i)=>i?l:{...l,y:0});syncLifts(run);
+ let top=0,lifted=false;const way=run.bit.way,total=way.reduce((d,p,i)=>i?d+gap(p,way[i-1]):0,0);
  for(let d=0;d<total&&run.bit?.phase==='lead';d+=16*dt){
-  Object.assign(run,pointAlong(way,d));run.groundY=world.surfaceAt(run.x,run.s,run.groundY);run.raised=run.groundY>1;run.time+=dt;updateBitGuide(run,dt);top=Math.max(top,run.bit.y);
+  Object.assign(run,pointAlong(way,d));run.groundY=world.surfaceAt(run.x,run.s,run.groundY);run.raised=run.groundY>1;
+  // Onto the lift: Bit waits there, and goes up with him.
+  if(!lifted&&d>=run.bit.liftAt){lifted=true;assert.ok(gap(run.bit,run)<3,`waits on the lift, not ${gap(run.bit,run)} m off`);
+   for(let y=0;y<54;y+=10*dt){run.lifts=run.lifts.map((l,i)=>i?l:{...l,y});syncLifts(run);run.groundY=y;run.raised=true;run.time+=dt;updateBitGuide(run,dt);assert.ok(run.bit.y>y+.5);}
+   run.lifts=run.lifts.map(l=>({...l,y:54}));syncLifts(run);run.groundY=54;}run.time+=dt;updateBitGuide(run,dt);top=Math.max(top,run.bit.y);
   const under=world.surfaceAt(run.bit.x,run.bit.s,100);assert.ok(run.bit.y>under+.5,`${run.bit.y} over ${under}`);
  }
  assert.ok(top>54&&gap(run,prize)<BIT.arriveMeters+1,`${gap(run,prize)} m short`);assert.ok(!answers(run).includes('no'));

@@ -1,6 +1,19 @@
 import { stereoEmitter, doppler } from './spatial.js';
 import { isParked } from '../simulation/recognizer-pilot.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
+// Behind the walls one is muffled. One that only wanders about there fades with distance and is
+// not heard beyond `gone`: its hum seemed to come from whatever stood near, such as a parked one.
+// Those that are after Clu are heard from afar, as a warning.
+export const HIDDEN_VOICE=Object.freeze({ gain: 0.4, full: 60, gone: 200 });   // m
+const AT_EASE = ['wander', 'escort'];
+/** How much of a Recognizer's engine is heard, 0 to 1. `clear`: nothing stands between. */
+export function engineHeard(e, distance, clear) {
+  // Parked, legs folded on the ground: its engine is off.
+  if (e.teleport || isParked(e) || e.state === 'destroyed' || e.state === 'materializing' || distance >= 900) return 0;
+  if (clear) return 1;
+  const { gain, full, gone } = HIDDEN_VOICE;
+  return gain * (AT_EASE.includes(e.state) && e.role !== 'arena-patrol' ? Math.max(0, Math.min(1, (gone - distance) / (gone - full))) : 1);
+}
 /** Spatial voices own their nodes; decoded samples and source tracking are borrowed. */
 export class RecognizerVoices {
   constructor({ context, master, world, samples, noiseBuffer, source }) {
@@ -44,15 +57,13 @@ export class RecognizerVoices {
     });
     run.recognizers.forEach((e, i) => {
       const v = this.voices[i],
-        distance = Math.hypot(e.x - ear.x, e.s - ear.s, e.y - ear.y),
-        // Parked, legs folded on the ground: its engine is off.
-        present = !e.teleport && !isParked(e) && e.state !== 'destroyed' && e.state !== 'materializing';
+        distance = Math.hypot(e.x - ear.x, e.s - ear.s, e.y - ear.y);
       const clear =
-        present && distance < 900 && this.world.lineOfSight({ x: e.x, s: e.s, y: e.y }, ear);
+        engineHeard(e, distance, true) > 0 && this.world.lineOfSight({ x: e.x, s: e.s, y: e.y }, ear);
       const attacking = ['fold', 'drop', 'recover'].includes(e.state),
         mix = attacking ? 0.85 : e.state === 'pursue' ? 0.35 : 0;
       v.gain.gain.setTargetAtTime(
-        present && distance < 900 ? (v.flight ? 0.65 : 0) * (clear ? 1 : 0.4) : 0,
+        (v.flight ? 0.65 : 0) * engineHeard(e, distance, clear),
         now,
         0.12,
       );

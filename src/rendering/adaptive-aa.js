@@ -1,7 +1,8 @@
 // Start with supersampling for fine aircraft detail. Back off under sustained
 // load, then retry cautiously after headroom returns; transient stalls must not
 // permanently lower scene quality for the rest of the session.
-export const ADAPTIVE_AA={targetFps:60,windowSeconds:2,settleSeconds:3,upgradeSeconds:24,slowFrameRatio:1.2,slowFraction:.2,upgradeFrameRatio:1.06,maxFrameSeconds:.25,maxPixelRatio:2,pixelBudget:6000000,retrySeconds:60,maxRetrySeconds:300};
+// A step up is a trial: too slow, it is taken back within about a second, not five.
+export const ADAPTIVE_AA={targetFps:60,windowSeconds:2,settleSeconds:3,trialSettleSeconds:.4,trialWindowSeconds:.6,upgradeSeconds:24,slowFrameRatio:1.2,slowFraction:.2,upgradeFrameRatio:1.06,maxFrameSeconds:.25,maxPixelRatio:2,pixelBudget:6000000,retrySeconds:60,maxRetrySeconds:300};
 // Integrated laptop GPUs (Intel Iris/UHD, AMD APUs) start at one render pixel per CSS
 // pixel without MSAA: from the default 1.5x/4x an Iris Xe ran Clu's tank at 17 fps
 // for several seconds before the ladder stepped down (performance report #69,
@@ -48,7 +49,7 @@ export class AdaptiveAA{
  startAt({ratio,samples}){this.startRatio=ratio;this.startSamples=samples;this.reset();}
  reset(){this.index=Math.max(0,this.levels.findLastIndex(l=>l.ratio<=(this.startRatio??1.5)&&l.samples<=(this.startSamples??4)));this.clock=0;this.retries=new Map();this.reason='initial';this.clear();}
  get ceiling(){const blocked=[...this.retries].filter(([index,retry])=>index>this.index&&retry.at>this.clock).map(([index])=>index-1);return Math.min(this.levels.length-1,...blocked);}
- clear(){this.elapsed=0;this.frames=0;this.slow=0;this.stable=0;this.settle=this.options.settleSeconds;}
+ clear(){this.elapsed=0;this.frames=0;this.slow=0;this.stable=0;this.settle=this.options.settleSeconds;this.trial=false;}
  get quality(){return this.levels[this.index];}
  sample(dt,active=true,targetFps=this.options.targetFps){
   targetFps=this.targetFps??targetFps; // a low-power limit sets its own target
@@ -57,7 +58,8 @@ export class AdaptiveAA{
   if(this.settle>0){this.settle-=dt;return false;}
   const budget=1/targetFps;
   this.elapsed+=dt;this.frames++;if(dt>budget*this.options.slowFrameRatio)this.slow++;
-  if(this.elapsed<this.options.windowSeconds)return false;
+  if(this.elapsed<(this.trial?this.options.trialWindowSeconds:this.options.windowSeconds))return false;
+  this.trial=false;
   const overloaded=this.slow/this.frames>this.options.slowFraction;
   const comfortable=this.elapsed/this.frames<=budget*this.options.upgradeFrameRatio;
   this.stable=comfortable?this.stable+this.elapsed:0;
@@ -68,7 +70,7 @@ export class AdaptiveAA{
    this.index=this.next(-1);this.reason='frame budget';this.clear();return true;
   }
   if(this.stable>=this.options.upgradeSeconds&&this.index<this.ceiling){
-   this.index=Math.min(this.ceiling,this.next(1));this.reason='sustained headroom';this.clear();return true;
+   this.index=Math.min(this.ceiling,this.next(1));this.reason='sustained headroom';this.clear();this.trial=true;this.settle=this.options.trialSettleSeconds;return true;
   }
   return false;
  }

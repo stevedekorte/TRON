@@ -17,6 +17,8 @@ import {setupErrorChoices} from '../ui/error-choices.js';
 import {CONTROLS_HINT,unwiredKey} from '../ui/controls-hint.js';
 import {controlsHelpGroups,controlsHelpText} from '../ui/controls-help.js';
 import {KeyBindings,KeyTranslator,canonicalKeyEvent} from './key-bindings.js';
+import {BitTalk} from './bit-talk.js';
+import {SpeechInput} from '../audio/speech-input.js';
 import {KeyBindingsDialog} from '../ui/key-bindings-dialog.js';
 import {touchCapable,loadTouchPreference,saveTouchPreference,largeTouchScreen} from './touch-preference.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
@@ -123,6 +125,12 @@ export async function createGameApp() {
   // The Board's system menu offers Return to Programs (src/board/board-device.js).
   if(globalThis.tronBoardDevice)globalThis.tronBoardHome=()=>{if(['running','paused','entering'].includes(mode)||endingStage){setAutoplay(false);returnToProgramSelection();}};
   const jev = new JevClient();
+  // Asking Bit aloud, in Clu's game.
+  let bitLineTimer=null;
+  const bitTalk=new BitTalk({getRun:()=>run,speech:new SpeechInput(),jev,quiet:on=>{sound.quiet=on;},show:(text,seconds)=>{
+    const line=$('bit-question');clearTimeout(bitLineTimer);line.textContent=text;line.hidden=!text;
+    if(text&&seconds)bitLineTimer=setTimeout(()=>{line.hidden=true;},seconds*1000);
+  }});
   const autoplay = new Autoplay({available:CLU_AUTOPLAY_ENABLED});
   const systemWarnings = new SystemWarnings($('system-warnings'));
   loadAiPreference(config);
@@ -806,7 +814,7 @@ export async function createGameApp() {
       if(!event.repeat)$('tuning').hidden = !$('tuning').hidden;
       return;
     }
-    if (key === 'KeyT') return;
+    if (key === 'KeyT') {if(mode==='running'&&run.playerVehicle!=='cycle')keys.add(key);return;}
     if (['running', 'entering'].includes(mode)) {
       if (key === 'Space') inputController.fireQueued = true;
       if (key === 'KeyE') inputController.leaveQueued = true;
@@ -1200,6 +1208,7 @@ export async function createGameApp() {
       else if(gamepadTankTurboHeld&&!keys.has('ShiftLeft')&&!keys.has('ShiftRight'))stopTankTurbo(run);
       if(controller.axes.turret||controller.axes.aimPitch)clearMouseAim();
     }
+    bitTalk.update((keys.has('KeyT')||inputController.gamepadKeys.has('KeyT'))&&run.playerVehicle!=='cycle',mode==='running'&&!exitConfirm.open);
     gamepadTankTurboHeld=controllerPlaying&&run.playerVehicle!=='cycle'&&controller.held.has('ShiftLeft');
     cycleRendererControl.update();
     performanceWatch.update();
@@ -1413,6 +1422,10 @@ export async function createGameApp() {
       if(new URLSearchParams(location.search).get('mcpLaunch')==='cycles'){
         const cover=document.createElement('div');Object.assign(cover.style,{position:'fixed',inset:'0',background:'#010207',zIndex:1100});document.body.append(cover);
         selectGame('cycles');void start(cover).then(()=>homeTransition.finish()).finally(()=>cover.remove());
+      }else if(import.meta.env.DEV&&new URLSearchParams(location.search).get('ending')==='mcp'){
+        // Straight to the MCP's fall, as if Clu had just taken its data.
+        // Not after start(): that waits for sound, which the browser may hold back until a click.
+        selectGame('space');void start().catch(error=>{if(!disposed)fail(error.message);});void window.__tron.showMcpFall();
       }else if(testCycleStart&&run.cycleRace)void start().catch(error=>{if(!disposed)fail(error.message);});
     } catch (error) {
       console.error(error);
@@ -1429,6 +1442,7 @@ export async function createGameApp() {
       sound,
       autoplay,
       jev,
+      bitTalk,
       getMode: () => mode,
       start,
       frameTimes,
@@ -1450,6 +1464,7 @@ export async function createGameApp() {
     performanceWatch.dispose();
     menuWarmup.dispose();disposeErrorChoices();disposeDetachedChoices();
     exitConfirm.dispose();
+    bitTalk.dispose();clearTimeout(bitLineTimer);
     jev.dispose();
     loop.dispose();
     touchControls?.dispose();

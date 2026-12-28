@@ -17,7 +17,9 @@ export function distantFog(shader,falloff=200){
   shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',THREE.ShaderChunk.fog_fragment.replace('fogDensity * fogDensity * vFogDepth * vFogDepth', 'fogDensity * fogDensity * readableDepth * readableDepth').replace('#ifdef FOG_EXP2', `#ifdef FOG_EXP2\n float readableDepth = vFogDepth <= 250. ? vFogDepth : 250. + ${falloff.toFixed(1)} * (1. - exp(-(vFogDepth - 250.) / ${falloff.toFixed(1)}));`));
 }
 export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
-  const {MAZE_INSTANCES,WALLS,WALL_HEIGHT,HALF,FLOOR_HALF,BASIS,wallAt}=world;
+  const {MAZE_INSTANCES,WALLS,WALL_HEIGHT,HALF,FLOOR_HALF,BASIS}=world;
+  // A lift (high-road.js) covers the faces of the notch it stands in, but not when it is down.
+  const wallAt=(x,s)=>world.nearbyWalls(x,s,0).some(w=>!w.lift&&world.insideWall(w,x,s));
   const positions=[],colors=[],exposed=[],shadowIds=[],damageFaces=[];let shadowId=0;
   function quad(a,b,c,d,tone,id=shadowId) {const start=positions.length/3;for(const p of [a,b,c,a,c,d]){positions.push(...p);colors.push(...tone);shadowIds.push(id);}return start;}
   // Unrendered walls (the MCP tower's footprint) only collide; the tower draws itself.
@@ -39,6 +41,14 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
     }
   }
   const shadowPositions=positions.slice(),casterShadowIds=shadowIds.slice();
+  // The walls' shadows are made once: they fall as if every lift were up, one with its wall.
+  const drawn=WALLS.filter(w=>!w.hidden);
+  for(const w of WALLS.filter(w=>w.lift)){
+    const x=(w.minX+w.maxX)/2,s=(w.minS+w.maxS)/2,host=1+drawn.reduce((best,v,i)=>world.closestWallPoint(v,x,s).distance<world.closestWallPoint(drawn[best],x,s).distance?i:best,0);
+    const add=(...points)=>{for(const p of points){shadowPositions.push(...p);casterShadowIds.push(host);}};
+    for(const t of w.triangles)add(...t.map(e=>[e.a.x,WALL_HEIGHT,-e.a.s]));
+    for(const {a,b} of w.edges){const p=[a.x,0,-a.s],q=[b.x,0,-b.s],r=[b.x,WALL_HEIGHT,-b.s],t=[a.x,WALL_HEIGHT,-a.s];add(p,q,r,p,r,t);}
+  }
   // Join collinear cell boundaries before detailing, so the underlying maze
   // grid does not turn into a visible checkerboard of panel seams.
   const key=p=>p.x.toFixed(4)+','+p.s.toFixed(4);

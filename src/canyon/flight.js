@@ -41,7 +41,7 @@ export class Surroundings{
  }
  near(x,s,r){return [...this.pieces.values()].filter(({bounds:b})=>x+r>b.minX&&x-r<b.maxX&&s+r>b.minS&&s-r<b.maxS);}
 }
-export const createCraft=(at={x:0,s:0,yaw:0})=>({x:at.x,s:at.s,y:20,yaw:at.yaw??0,speed:0,vy:0,turn:0,roll:0,pitch:0,acceleration:0,stomp:null,fold:0,landed:false,turboRemaining:0,turboCooldown:0,turboHeld:false,flown:0,hits:0,hit:0,health:1,apart:null,lost:0,shield:0,haven:at.haven??[0,0],events:[]});
+export const createCraft=(at={x:0,s:0,yaw:0})=>({x:at.x,s:at.s,y:20,yaw:at.yaw??0,speed:0,slide:0,vy:0,turn:0,roll:0,pitch:0,acceleration:0,stomp:null,fold:0,landed:false,turboRemaining:0,turboCooldown:0,turboHeld:false,flown:0,hits:0,hit:0,health:1,apart:null,lost:0,shield:0,haven:at.haven??[0,0],events:[]});
 
 function insideQuad(points,x,s){
  let sign=0;
@@ -139,17 +139,17 @@ function mend(around,e,dt){
 }
 /** Straight down, feet together, onto whatever is underneath. */
 function stomp(around,e,dt){
- e.speed=e.turn=e.acceleration=0;Object.assign(e,flight.lean(e,{rudder:0,speed:0,acceleration:0},dt));
+ e.speed=e.slide=e.turn=e.acceleration=0;Object.assign(e,flight.lean(e,{rudder:0,speed:0,acceleration:0},dt));
  const end=flight.stomping(e,dt,by=>{
   const floor=clearHeights(around,e,0).low;e.y=Math.max(floor,e.y-by);settle(around,e);return e.y<=floor+1e-6?'landed':null;
  });
  if(end){e.landed=true;e.hit=Math.max(e.hit,.45);e.events.push({type:'stomp'});}
 }
-/** One step: `input` {throttle, steer, extra, lift: -1..1, turbo, stomp}. What happens is added to `e.events`. */
+/** One step: `input` {throttle, steer, strafe, lift: -1..1, turbo, stomp}. What happens is added to `e.events`. */
 export function fly(around,e,input,dt){
  mend(around,e,dt);
  e.hit=Math.max(0,e.hit-dt*2);
- if(e.lost){Object.assign(e,{speed:0,vy:0,turn:0,acceleration:0,stomp:null,fold:0,landed:false});stopTurbo(e);return;}
+ if(e.lost){Object.assign(e,{speed:0,slide:0,vy:0,turn:0,acceleration:0,stomp:null,fold:0,landed:false});stopTurbo(e);return;}
  const F=FLIGHT,control=e.apart?HARM.control:1,throttle=input.throttle||0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  // The turbo's reserve is as in Clu's game.
  const wanted=!!input.turbo&&throttle>0&&!e.apart&&!e.stomp;
@@ -160,20 +160,24 @@ export function fly(around,e,input,dt){
  if(e.stomp){stomp(around,e,dt);return;}
  e.fold=Math.max(0,e.fold-dt/flight.stomp.unfoldSeconds);
  e.turn=flight.rudder(e.turn,input,dt,control);e.yaw-=e.turn*flight.turnRate*dt;
+ e.slide=flight.strafe(e.slide,input,dt,control);
  const before=e.speed;e.speed=flight.speed(before,input,dt,{boosting,control});
- e.acceleration=(e.speed-before)/dt;Object.assign(e,flight.lean(e,{rudder:e.turn,speed:e.speed,acceleration:e.acceleration},dt));
- const steps=Math.max(1,Math.ceil(Math.abs(e.speed)*dt/F.stepMeters));
+ e.acceleration=(e.speed-before)/dt;Object.assign(e,flight.lean(e,{rudder:e.turn,speed:e.speed,acceleration:e.acceleration,slide:e.slide},dt));
+ const steps=Math.max(1,Math.ceil(Math.hypot(e.speed,e.slide)*dt/F.stepMeters));
  for(let i=0;i<steps;i++){
-  const x=e.x,s=e.s,fx=-Math.sin(e.yaw),fs=Math.cos(e.yaw),d=e.speed*dt/steps;
-  e.x+=fx*d;e.s+=fs*d;
+  const x=e.x,s=e.s,fx=-Math.sin(e.yaw),fs=Math.cos(e.yaw),d=e.speed*dt/steps,a=e.slide*dt/steps;   // (fs, -fx) is to its right
+  e.x+=fx*d+fs*a;e.s+=fs*d-fx*a;
   const push=settle(around,e);
   if(push){
-   const into=-(fx*push.nx+fs*push.ns)*Math.sign(e.speed||1);
-   if(into>0){
-    const speed=into*Math.abs(e.speed),side=Math.sign(-(Math.cos(e.yaw)*push.nx+Math.sin(e.yaw)*push.ns)*(1-into));
-    strike(e,speed,side);if(e.lost)return;
+   // How squarely it meets the wall, with its flight and with its strafing.
+   const across=-(fs*push.nx-fx*push.ns),into=-(fx*push.nx+fs*push.ns)*Math.sign(e.speed||1),beside=across*Math.sign(e.slide);
+   const speed=into*Math.abs(e.speed)+beside*Math.abs(e.slide);
+   if(speed>0){
+    strike(e,speed,Math.sign(across*(1-Math.max(0,into))));if(e.lost)return;
     // Head on it stops, and is thrown back a little; along the wall it slides on.
-    e.speed=e.speed*(1-into*into)-(speed>HARM.graze?Math.sign(e.speed)*into*into*F.rebound:0);
+    const back=speed>HARM.graze?F.rebound:0;
+    if(into>0)e.speed=e.speed*(1-into*into)-Math.sign(e.speed)*into*into*back;
+    if(beside>0)e.slide=e.slide*(1-beside*beside)-Math.sign(e.slide)*beside*beside*back;
    }
   }
   e.flown+=Math.hypot(e.x-x,e.s-s);

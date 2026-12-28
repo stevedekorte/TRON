@@ -43,6 +43,7 @@ export function hostileAct(run,craft){
  */
 export function quarryOf(run,e){
  const craft=suspects(run,e)?craftOf(run):null;if(!craft)return run;
- return {craft:craft.id,x:craft.x,s:craft.s,y:craft.y,vy:craft.vy||0,yaw:craft.yaw,speed:craft.pilotSpeed||0,
+ return {craft:craft.id,x:craft.x,s:craft.s,y:craft.y,vy:craft.vy||0,
+  yaw:-Math.atan2(craft.vx||0,craft.vs||0),speed:Math.hypot(craft.vx||0,craft.vs||0),   // the way it moves, which strafing isn't the way it faces
   time:run.time,cloakUntil:craft.cloakUntil??0,crushed:false,teleport:null,events:run.events};
 }

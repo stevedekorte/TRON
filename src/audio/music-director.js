@@ -71,7 +71,7 @@ export class MusicDirector {
     }
     const now = this.context.currentTime;
     const wasPursued = this.pursued;
-    this.pursued = activelyPursued(run);
+    this.pursued = activelyPursued(run, wasPursued);
     this.musicPlaying = playing;
     if (playing && !run.crushed) {
       const close = closeRecognizer(run, this.closeEncounter);
@@ -100,7 +100,7 @@ export class MusicDirector {
         this.music.duration - this.music.currentTime <= MUSIC_CUES.quietFade
       )
         this.fadeToQuiet();
-      const cue = mazeMusicCue(run, (beam) => beamBaseVisible(beam, camera, this.world));
+      const cue = mazeMusicCue(run, (beam) => beamBaseVisible(beam, camera, this.world), this.pursued);
       this.mazeCueHistory ??= new Map();
       if (
         !cue &&

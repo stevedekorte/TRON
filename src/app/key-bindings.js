@@ -50,6 +50,7 @@ export const BINDING_SETS=Object.freeze([
     action('gunner','GUNNER VIEW',['KeyP'],[3],'press'),
     action('gunnerZoom','GUNNER ZOOM',['KeyO'],[5],'press'),
     action('aerial','AERIAL CAMERA',['KeyV'],[10],'press'),
+    action('askBit','ASK BIT (HOLD, SPEAK)',['KeyT'],[11]),
     action('leaveCraft','LEAVE RECOGNIZER',['KeyE'],[],'press'),
   ])}),
   Object.freeze({id:'arena',title:'LIGHT CYCLE · ARENA',actions:Object.freeze([

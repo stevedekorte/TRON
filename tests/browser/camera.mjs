@@ -5,7 +5,7 @@ try {
  const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:5173/');await page.waitForFunction(()=>!document.querySelector('#start').disabled);
- await page.waitForFunction(()=>document.querySelector('.terminal-copy.complete'));await page.keyboard.press('Enter');
+ await page.locator('#start').click();
  await page.waitForFunction(()=>document.body.classList.contains('playing'));
  await page.keyboard.press('Escape');
  // Hide pause UI only in this render fixture, retaining frozen simulation.

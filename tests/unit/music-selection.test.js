@@ -14,6 +14,12 @@ test('pursuit music requires a live active chaser, not stale searching memory',(
  r.recognizers[0].state='pursue';assert.equal(activelyPursued(r),true);
  r.crushed=true;assert.equal(activelyPursued(r),false);
 });
+test('up on the walls only a chaser that has come near counts',()=>{
+ const r={x:0,s:0,raised:true,enemyTanks:[],recognizers:[{x:0,s:900,y:80,state:'pursue'}]};
+ assert.equal(activelyPursued(r),false);assert.equal(activelyPursued({...r,raised:false}),true);assert.equal(activelyPursued({...r,pilot:{}}),true);
+ r.recognizers[0].s=450;assert.equal(activelyPursued(r),false);assert.equal(activelyPursued(r,true),true);
+ r.recognizers[0].s=300;assert.equal(activelyPursued(r),true);
+});
 
 import {closeRecognizer} from '../../src/audio/music-selection.js';
 test('gotcha proximity has hysteresis and excludes inactive or destroyed aircraft',()=>{

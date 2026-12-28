@@ -62,10 +62,19 @@ test('walls stop a craft flown straight at them at full speed, and bridges one t
  assert.ok(under.y<=bridge.y0-CRAFT.halfHeight+.01);
 });
 
-test('J and L turn it harder, on their own or on top of A and D',()=>{
- const around={near:()=>[]},turned=input=>{const e=createCraft();for(let i=0;i<120;i++)fly(around,e,input,1/60);return -e.yaw;};
- const usual=turned({steer:1}),hard=turned({steer:1,extra:1}),alone=turned({extra:1});
- assert.ok(hard>usual*1.6&&alone>usual*.6&&alone<usual);assert.ok(Math.abs(turned({steer:-1,extra:-1})+hard)<1e-9);
+test('J and L strafe: level when standing still, leaning the way it goes at speed, and it stops with the key',()=>{
+ const around={near:()=>[]},flown=(input,more)=>{const e=Object.assign(createCraft(),more);for(let i=0;i<120;i++)fly(around,e,input,1/60);return e;};
+ const right=flown({strafe:1}),left=flown({strafe:-1}),fast=flown({strafe:1,throttle:1},{speed:45}),slow=flown({strafe:1},{speed:10}),turning=flown({steer:1,throttle:1},{speed:45});
+ assert.ok(right.x>20&&Math.abs(right.s)<1e-9&&Math.abs(left.x+right.x)<1e-9);assert.equal(right.yaw,0);assert.equal(Math.abs(right.roll),0);
+ assert.ok(fast.x>20&&fast.s>80&&fast.yaw===0);assert.ok(fast.roll<-.15&&fast.roll>turning.roll,'a little, to the right');assert.ok(slow.roll<0&&slow.roll>-.06);
+ for(let i=0;i<180;i++)fly(around,right,{},1/60);assert.equal(right.slide,0);
+});
+test('strafing into a wall stops it or lets it slip along slowly, and leaning on the wall does no more harm',()=>{
+ const seed=1982,around=new Surroundings(seed),e=createCraft(startOf(seed));around.update(e.x,e.s);
+ for(let i=0;i<60*25;i++)fly(around,e,{strafe:1},1/60);
+ const {hits,health,x,s}=e;assert.ok(health>0);assert.ok(hits<=1,`${hits}`);
+ for(let i=0;i<60*10;i++)fly(around,e,{strafe:1},1/60);
+ assert.equal(e.hits,hits);assert.equal(e.health,health);assert.ok(Math.hypot(e.x-x,e.s-s)<20,`${Math.hypot(e.x-x,e.s-s)}`);
 });
 
 test('the opening: the pieces lie in the heap, rise in turn from the top down, and end whole',()=>{

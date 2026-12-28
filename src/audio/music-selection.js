@@ -13,8 +13,13 @@ export function selectMusic(clips,category,current,random=Math.random){
  const pool=alternatives.length?alternatives:matches;
  return pool.length?pool[Math.floor(random()*pool.length)].url:null;
 }
-export function activelyPursued(run){
- return !run.crushed&&[...run.recognizers,...(run.enemyTanks||[])].some(e=>!e.targetGone&&['pursue','fold','drop'].includes(e.state));
+// Up on the walls' tops every Recognizer for a kilometre round sees Clu. There the music only
+// speaks of those that have come near (m): `leave` is for one it already speaks of.
+export const TOPS_MUSIC=Object.freeze({near:400,leave:500});
+export const heardOnTops=(meters,was=false)=>meters<(was?TOPS_MUSIC.leave:TOPS_MUSIC.near);
+export function activelyPursued(run,was=false){
+ const tops=run.raised&&!run.pilot;
+ return !run.crushed&&[...run.recognizers,...(run.enemyTanks||[])].some(e=>!e.targetGone&&['pursue','fold','drop'].includes(e.state)&&(!tops||heardOnTops(Math.hypot(e.x-run.x,e.s-run.s),was)));
 }
 
 export const MUSIC_CUES=Object.freeze({closeDistance:100,releaseDistance:140,fadeOut:.45,fadeIn:.3,quietFade:3});
@@ -24,9 +29,9 @@ export function closeRecognizer(run,wasClose){
  return run.recognizers.some(e=>!e.targetGone&&['pursue','fold','drop'].includes(e.state)&&Math.hypot(e.x-run.x,e.s-run.s,e.y-2.8)<distance);
 }
 
-export function quietMazeExploration(run){
+export function quietMazeExploration(run,pursued=activelyPursued(run)){
  const {MAZE_INSTANCES,BASIS,FLOOR_HALF}=worldFor(run);
- if(run.crushed||activelyPursued(run))return false;
+ if(run.crushed||pursued)return false;
  return MAZE_INSTANCES.some(m=>{
   const basis=m.basis??BASIS,floorHalf=m.floorHalf??FLOOR_HALF;
   const determinant=basis.a*basis.d-basis.b*basis.c;
@@ -44,8 +49,8 @@ export function beamBaseVisible(beam,camera,world=DEFAULT_WORLD){
  const point=new Vector3(beam.x,.25,-beam.s).project(camera);
  return point.z>=-1&&point.z<=1&&Math.abs(point.x)<=1&&Math.abs(point.y)<=1&&lineOfSight({x:camera.position.x,s:-camera.position.z,y:camera.position.y},{x:beam.x,s:beam.s,y:.25});
 }
-export function mazeMusicCue(run,visible){
- if(!quietMazeExploration(run))return null;
+export function mazeMusicCue(run,visible,pursued=activelyPursued(run)){
+ if(!quietMazeExploration(run,pursued))return null;
  const near=(run.dataBeams||[]).filter(b=>b.collectedAt===null&&Math.hypot(run.x-b.x,run.s-b.s)<=MAZE_MUSIC.nearDistance).sort((a,b)=>Math.hypot(run.x-a.x,run.s-a.s)-Math.hypot(run.x-b.x,run.s-b.s))[0];
  return near?{category:Math.hypot(run.x-near.x,run.s-near.s)<=DATA_BEAM.radius?'enter':visible(near)?'spotted':'approaching',beamId:near.id}:{category:'exploration',beamId:null};
 }

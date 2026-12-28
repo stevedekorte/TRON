@@ -5,6 +5,8 @@ import {swingOffset} from './recognizer-swing.js';
 // Collision regions independent of rendering; turret bounds follow the imported model.
 // Tank subdivisions are approximate armor zones, not triangle-level model hits.
 export function enemyHitPart(enemy,point){
+ // Up on the walls or on a lift (tank-outings.js).
+ if(enemy.kind==='ground'&&enemy.groundY){point={...point,y:point.y-enemy.groundY};if(point.y<0)return null;}
  const dx=point.x-enemy.x,dz=-(point.s-enemy.s);
  const x=Math.cos(enemy.yaw)*dx-Math.sin(enemy.yaw)*dz;
  if(enemy.kind==='ground'){

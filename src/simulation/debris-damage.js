@@ -19,7 +19,7 @@ export function debrisVehicleTargets(run){
  if(!run.crushed&&!run.teleport)targets.push(target('clu',{...run,vx:-Math.sin(run.yaw)*run.speed,vs:Math.cos(run.yaw)*run.speed},TANK_BOXES,run.raised?run.groundY:0));
  for(const e of [...run.recognizers,...run.enemyTanks]){
   if(e.teleport||e.state==='destroyed'||e.state==='materializing'||e.health<=0)continue;
-  if(e.kind==='ground'){targets.push(target(`enemy:${e.id}`,e,TANK_BOXES,0));continue;}
+  if(e.kind==='ground'){targets.push(target(`enemy:${e.id}`,e,TANK_BOXES,e.groundY??0));continue;}
   targets.push(target(`enemy:${e.id}`,e,recognizerBoxes(e)));
  }
  if(run.carrierHealth>0)targets.push(target('carrier',{x:CARRIER.startX+CARRIER.speed*run.time,y:CARRIER.altitude,s:CARRIER.s,vx:CARRIER.speed},[{center:[0,0,0],half:[612,101,139]}]));

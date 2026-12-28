@@ -2,7 +2,7 @@ import {angleDelta} from '../game/config.js';
 import {worldFor} from '../levels/scenario.js';
 import {groundUnder} from '../levels/ground.js';
 import {STEP_METERS} from '../levels/high-road.js';
-/** Can a tank whose ground is at `level` drive over this wall (the high road's ramp, the walls' tops)? */
+/** Can a tank whose ground is at `level` drive over this wall (the high road's lifts, the walls' tops)? */
 export const drivesOver=(wall,level)=>wall.height<=level+STEP_METERS&&(wall.drivable||!wall.hidden);
 // Measured non-turret GLB bounds: width 6.5 m, length 9.373 m.
 // Small clearance keeps the painted shell visibly outside the wall.

@@ -4,10 +4,10 @@ export const CARRIER_SHADOWS=Object.freeze({size:4096,radius:750,distance:1800,d
 
 // Hull-only casters avoid duplicating the carrier's painted trim and lights.
 export class CarrierShadows extends RecognizerShadows {
- constructor(carrier,world,vehicles){
+ constructor(carrier,world,vehicles,highRoad=[]){
   const casters=[];
   carrier.traverse(o=>{if(o.isMesh&&o.material?.name.startsWith('TxTC01'))casters.push(o);});
-  const receivers=[world.slabs,world.seams,world.floor,...(world.carrierShadowOverlays||[])];
+  const receivers=[world.slabs,world.seams,world.floor,...(world.carrierShadowOverlays||[]),...highRoad];
   for(const root of vehicles)root.traverse(o=>{if(o.isMesh&&!o.userData.breakupExclude)receivers.push(o);});
   super([{root:carrier,casters,rez:carrier.userData.rez,radius:CARRIER_SHADOWS.radius,distance:CARRIER_SHADOWS.distance}],receivers,0,{...CARRIER_SHADOWS,prefix:'carrierShadow',unusedOnLowPower:true});
   // A Gaussian filter smooths coverage over 6×6 taps two texels apart (about

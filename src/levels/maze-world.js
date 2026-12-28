@@ -47,10 +47,10 @@ export function createMazeWorld(base,seed=1982,count=4,central=null,outerMazes=t
   f.bounds={minX:Math.min(...all.map(w=>w.minX)),maxX:Math.max(...all.map(w=>w.maxX)),minS:Math.min(...all.map(w=>w.minS)),maxS:Math.max(...all.map(w=>w.maxS))};
  }
  const overlaps=(w,minX,maxX,minS,maxS)=>maxX>=w.minX&&minX<=w.maxX&&maxS>=w.minS&&minS<=w.maxS;
- const RAMP_CLEARANCE=8,ramps=placedFeatures.flatMap(f=>f.walls.filter(w=>w.drivable));   // m
+ const LIFT_CLEARANCE=8,lifts=placedFeatures.flatMap(f=>f.walls.filter(w=>w.lift));   // m
  const openCells=instances.flatMap(m=>source(m).OPEN_CELLS.map(p=>({...p,...toWorld(p,m),mazeId:m.id})))
-  // Nobody starts in, or heads for, the foot of a ramp (high-road.js).
-  .filter(p=>!ramps.some(w=>overlaps(w,p.x-RAMP_CLEARANCE,p.x+RAMP_CLEARANCE,p.s-RAMP_CLEARANCE,p.s+RAMP_CLEARANCE)));
+  // Nobody starts in, or heads for, a lift, up or down (high-road.js).
+  .filter(p=>!lifts.some(w=>overlaps(w,p.x-LIFT_CLEARANCE,p.x+LIFT_CLEARANCE,p.s-LIFT_CLEARANCE,p.s+LIFT_CLEARANCE)));
  const placed=[...instances,...placedFeatures];
  const nearbyWalls=(x,s,r)=>placed.filter(m=>overlaps(m.bounds,x-r,x+r,s-r,s+r)).flatMap(m=>m.walls.filter(w=>overlaps(w,x-r,x+r,s-r,s+r)));
  const insideWall=(w,x,s)=>sourceOfWall(w).insideWall(w,x,s);

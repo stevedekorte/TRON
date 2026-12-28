@@ -13,7 +13,7 @@ import {BIT} from '../simulation/bit-guide.js';
 // Its size is the film's (6:36): 118 pixels across beside a stooping Clu of 725, so about 0.29 m
 // if he stands 1.85 m tall. That is small from the tank, so from afar a faint glow helps
 // to find it. Near the camera there is none, and its faces are lit apart, so that its shape shows.
-const LOOK=Object.freeze({radius:.145,appearSeconds:.25,glowRadius:.75,glow:.5,glowFrom:18,glowFull:45,colours:Object.freeze({idle:0xc8c8ff,yes:0xedb354,no:0xed1414})});
+const LOOK=Object.freeze({radius:.145,waitingRate:2.6,jitterMeters:.12,appearSeconds:.25,glowRadius:.75,glow:.5,glowFrom:18,glowFull:45,colours:Object.freeze({idle:0xc8c8ff,yes:0xedb354,no:0xed1414})});
 
 function glowTexture(){
  const n=64,data=new Uint8Array(n*n*4);
@@ -27,7 +27,7 @@ function glowTexture(){
 export class BitGuide{
  constructor(scene){
   this.root=new T.Group();this.root.name='Bit';this.root.visible=false;scene.add(this.root);
-  this.spin=new T.Group();this.parts={};this.clock=0;this.root.add(this.spin);
+  this.spin=new T.Group();this.parts={};this.clock=0;this.pulse=0;this.root.add(this.spin);
  }
  static async create(scene){
   const guide=new BitGuide(scene),loader=new OBJLoader();
@@ -52,13 +52,17 @@ export class BitGuide{
   const old=previous?.bit??bit,mix=(a,b)=>a+(b-a)*alpha,t=this.clock+=dt;
   this.root.position.set(mix(old.x,bit.x),mix(old.y,bit.y),-mix(old.s,bit.s));
   // It swells into being, and shrinks as it flies off.
-  const appear=bit.phase==='greet'?Math.min(1,(run.time-bit.since)/LOOK.appearSeconds):1;
+  const appear=bit.phase==='greet'||bit.phase==='ask'&&bit.fresh?Math.min(1,(run.time-bit.since)/LOOK.appearSeconds):1;
   this.root.scale.setScalar(Math.max(.001,appear*(2-appear)*(1-(bit.leaving??0))));
-  this.spin.rotation.y+=1.68*dt*Math.sin(t*3);this.spin.rotation.x+=1.68*dt*Math.cos(t*3);
-  const said=(run.time-bit.answeredAt)/BIT.answerSeconds,speaking=said>=0&&said<1;
+  // Listening and thinking it pulses faster; not knowing, it jitters on the spot.
+  const lively=bit.phase==='ask'&&bit.waiting?LOOK.waitingRate:1,unsure=(run.time-(bit.unsureAt??-Infinity))/BIT.unsureSeconds;
+  if(unsure>=0&&unsure<1){const a=LOOK.jitterMeters*Math.sin(Math.PI*unsure);this.root.position.x+=a*Math.sin(t*71);this.root.position.y+=a*Math.sin(t*83+1);this.root.position.z+=a*Math.sin(t*61+2);}
+  this.pulse+=dt*lively;
+  this.spin.rotation.y+=1.68*lively*dt*Math.sin(t*3);this.spin.rotation.x+=1.68*lively*dt*Math.cos(t*3);
+  const said=(run.time-bit.answeredAt)/(bit.answerFor??BIT.answerSeconds),speaking=said>=0&&said<1;
   const shrink=speaking?Math.cos(said*Math.PI)**2*.9+.1:1;
   this.spin.scale.setScalar((1+.03*Math.sin(t*10))*shrink);
-  this.parts.idle2.scale.setScalar(.1+1.1*Math.sin(t*1.9)**2);
+  this.parts.idle2.scale.setScalar(.1+1.1*Math.sin(this.pulse*1.9)**2);
   const far=camera?T.MathUtils.smoothstep(camera.position.distanceTo(this.root.position),LOOK.glowFrom,LOOK.glowFull):1;
   this.glow.material.opacity=LOOK.glow*far;this.glow.visible=far>0;
   this.glow.material.color.setHex(speaking?LOOK.colours[bit.answer]:LOOK.colours.idle);

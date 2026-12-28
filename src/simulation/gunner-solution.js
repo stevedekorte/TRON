@@ -2,7 +2,8 @@ import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {cannonPose} from './run.js';
 import {CLU_WEAPON,RECOGNIZER_SCALE} from '../game/config.js';
 import {enemyHitPart} from './hit-parts.js';
-import {groundAt} from '../levels/ground.js';
+import {floorIntersection} from './surface-impact.js';
+import {groundUnder} from '../levels/ground.js';
 // Predict the current barrel's shot, not an auto-aim correction. Enemy motion is
 // extrapolated linearly; turns, acceleration and changing folds can invalidate it.
 export function gunnerSolution(run){
@@ -12,13 +13,13 @@ export function gunnerSolution(run){
  if(!lineOfSight({x:run.x,s:run.s,y:muzzle.y},muzzle))return null;
  const velocity={x:-Math.sin(muzzle.yaw)*Math.cos(pitch)*CLU_WEAPON.speed,s:Math.cos(muzzle.yaw)*Math.cos(pitch)*CLU_WEAPON.speed,y:Math.sin(pitch)*CLU_WEAPON.speed};
  const end={x:muzzle.x+velocity.x*CLU_WEAPON.lifetime,s:muzzle.s+velocity.s*CLU_WEAPON.lifetime,y:muzzle.y+velocity.y*CLU_WEAPON.lifetime};
- const obstruction=wallIntersection(muzzle,end),limit=CLU_WEAPON.lifetime*(obstruction??1);
+ const obstruction=wallIntersection(muzzle,end),limit=CLU_WEAPON.lifetime*Math.min(obstruction??1,floorIntersection(worldFor(run),muzzle,end).t??1);
  let best=null;
  for(const enemy of [...run.recognizers,...run.enemyTanks]){
-  if(enemy.state==='destroyed'||!lineOfSight(muzzle,{x:enemy.x,s:enemy.s,y:enemy.kind==='ground'?2.3+groundAt(worldFor(run),enemy.x,enemy.s):enemy.y}))continue;
+  if(enemy.state==='destroyed'||!lineOfSight(muzzle,{x:enemy.x,s:enemy.s,y:enemy.kind==='ground'?2.3+groundUnder(enemy):enemy.y}))continue;
   const radius=enemy.kind==='ground'?8:Math.hypot(18,22)*RECOGNIZER_SCALE;
   const relative={x:velocity.x-(enemy.vx||0),s:velocity.s-(enemy.vs||0),y:velocity.y-(enemy.vy||0)};
-  const offset={x:muzzle.x-enemy.x,s:muzzle.s-enemy.s,y:muzzle.y-(enemy.kind==='ground'?1.4:enemy.y)};
+  const offset={x:muzzle.x-enemy.x,s:muzzle.s-enemy.s,y:muzzle.y-(enemy.kind==='ground'?1.4+(enemy.groundY??0):enemy.y)};
   const speed2=relative.x**2+relative.s**2+relative.y**2;
   if(speed2<1e-8)continue;
   const center=-(offset.x*relative.x+offset.s*relative.s+offset.y*relative.y)/speed2;

@@ -17,7 +17,7 @@ export function vehicleFootprint(e,airborne=false){
  return points;
 }
 export function vehicleAltitude(e,airborne=false){
- return airborne?{min:(e.y||0)-TELEPORT_VEHICLE_BOUNDS.airBottom,max:(e.y||0)+TELEPORT_VEHICLE_BOUNDS.airTop}:{min:0,max:TELEPORT_VEHICLE_BOUNDS.tankHeight};
+ return airborne?{min:(e.y||0)-TELEPORT_VEHICLE_BOUNDS.airBottom,max:(e.y||0)+TELEPORT_VEHICLE_BOUNDS.airTop}:{min:e.groundY??0,max:(e.groundY??0)+TELEPORT_VEHICLE_BOUNDS.tankHeight};
 }
 const footprintRadius={
  tank:Math.hypot(3.635,7.537)+Math.hypot(TANK.pivot[0],TANK.pivot[2]),

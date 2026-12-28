@@ -72,10 +72,10 @@ function toggleAuto(){
  pilot.way=line.filter(p=>Math.hypot(p.x-end.x,p.s-end.s)<Math.hypot(craft.x-end.x,craft.s-end.s)-15).map(({x,s})=>({x,s}));
  pilot.at=forward?near.to:[near.i,near.j];pilot.came=near.id;pilot.seen.add(near.id);pilot.solids=near.solids;
 }
-const KEYS={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyJ:'harderLeft',KeyL:'harderRight',KeyI:'up',KeyK:'down',ShiftLeft:'turbo',ShiftRight:'turbo'};
+const KEYS={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyJ:'strafeLeft',KeyL:'strafeRight',KeyI:'up',KeyK:'down',ShiftLeft:'turbo',ShiftRight:'turbo'};
 // Y: what the keys do, as in Clu's game. Any key or click puts it away.
 const HELP=[
- ['FLYING','WASD OR ARROWS / FLY','J/L / TURN HARDER','I/K / CLIMB, DESCEND','SHIFT / HOLD TURBO','SPACE / STOMP'],
+ ['FLYING','WASD OR ARROWS / FLY','J/L / STRAFE','I/K / CLIMB, DESCEND','SHIFT / HOLD TURBO','SPACE / STOMP'],
  ['TANKS','COME DOWN ON ONE / CRUSH IT, REPAIR'],
  ['MORE','M / MAP','P / AUTOMATIC PILOT','N / NEW CANYON','O / SOUND'],
  ['GAME',embedded?'ESC / HOME':'ESC / PAUSE'],
@@ -103,7 +103,7 @@ function step(){
   for(const [at,name,gain] of [[OPENING.rise[0],'pass',.7],[OPENING.first+3*OPENING.between,'reform',.6],[OPENING.first+9*OPENING.between,'reform',.75]])if(before<at&&opening.time>=at)sound.play(name,gain);
   if(opening.time>=OPENING.seconds)begin();return;
  }
- fly(around,craft,auto?pilot.steer(craft):{throttle:axis('forward','back'),steer:axis('right','left'),extra:axis('harderRight','harderLeft'),lift:axis('up','down'),turbo:held.has('turbo'),stomp:stompQueued},STEP);
+ fly(around,craft,auto?pilot.steer(craft):{throttle:axis('forward','back'),steer:axis('right','left'),strafe:axis('strafeRight','strafeLeft'),lift:axis('up','down'),turbo:held.has('turbo'),stomp:stompQueued},STEP);
  stompQueued=false;playing+=STEP;
  force.step(around,craft,STEP);
  for(const e of force.events.splice(0)){sound.distant(e,craft);tankView.event(e,origin,around);}

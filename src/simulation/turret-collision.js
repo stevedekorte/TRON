@@ -26,7 +26,7 @@ export function turretWallContact(world,p){
    const q=world.closestWallPoint(wall,x,s),inside=world.insideWall(wall,x,s);
    const penetration=inside?radius+q.distance:radius-q.distance;
    if(penetration<=1e-6||deepest&&penetration<=deepest.penetration)continue;
-   deepest={x:q.x,s:q.s,y,normal:{x:q.nx,y:0,z:-q.ns},penetration,muzzle:t>.9};
+   deepest={x:q.x,s:q.s,y,normal:{x:q.nx,y:0,z:-q.ns},penetration,muzzle:t>.9,lift:!!wall.lift};
   }
  }
  return deepest;
@@ -66,7 +66,8 @@ export function resolveTurretMotion(run,before,dt){
    damageWallFromTank(run,contact,impactSpeed);
    const length=Math.hypot(oldMuzzle.x-oldPivot.x,oldMuzzle.s-oldPivot.s);
    const alignment=-((oldMuzzle.x-oldPivot.x)*normal.x-(oldMuzzle.s-oldPivot.s)*normal.z)/length;
-   if(contact.muzzle&&impactSpeed>=TURRET_CONTACT.lodgeSpeedMetersPerSecond&&alignment>=TURRET_CONTACT.lodgeAlignment){
+   // A barrel doesn't lodge in a lift: it moves.
+   if(contact.muzzle&&!contact.lift&&impactSpeed>=TURRET_CONTACT.lodgeSpeedMetersPerSecond&&alignment>=TURRET_CONTACT.lodgeAlignment){
     run.speed=0;run.steer=0;
     run.barrelJam={safe:{...safe},normal:{...normal},remaining:TURRET_CONTACT.extractSeconds};
     run.x-=normal.x*TURRET_CONTACT.embedDepthMeters;run.s+=normal.z*TURRET_CONTACT.embedDepthMeters;

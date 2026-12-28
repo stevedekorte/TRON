@@ -11,7 +11,7 @@ import {cyclePlayerPose} from '../../shared/simulation/light-cycles.js';
 import { FreeCamera } from './free-camera.js';
 import * as THREE from 'three';
 import { BeamCamera } from './beam-camera.js';
-import { config, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
+import { config, RECOGNIZER_SCALE, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
 import { TANK } from '../game/tank.js';
 import { BOSS_TANK } from '../game/boss-tank.js';
 import { groundAt } from '../levels/ground.js';
@@ -50,7 +50,16 @@ const CYCLE_SWITCH_SECONDS=1.2;
 export const CYCLE_DEATH_HOLD_SECONDS=3;
 const GUNNER_TRANSITION_SECONDS = 0.75;
 const IMPACT_SHAKE = Object.freeze({ pitch: 0.012, yaw: 0.009, roll: 0.006 });
-const ENCOUNTER_FRAMING=Object.freeze({fadeOutAerialMix:.08});
+// A Recognizer before the camera is kept in the picture: the camera tilts up as far as that takes,
+// draws back and widens its view. Where a wall leaves it no room behind the tank, the tank may leave
+// the picture rather than the Recognizer.
+export const ENCOUNTER_FRAMING=Object.freeze({fadeOutAerialMix:.08,
+ rangeMeters:220,debrisMeters:110,drawBackMeters:Object.freeze([25,110]),   // seen from so far; draws back between these distances
+ crownMeters:8*RECOGNIZER_SCALE,                           // its top, over its middle
+ marginDegrees:7,tankMarginDegrees:5,                      // from its top to the edge of the picture; from the tank to the lower edge
+ steepestTankDegrees:-24,                                  // a tank farther below the camera than this is let go
+ widenDegrees:14,widenResponse:3,response:4.5,             // at the most, over the usual field of view; 1/s
+ holdSeconds:.5});                                         // after something has come between
 const GUNNER_ZOOM_SECONDS = 0.35;
 /** Owns camera modes and smoothing, but no scene/effect resources. */
 export class CameraRig {
@@ -106,7 +115,9 @@ export class CameraRig {
     this.aerialBlend = 0;
     this.followZoom = 1;
     this.encounterFocus = 0;
-    this.encounterPitch = undefined;
+    this.encounterLift = 0;
+    this.encounterWiden = 0;
+    this.encounterSeen = null;
     this.freshCamera = true;
     this.pilotYaw = null;
     this.collisionRecovery={active:false};
@@ -163,7 +174,7 @@ export class CameraRig {
     if (cinematic && !this.beamCinematic) {
       this.aerial = false;
       this.gunnerTransition = null;
-      this.encounterPitch = undefined;
+      this.encounterLift = 0;
     }
     this.beamCinematic = cinematic;
     const aerialTarget = this.aerial ? 1 : 0;
@@ -197,6 +208,36 @@ export class CameraRig {
 
     this.frame = { cinematic, aerialMix, preview, gunner };
     return this.frame;
+  }
+  // Up or down from the camera to a height, at a place in the world.
+  pitchTo(x, s, y) {
+    return Math.atan2(y - this.camera.position.y, Math.hypot(x - this.camera.position.x, -s - this.camera.position.z));
+  }
+  /** Eases how far the camera tilts up over its usual view, and widens, for the Recognizer it sees. */
+  easeEncounter(overhead, x, s, ground, dt) {
+    const F = ENCOUNTER_FRAMING, rad = THREE.MathUtils.degToRad;
+    const base = this.pitchTo(this.look.x, -this.look.z, this.look.y);
+    let lift = 0, widen = 0;
+    if (overhead) {
+      const crown = this.pitchTo(overhead.e.x, overhead.e.s, overhead.e.y + F.crownMeters);
+      const usual = config.fov + 8 * this.encounterFocus;
+      const low = Math.max(this.pitchTo(x, s, 2 + ground), rad(F.steepestTankDegrees)) - rad(F.tankMarginDegrees);
+      widen = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(crown - low) + F.marginDegrees - usual, 0, F.widenDegrees);
+      lift = Math.max(0, crown + rad(F.marginDegrees - (usual + this.encounterWiden) / 2) - base);
+    }
+    this.encounterWiden += (widen - this.encounterWiden) * (1 - Math.exp(-dt * F.widenResponse));
+    this.encounterLift += (lift - this.encounterLift) * (1 - Math.exp(-dt * F.response));
+    if (!overhead && this.encounterLift < 1e-4) this.encounterLift = 0;
+  }
+  /** Turns the camera, from wherever it has come to be, along the usual view with that tilt. */
+  lookInEncounter(x, s, ground, fov, weight) {
+    const F = ENCOUNTER_FRAMING, base = this.pitchTo(this.look.x, -this.look.z, this.look.y);
+    if (!this.encounterLift || !weight) { this.camera.lookAt(this.look); return; }
+    const tank = Math.max(this.pitchTo(x, s, 2 + ground), THREE.MathUtils.degToRad(F.steepestTankDegrees));
+    const highest = tank + THREE.MathUtils.degToRad(fov / 2 - F.tankMarginDegrees);
+    const pitch = base + Math.max(0, Math.min(base + this.encounterLift, highest) - base) * weight;
+    const length = Math.hypot(this.look.x - this.camera.position.x, this.look.z - this.camera.position.z);
+    this.camera.lookAt(this.look.x, this.camera.position.y + Math.tan(pitch) * length, this.look.z);
   }
   update(run, previous, alpha, dt, mode, { x, s, yaw, turretYaw, fragments = [], cycleRace = run.cycleRace, pilotHeight = null, pilotSpeed = 0 }) {
     if(run.multiplayer&&cycleRace?.phase==='countdown'&&this.freeCamera.active)this.freeCamera.exit();
@@ -476,12 +517,25 @@ export class CameraRig {
           distance = Math.hypot(dx, dz);
         const ahead = -Math.sin(cameraYaw) * dx - Math.cos(cameraYaw) * dz;
         const side = Math.abs(Math.cos(cameraYaw) * dx - Math.sin(cameraYaw) * dz);
-        if (distance > 110 || ahead < -8 || side > 30 + Math.max(0, ahead) * 0.7) continue;
+        if (distance > (e.state === 'debris' ? ENCOUNTER_FRAMING.debrisMeters : ENCOUNTER_FRAMING.rangeMeters) || ahead < -8 || side > 30 + Math.max(0, ahead) * 0.7) continue;
         if (!lineOfSight({ x, s, y: config.cameraHeight + ground }, { x: e.x, s: e.s, y: e.y })) continue;
         if (!overhead || distance < overhead.distance) overhead = { e, distance };
       }
     }
-    const focus = overhead ? (1 - THREE.MathUtils.smoothstep(overhead.distance, 25, 110))*encounterWeight : 0;
+    // Something that comes between for a moment doesn't let the view drop.
+    if (overhead) this.encounterSeen = { ...overhead, seconds: 0 };
+    else if (this.encounterSeen) {
+      this.encounterSeen.seconds += dt;
+      const { e, seconds } = this.encounterSeen;
+      if (seconds > ENCOUNTER_FRAMING.holdSeconds || e.state === 'destroyed' || cinematic || preview || piloting || encounterWeight === 0) this.encounterSeen = null;
+      else {
+        // The run is copied from step to step: find it as it is now.
+        const now = e.id == null ? e : run.recognizers.find((r) => r.id === e.id);
+        if (now && -Math.sin(cameraYaw) * (now.x - x) + Math.cos(cameraYaw) * (now.s - s) > -8) overhead = { e: now, distance: Math.hypot(now.x - x, now.s - s) };
+        else this.encounterSeen = null;
+      }
+    }
+    const focus = overhead ? (1 - THREE.MathUtils.smoothstep(overhead.distance, ...ENCOUNTER_FRAMING.drawBackMeters))*encounterWeight : 0;
     this.encounterFocus = THREE.MathUtils.lerp(
       this.encounterFocus || 0,
       focus,
@@ -544,52 +598,11 @@ export class CameraRig {
       this.camera.position.copy(this.referenceCamera.position);
       this.look.copy(this.referenceCamera.target);
     }
-    const encounterFov = config.fov + 8 * this.encounterFocus;
-    if (
-      !cinematic &&
-      !preview &&
-      this.opening == null &&
-      !this.referenceCamera
-    ) {
-      const basePitch = Math.atan2(
-        this.look.y - this.camera.position.y,
-        Math.hypot(this.look.x - this.camera.position.x, this.look.z - this.camera.position.z),
-      );
-      const tankPitch = Math.atan2(
-        2 + ground - this.camera.position.y,
-        Math.hypot(x - this.camera.position.x, -s - this.camera.position.z),
-      );
-      const craftPitch = overhead
-        ? Math.atan2(
-            overhead.e.y - this.camera.position.y,
-            Math.hypot(
-              overhead.e.x - this.camera.position.x,
-              -overhead.e.s - this.camera.position.z,
-            ),
-          )
-        : basePitch;
-      const targetPitch = overhead
-        ? Math.max(basePitch, (tankPitch + craftPitch) * 0.5)
-        : basePitch;
-      this.encounterPitch = THREE.MathUtils.lerp(
-        this.encounterPitch ?? basePitch,
-        targetPitch,
-        1 - Math.exp(-dt * 2),
-      );
-      // Clamp against the tank's top, including after camera/wall collision.
-      const pitch = THREE.MathUtils.lerp(basePitch,Math.min(
-        this.encounterPitch,
-        tankPitch + THREE.MathUtils.degToRad(encounterFov * 0.5 - 5),
-      ),encounterWeight);
-      const length = Math.hypot(
-        this.look.x - this.camera.position.x,
-        this.look.z - this.camera.position.z,
-      );
-      this.camera.lookAt(
-        this.look.x,
-        this.camera.position.y + Math.tan(pitch) * length,
-        this.look.z,
-      );
+    const framed = !cinematic && !preview && this.opening == null && !this.referenceCamera;
+    if (framed) this.easeEncounter(overhead, x, s, ground, dt);
+    const encounterFov = config.fov + 8 * this.encounterFocus + this.encounterWiden * encounterWeight;
+    if (framed) {
+      this.lookInEncounter(x, s, ground, encounterFov, encounterWeight);
     } else this.camera.lookAt(this.look);
     this.followPosition.copy(this.camera.position);
     this.freshCamera = false;
@@ -684,9 +697,10 @@ export class CameraRig {
     if(!preview&&!this.referenceCamera){
       const radius=gunner?CAMERA_CLEARANCE.gunnerRadiusMeters:CAMERA_CLEARANCE.radiusMeters;
       const corrected=constrainCamera(this.world,new THREE.Vector3(x,CAMERA_CLEARANCE.anchorHeightMeters+ground,-s),this.camera.position,previousCamera,radius,aerialMix===0&&this.opening===null,this.collisionRecovery,dt,!gunner&&aerialMix===0&&this.opening==null);
-      if(corrected&&!gunner&&!this.gunnerTransition)this.camera.lookAt(this.look);
+      const look=()=>framed?this.lookInEncounter(x,s,ground,encounterFov,encounterWeight):this.camera.lookAt(this.look);
+      if(corrected&&!gunner&&!this.gunnerTransition)look();
       // Keep the follow camera above raised ground behind the tank (the plinth's slope).
-      if(!gunner){const floor=groundAt(this.world,this.camera.position.x,-this.camera.position.z,run.raised?this.camera.position.y:null)+CAMERA_GROUND_CLEARANCE;if(this.camera.position.y<floor){this.camera.position.y=floor;if(!this.gunnerTransition)this.camera.lookAt(this.look);}}
+      if(!gunner){const floor=groundAt(this.world,this.camera.position.x,-this.camera.position.z,run.raised?this.camera.position.y:null)+CAMERA_GROUND_CLEARANCE;if(this.camera.position.y<floor){this.camera.position.y=floor;if(!this.gunnerTransition)look();}}
       if(!gunner&&!this.gunnerTransition)this.followPosition.copy(this.camera.position);
     }
     this.camera.updateProjectionMatrix();

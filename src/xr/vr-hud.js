@@ -34,7 +34,7 @@ export function hudSnapshot(doc=document){
     if(label&&Number.isFinite(value))meters.push({label:label.replace(/^[^/]*\/\s*(?:[^/]*\/\s*)?/,'')||label,value:Math.max(0,Math.min(1,value))});
   }
   const lines=[];
-  for(const id of ['cycle-result','cycle-controls','cycle-speed-notice','arena-arrival-notice','power-up-status','system-warnings']){
+  for(const id of ['cycle-result','cycle-controls','cycle-speed-notice','bit-question','arena-arrival-notice','power-up-status','system-warnings']){
     const el=doc.getElementById(id);if(visible(el)&&text(el))lines.push(id==='cycle-controls'?controllerWords(text(el)):text(el));
   }
   const offer=doc.getElementById('multiplayer-offer');

@@ -1,4 +1,5 @@
 import {playPowerUp,playTankWake,POWER_UP_SOUND} from './power-up-sounds.js';
+import {playLift,LIFT_SOUND} from './lift-sound.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
 import {CycleExitVoice} from './cycle-exit-voice.js';
 import {CycleSpeedVoice,CYCLE_SPEED_VOICE} from './cycle-speed-voice.js';
@@ -12,6 +13,7 @@ const SURFACE_HIT_SOUND=Object.freeze({referenceDistanceMeters:18,maximumDistanc
 import {CycleOpeningAudio, CYCLE_ENTRY_CUES} from './cycle-opening.js';
 import { CycleVoices } from './cycle-voices.js';
 import { MusicDirector } from './music-director.js';
+import { heardOnTops } from './music-selection.js';
 import { RecognizerVoices } from './recognizer-voices.js';
 import { DEFAULT_WORLD, worldFor } from '../levels/scenario.js';
 import { TELEPORT_SOUND, teleportSamples } from './teleport.js';
@@ -35,6 +37,7 @@ import {MCP_BEAM_SOUND} from './mcp-beam-whirr.js';
 // Bit's answers (src/simulation/bit-guide.js), from the Bit program.
 import bitYesUrl from '../../assets/runtime/audio/bit-yes.mp3?url';
 import bitNoUrl from '../../assets/runtime/audio/bit-no.mp3?url';
+const QUIET_GAIN=.15;
 const bitUrls={'bit-yes':bitYesUrl,'bit-no':bitNoUrl},BIT_VOICE=Object.freeze({gain:.6,refDistance:30});
 const mcpVoiceUrls={'mcp-part-of-me':mcpPartOfMeUrl,'mcp-sark-1':mcpSark1Url,'mcp-sark-2':mcpSark2Url,'mcp-take-them':mcpTakeThemUrl,'mcp-little-program':mcpLittleProgramUrl};
 import { createTurretServo } from './turret-servo.js';
@@ -67,6 +70,7 @@ export class Sound {
     this.musicDirector = new MusicDirector(world);
     this.context = null;
     this.muted = false;
+    this.quiet = false; // while Clu speaks to Bit (src/app/bit-talk.js)
     this.volume = 0.45;
     this.samples = {};
     this.keySamples = {};
@@ -277,9 +281,10 @@ export class Sound {
     const c = this.context,
       now = c.currentTime;
     this.musicDirector.updateMusic(run, camera, playing);
-    this.master.gain.setTargetAtTime(this.muted || !playing ? 0 : this.volume, now, 0.04);
+    const volume = this.volume * (this.quiet ? QUIET_GAIN : 1);
+    this.master.gain.setTargetAtTime(this.muted || !playing ? 0 : volume, now, 0.04);
     this.musicDirector.musicMaster.gain.setTargetAtTime(
-      this.muted || (!playing && this.musicDirector.musicMode !== 'terminal') ? 0 : this.volume,
+      this.muted || (!playing && this.musicDirector.musicMode !== 'terminal') ? 0 : volume,
       now,
       0.04,
     );
@@ -558,6 +563,14 @@ export class Sound {
       };
       return;
     }
+    if (type === 'lift') {
+      const emitter = stereoEmitter(this.context, this.master, LIFT_SOUND.refDistance);
+      emitter.gain.gain.value = 1;
+      emitter.position(event.x, event.y + 1, -event.s, 0);
+      if (event.moving) { this.liftSound?.(); this.liftSound = playLift(this.context, emitter, event); }
+      else { this.liftSound?.(); this.liftSound = null; playLift(this.context, emitter, event); }
+      return;
+    }
     if (type === 'tankWake') {
       const emitter = stereoEmitter(this.context, this.master, POWER_UP_SOUND.wake.refDistance);
       emitter.gain.gain.value = 1;
@@ -599,6 +612,7 @@ export class Sound {
       return;
     }
     if (type === 'recognized') {
+      if (event?.raised && !heardOnTops(event.meters)) return;
       this.musicDirector.recognitionMusic();
       return;
     }

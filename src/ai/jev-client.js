@@ -6,6 +6,7 @@ import { configFor } from '../game/config.js';
 import { TACTICAL } from '../game/tactical.js';
 export { JEV_TIMEOUT_RETRY } from './jev-request-policy.js';
 
+export const BIT_QUESTION = Object.freeze({ attempts: 4, retryMs: 800 });
 /** Coordinates round-scoped participants; transport and pacing have separate owners. */
 export class JevClient {
   constructor(
@@ -51,6 +52,28 @@ export class JevClient {
       this.round++;
     }
   }
+  /** Clu is asking Bit something: the enemies' requests wait, so that the relay is free for it. */
+  holdForQuestion(held) {
+    this.questionHeld = held;
+  }
+  /** Bit's answer in Clu's game: {word: 'yes' | 'no' | null, confidence}. Rejects when there is none. */
+  async askBit(question, facts, signal) {
+    const snapshot = { controller: 'bit', question: question.slice(0, 1000), facts },
+      stats = this.stats;
+    for (let attempt = 1; ; attempt++) {
+      const requestStats = stats.sent(snapshot);
+      try {
+        const answer = await this.transport.request(snapshot, signal);
+        stats.settle(requestStats, answer.usage);
+        return { word: { m0: 'yes', m1: 'no' }[answer.id] ?? null, confidence: answer.confidence };
+      } catch (error) {
+        // An enemy's request was still under way, or had only just been sent.
+        if (error.code !== 'limited' || attempt >= BIT_QUESTION.attempts) throw error;
+        await new Promise((done) => this.transport.setTimer(done, BIT_QUESTION.retryMs));
+        if (signal.aborted) throw error;
+      }
+    }
+  }
   disengageAutoplay(autoplay, run) {
     if (!autoplay?.enabled) return;
     autoplay.setEnabled(false);
@@ -77,7 +100,7 @@ export class JevClient {
       this.status = 'Local fallback: public AI cooldown';
       return;
     }
-    if (this.pending || !this.policy.ready(run.time)) return;
+    if (this.pending || this.questionHeld || !this.policy.ready(run.time)) return;
     const participant = selectParticipant(run, autoplay, this.lastOwner);
     if (!participant) {
       this.status = 'Local tactics (no nearby eligible contact)';

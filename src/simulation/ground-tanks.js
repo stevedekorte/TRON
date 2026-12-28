@@ -19,7 +19,8 @@ import {stabilizeTurret} from './turret.js';
 import {raiseAlert} from './alertness.js';
 import {CARRIER,carrierFor} from '../game/carrier.js';
 import {clamp,angleDelta,config} from '../game/config.js';
-import {groundAt} from '../levels/ground.js';
+import {groundAt,groundUnder} from '../levels/ground.js';
+import {OUTING,startOutings,outingGoal,footing,followSurface} from './tank-outings.js';
 import {overDrop} from './falls.js';
 import {ringKeepOut,entersCircle,outsideCircle} from './tower-clearance.js';
 // A ground tank's sensors, above the ground under it (e.y; the plinth raises it).
@@ -165,6 +166,8 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
  let planner=groundPlanners.get(run);if(!planner){planner=new GroundRoutePlanner();groundPlanners.set(run,planner);}
  planner.update(active);
  const keepOut=ringKeepOut(run);
+ const level=(a,b)=>Math.abs(groundUnder(a)-groundUnder(b))<4;   // not one over the other
+ startOutings(run,active);
  for(const e of active){
   if(e.dormant){
    // The sleeping super tank (super-tank.js) sleeps too deeply to hear.
@@ -175,7 +178,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   if(e.turretHeading==null)e.turretHeading=e.yaw+e.turretYaw;
   e.cooldown=Math.max(0,e.cooldown-dt);e.recoil=Math.max(0,e.recoil-dt*4);e.hit=Math.max(0,e.hit-dt*4);
   if(e.memory&&run.time-e.memory.seenAt>SENSORS.memorySeconds){e.memory=null;e.canSee=false;e.goal=null;}
-  let goal=e.role==='patrol'&&!e.memory?patrolGoal(e,run.time,active):escortSlot(e.index,run.time+1,worldFor(run));
+  let goal=e.outing?{x:e.x,s:e.s}:e.role==='patrol'&&!e.memory?patrolGoal(e,run.time,active):escortSlot(e.index,run.time+1,worldFor(run));
   if(e.memory){
    e.state=e.canSee?'pursue':'investigate';goal=predict(e.memory,run.time+1,worldFor(e));
    if(!e.canSee&&Math.hypot(e.x-goal.x,e.s-goal.s)<25){e.state='search';const phase=Math.floor((run.time-e.memory.seenAt)/5)+e.index;goal={x:goal.x+Math.cos(phase*2.4)*60,s:goal.s+Math.sin(phase*2.4)*60};}
@@ -188,53 +191,63 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   if(reacting){goal=e.threatGoal;e.state='investigate';}
   const escorting=returningToCarrier(e,run.time);
   if(escorting){e.tactical=null;goal=groundEscortGoal(e,goal);}
-  const tactical=tacticalEnabled(run)&&!escorting?chooseManeuver(e,run.time,[...run.recognizers,...active],enemyPlanningBudget(run)):null;
+  // A lift up to the walls' tops, and the way round there (tank-outings.js).
+  const trip=outingGoal(run,e),high=!!trip?.high;
+  if(trip&&!high)goal=trip.goal;
+  const tactical=tacticalEnabled(run)&&!escorting&&!trip?chooseManeuver(e,run.time,[...run.recognizers,...active],enemyPlanningBudget(run)):null;
   if(tactical)goal=tactical.goal;
   const withdrawing=tactical&&['retreat','regroup'].includes(tactical.kind);
-  goal=outsideCircle(keepOut,goal,e);
+  goal=high?trip.goal??{x:e.x,s:e.s}:outsideCircle(keepOut,goal,e);
   e.goal=goal;
   const ready=planner.take(e);
-  if(ready&&Math.hypot(goal.x-ready.goal.x,goal.s-ready.goal.s)<GROUND_NAVIGATION.goalShiftMeters){
+  if(high)planner.cancel(e);
+  if(ready&&!high&&Math.hypot(goal.x-ready.goal.x,goal.s-ready.goal.s)<GROUND_NAVIGATION.goalShiftMeters){
    const route=ready.path;
    while(route.length>1&&clear(e,route[1]))route.shift();
    if(route.length&&clear(e,route[0])){e.path=route;e.routeGoal=ready.goal;}
    else if(!e.path.length||!clear(e,e.path[0]))e.path=[];
    if(!e.path.length&&e.role==='patrol'&&!e.memory)e.patrolGoal=null;
   }
-  if(run.time>=e.nextRoute){
+  if(!high&&run.time>=e.nextRoute){
    const continuing=e.path.length&&e.routeGoal&&Math.hypot(goal.x-e.routeGoal.x,goal.s-e.routeGoal.s)<GROUND_NAVIGATION.goalShiftMeters&&clear(e,e.path[0]);
    if(clear(e,goal)){planner.cancel(e);e.path=[goal];e.routeGoal={x:goal.x,s:goal.s};}
    else if(!continuing){
     const shared={world:worldFor(e),vehicleConfig:configFor(e),keepOut};
-    const options=escorting?{...shared,longRange:true,maxIterations:12000,detourMeters:worldFor(e).MAZE_LENGTH*2}:shared;
+    const options=escorting||trip?{...shared,longRange:true,maxIterations:12000,detourMeters:worldFor(e).MAZE_LENGTH*2}:shared;
     const fallback=e.memory?{...shared,longRange:true,cellMeters:GROUND_NAVIGATION.cellMeters,maxIterations:GROUND_NAVIGATION.maxIterations,detourMeters:worldFor(e).MAZE_LENGTH*GROUND_NAVIGATION.detourMazeWidths,allowPartial:true}:null;
     planner.request(e,goal,options,fallback);
    }
    e.nextRoute=run.time+2;
   }
-  while(e.path.length&&Math.hypot(e.x-e.path[0].x,e.s-e.path[0].s)<6&&(!e.path[1]||clear(e,e.path[1])))e.path.shift();
+  while(!high&&e.path.length&&Math.hypot(e.x-e.path[0].x,e.s-e.path[0].s)<6&&(!e.path[1]||clear(e,e.path[1])))e.path.shift();
   const mobility=trackMobility(e);
-  const destination=clear(e,goal)?goal:e.path[0];
+  const destination=high?trip.goal:clear(e,goal)?goal:e.path[0];
   let targetSpeed=0;
-  if(destination){
+  if(high&&destination){
+   const dx=destination.x-e.x,ds=destination.s-e.s;
+   targetSpeed=steerTank(e,-Math.atan2(dx,ds),Math.hypot(dx,ds),{maxSpeed:OUTING.speed,turnRate:ESCORT.turnRate*mobility.turn},dt);
+   if(e.canSee&&['roam','return'].includes(e.outing.phase))targetSpeed=0;   // it stands and fires
+  }else if(destination){
    const dx=destination.x-e.x,ds=destination.s-e.s,desired=reacting?e.threatYaw:-Math.atan2(dx,ds);
    const maxSpeed=config.maxSpeed*(escorting?ESCORT_NAVIGATION.catchupSpeedMultiplier:1);
    targetSpeed=steerTank(e,desired,Math.hypot(dx,ds),{maxSpeed,turnRate:ESCORT.turnRate*mobility.turn},dt);
    if(!clear(e,goal)&&Math.abs(angleDelta(e.yaw,desired))>.2)targetSpeed=0;
    if(!withdrawing&&e.canSee&&Math.hypot(e.x-e.memory.x,e.s-e.memory.s)<100)targetSpeed=0;
-   if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<12&&(-Math.sin(e.yaw)*(o.x-e.x)+Math.cos(e.yaw)*(o.s-e.s))>0))targetSpeed=0;
   }
+  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<12&&level(e,o)&&(-Math.sin(e.yaw)*(o.x-e.x)+Math.cos(e.yaw)*(o.s-e.s))>0))targetSpeed=0;
   targetSpeed*=mobility.speed*(e.boss?BOSS_TANK.speedMultiplier:1);
   throttleTank(e,targetSpeed,dt);
   const x=e.x,s=e.s,moveX=-Math.sin(e.yaw)*e.speed*dt,moveS=Math.cos(e.yaw)*e.speed*dt;
   // Steering must obey the same swept margin as pathfinding, including while turning.
   // Never over a cliff edge (the canyon escape's drops: falls.js).
   const reach=Math.hypot(moveX,moveS)>1e-9?4/Math.hypot(moveX,moveS):0;
-  if(clear(e,{x:x+moveX,s:s+moveS})&&!overDrop(worldFor(e),x+moveX*reach,s+moveS*reach,groundAt(worldFor(e),x,s)))moveTank(e,moveX,moveS);
+  if(high){if(footing(e,x+moveX*reach*.75,s+moveS*reach*.75))moveTank(e,moveX,moveS);else e.speed=0;}
+  else if(clear(e,{x:x+moveX,s:s+moveS})&&!overDrop(worldFor(e),x+moveX*reach,s+moveS*reach,groundAt(worldFor(e),x,s)))moveTank(e,moveX,moveS);
   else {e.speed=0;e.nextRoute=Math.min(e.nextRoute,run.time+.25);}
-  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2)||!run.crushed&&!run.teleport&&!run.raised&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
+  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2&&level(e,o))||!run.crushed&&!run.teleport&&(high?level(e,run):!run.raised)&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
   e.vx=(e.x-x)/dt;e.vs=(e.s-s)/dt;
-  e.y=SENSOR_HEIGHT+groundAt(worldFor(e),e.x,e.s);
+  if(high&&e.outing){followSurface(run,e);if(e.state==='destroyed')continue;}
+  e.y=SENSOR_HEIGHT+groundUnder(e);
   if(Math.hypot(e.vx,e.vs)<e.speed*.1)e.speed=0;
   if(e.role==='patrol'&&!e.memory){
    e.stalledSeconds=Math.hypot(e.vx,e.vs)<.5?(e.stalledSeconds||0)+dt:0;
@@ -249,7 +262,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   e.turretHeading=desired;stabilizeTurret(e,desired,ESCORT.turretRate,dt);
   const pose=cannonPose(e);
   if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>TANK_CREW.trackSeconds)continue;
-  const muzzles=e.boss?bossMuzzlePoses(e).map(m=>({...m,y:m.y+groundAt(worldFor(e),e.x,e.s)})):[pose];
+  const muzzles=e.boss?bossMuzzlePoses(e).map(m=>({...m,y:m.y+groundUnder(e)})):[pose];
   for(const shell of fireTank(e,{pose,muzzles,aim,trackedSeconds:run.time-(e.trackingSince??run.time),clear:(from,to)=>clearShot(e,from,to,active)})){
    run.projectiles.push({...shell,faction:'enemy',owner:e.id,...(e.memory.craft!=null&&{craft:e.memory.craft})});
    run.events.push({type:'enemyShot',emitterId:e.id,x:shell.x,y:shell.y,s:shell.s});

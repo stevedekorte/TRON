@@ -125,12 +125,14 @@ test('forward lock follows hull indefinitely, releasing only on aiming input',()
  r.steer=0;step(r,{turret:1},1/60);assert.equal(r.turretLocked,false);assert.ok(r.turretYaw<0);
  r.turretLocked=true;step(r,{mouseTarget:{yaw:r.yaw+.4,pitch:.2}},1/60);assert.equal(r.turretLocked,false);
 });
-test('keyboard and mouse cannot aim below the tank base',()=>{
+test('keyboard and mouse aim below level, to 20 degrees and no further',()=>{
  const r=fixture();r.aimPitch=.1;
+ assert.equal(GUNNER.minPitch,-Math.PI/9);
  for(let i=0;i<120;i++)step(r,{aimPitch:-1},1/60);
- assert.equal(r.aimPitch,0);
+ assert.equal(r.aimPitch,GUNNER.minPitch);
  for(let i=0;i<120;i++)step(r,{mouseTarget:{yaw:0,pitch:-.6}},1/60);
- assert.equal(r.aimPitch,0);assert.equal(r.mouseAim.pitch,0);
+ assert.ok(Math.abs(r.aimPitch-GUNNER.minPitch)<1e-6);assert.equal(r.mouseAim.pitch,GUNNER.minPitch);
+ r.mouseAim=null;r.gunnerLeveling=true;for(let i=0;i<120;i++)step(r,{},1/60);assert.equal(r.aimPitch,0,'levels from below too');
 });
 
 

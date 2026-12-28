@@ -82,7 +82,7 @@ export async function createTank() {
       if(g.index){const flat=g.toNonIndexed();g.dispose();return flat;}return g;
     });
     const geometry=mergeGeometries(pieces);pieces.forEach(g=>g.dispose());
-    const shadow=new THREE.Mesh(geometry,shadowMaterial);shadow.frustumCulled=false;shadow.renderOrder=-1;shadow.userData.breakupExclude=true;parent.add(shadow);
+    const shadow=new THREE.Mesh(geometry,shadowMaterial);shadow.name='tank-ground-shadow';shadow.frustumCulled=false;shadow.renderOrder=-1;shadow.userData.breakupExclude=true;parent.add(shadow);
   }
   const flash = new THREE.Mesh(new THREE.SphereGeometry(.36,12,8),glow(0xe0faff));
   flash.position.set(...TANK.muzzle.map((v,i)=>v-TANK.pivot[i]));
