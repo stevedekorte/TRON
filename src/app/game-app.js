@@ -171,7 +171,7 @@ export async function createGameApp() {
   };
   const openingMessage = $('terminal-text').textContent;
   const cluAccessMessage = 'REQUEST ACCESS TO CLU PROGRAM\nCODE 6 PASSWORD TO MEMORY 0222';
-  const accessPrinter = new HumanTerminalPrinter($('terminal-text'),cluAccessMessage);
+  const accessPrinter = new HumanTerminalPrinter($('terminal-text'),cluAccessMessage,{onType:character=>sound.typeCharacter(character)});
   let deathElapsed = 0, deathHoldSeconds = DEATH_TERMINAL.holdSeconds,
     outroFade = 0;
   let disposed = false;

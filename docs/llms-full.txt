@@ -3727,6 +3727,34 @@ User direction: recombine the canyon's parts into an effectively infinite canyon
 
 - [x] With the radar, the double-barrelled super tanks are outlined in red, in sight or behind walls; the others stay pale blue and yellow (`RADAR_LOOK`, `src/rendering/view.js`). It is the same single outline pass: their models are marked, and the mask's unused alpha carries the mark (`src/rendering/outline-distance.js`).
 
+## Flynn's typing as the CLU access text appears — December 28
+
+- [x] The film shows and sounds the same request at 3:50–4:01, before Clu is first seen: a short beep (1570 Hz and odd overtones) for each character and, under them, clicks of the keys. Five beeps and six clicks that nothing else covers are cut from the centre channel (`tools/assets/extract-access-typing.py`; `access-typing-source.json` has the times). REQUEST ACCESS TO CLU PROGRAM now beeps with each letter, a key clicks under about a third of them, and the space bar and Return only click (`src/audio/access-typing.js`). The earlier `terminal-key` samples, which nothing had played for some time, are no longer loaded.
+- The text is typed on TRY AGAIN; from the menu the scene still dissolves in at once. Its pace is unchanged: about 17 characters a second, where Flynn types about 5.
+- Film excerpts: no redistribution license supplied. Judging them by ear is left to play.
+- Checks: `tests/unit/access-typing.test.js`, `tests/browser/access-typing.mjs`.
+
+## The cloak: no more flicker, and layers — December 28
+
+- [x] The cloaked tank flashed solid. Its materialization made its materials solid again before every picture, and the cloak was put back only when its opacity had changed, which it does with the simulation's 60 steps a second: on a faster display, or paused, the pictures between showed a solid tank. The fade is now applied to every picture, and the materialization knows of it (`src/rendering/craft-fade.js`, used too for the tank Clu leaves).
+- [x] Its inner and far parts showed through the near ones in an order that changed as it turned. Now only the surface nearest to the eye shows. Its shaders are also no longer looked up twice for each part in each picture.
+- [x] Cloaks stack (`src/simulation/cloak.js`): each one picked up is a layer, each shot takes one, and Clu is seen only when none is left; the same in a flown Recognizer, one for each stomp or ramming that strikes an enemy. The HUD shows CLOAK X2 · ONE PER SHOT. Layers have no limit, and stay with the vehicle.
+- Checks: `tests/unit/craft-fade.test.js`, `tests/unit/dead-ends.test.js`, `tests/browser/cloak-layers.mjs`.
+
+### Closed-off places, more lifts and super tanks (December 28, 2026)
+
+Asked for: more sleeping super tanks, lifts to parts of the map that nothing else reaches, a good power-up or a sleeping super tank there, all random each game, and the super tanks likelier there than elsewhere.
+
+- **Places** (`src/levels/pockets.js`): two rooms of the traced map that no corridor enters (north-east and north-west), and one yard carved out of the thick wall behind the eastern lift. A ring of corridors in the east looked closed too, but has a 9 m gap a tank gets through. The fourth sealed dead end, a slanting slot at the map's south-eastern edge, stays shut: lifts are square to the map.
+- **Lifts** (`src/levels/high-road.js`): eight instead of three. Two lead from the ground to the tops of the walls round the two rooms; three go from the tops down into the places. The new ones are 20 m wide, since a super tank with its turret turned aside catches its barrels on a 16 m mouth. Enemy tanks don't take the three.
+- **What waits there** (`rollDeadEnds`): two to four super tanks a game, one at most to a place; each has a 65% chance of a closed-off place, else an empty dead end. Every other spot there has a 70% chance of a cloak, a repair or rapid fire. There is always a cloak at an ordinary dead end. A super tank woken in a closed-off place stays in it.
+- Taking a sleeping super tank is as before: cloaked, within 12 m, Enter. Uncloaked, it wakes.
+- Checked: `npm test` (1021 pass) drives Clu by the controls to each place, into a super tank and up again; `tests/browser/high-road.mjs` and `super-tank.mjs` pass; a super tank taken in the long room in Chrome; frame times equal to the last release (16.7 ms, headless, 1280×720).
+
+### The ground at the MCP tower's gate (December 28, 2026)
+
+From some hundred metres off, the dark disc under the tower came through the paving before the gate in ragged black patches: they are 6 cm apart, too little for the depth buffer. The layers are now drawn from the lowest up, and the lowest leaves no depth (`orderGroundLayers`, `src/rendering/mcp-tower.js`). Compared with the same views drawn with a much finer depth range, the patches on the paving are gone. Thin edge lines at the drum's lamps, and some specks on the chamber's floor seen through the gate from afar, still differ.
+
 
 ---
 

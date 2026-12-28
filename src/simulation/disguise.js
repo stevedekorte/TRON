@@ -6,6 +6,7 @@
 // Each hunter keeps its own suspicion (`suspects` on the enemy): of this one craft, renewed
 // whenever it sees it. One that loses sight of it for long enough forgets, a cloak hides the
 // craft as it hides the tank, and another stolen Recognizer starts with a clean name.
+import {spendCloak} from './cloak.js';
 import {worldFor} from '../levels/scenario.js';
 import {isLive} from './vehicle-damage.js';
 
@@ -25,7 +26,7 @@ export const hunters=run=>run.pilot?[...run.recognizers,...run.enemyTanks].filte
 /** Clu has attacked with the craft: whoever can see it now knows. */
 export function hostileAct(run,craft){
  if(!run.pilot||run.pilot.id!==craft.id)return;
- craft.cloakUntil=0;
+ spendCloak(craft);
  const {lineOfSight}=worldFor(craft),known=hunters(run).length;let seen=0;
  for(const e of [...run.recognizers,...run.enemyTanks]){
   if(e===craft||e.dormant||e.targetGone||!isLive(run,e))continue;

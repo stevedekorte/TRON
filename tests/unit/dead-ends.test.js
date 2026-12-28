@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserScenario} from '../../src/game/browser-scenario.js';
 import {createScenario} from '../../src/levels/scenario.js';
+import {addCloak,cloakLayers} from '../../src/simulation/cloak.js';
 import {createRun,updateWeapons} from '../../src/simulation/run.js';
 import {groundTankCount,reactToGroundHit} from '../../src/simulation/ground-tanks.js';
 import {canSeeClu,SENSORS} from '../../src/simulation/recognizers.js';
@@ -31,7 +32,7 @@ test('dead ends: the roll is seeded, about half empty, a quarter tanks, a quarte
  for(let seed=1;seed<=60;seed++){
   const roll=rollDeadEnds(seed,world,{spawn:null});
   tanks+=roll.tanks.length;powerUps+=roll.powerUps.length;sites+=deadEndSites(world).length;
-  roll.powerUps.forEach(p=>kinds.add(p.kind));
+  roll.powerUps.forEach(p=>kinds.add(p.kind));powerUps-=roll.powerUps.filter(p=>p.pocket).length;
   assert.ok(roll.tanks.length<=DEAD_ENDS.maxTanks);
  }
  assert.ok(Math.abs(powerUps/sites-.25)<.04,`power-ups ${powerUps/sites}`);
@@ -131,6 +132,15 @@ test('power-ups: rapid fire adds two stored shots for good; radar and cloak last
  if(open)assert.equal(sees(),true);
 });
 
+test('cloaks stack: each shot takes one layer, and the last ends it',()=>{
+ const {run}=atPowerUp('cloak'),shoot=()=>{run.cooldown=0;updateWeapons(run,{fire:false},1/60);updateWeapons(run,{fire:true,firePressed:true},1/60);};
+ run.powerUps=[1,2].map(id=>({id,kind:'cloak',x:run.x,s:run.s,takenAt:null}));collectPowerUps(run);
+ assert.equal(cloakLayers(run),3);
+ shoot();assert.equal(cloakLayers(run),2);assert.ok(run.cloakUntil>run.time);shoot();assert.equal(cloakLayers(run),1);assert.ok(run.cloakUntil>run.time);
+ shoot();assert.equal(cloakLayers(run),0);assert.equal(run.cloakUntil,0);
+ addCloak(run);assert.equal(cloakLayers(run),1,'a new one starts again at one');
+});
+
 test('dead ends: nothing waits where no tank can drive',()=>{
  const game=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world,start=game.SPAWN,cell=4,radius=configFor(null).tankRadius,sites=deadEndSites(game);
  const at=(i,j)=>({x:start.x+i*cell,s:start.s+j*cell,y:2}),seen=new Set(['0,0']),queue=[[0,0]],far=Math.max(...sites.map(d=>Math.hypot(d.x-start.x,d.s-start.s)))+300;
@@ -147,6 +157,6 @@ test('dead ends: nothing waits where no tank can drive',()=>{
  assert.deepEqual(sites.filter(d=>!reached(d)).map(d=>d.index),sites.filter(d=>d.sealed).map(d=>d.index));
  for(let seed=1;seed<=40;seed++){
   const roll=rollDeadEnds(seed,game);
-  for(const p of [...roll.tanks,...roll.powerUps,...roll.recognizers,roll.superTank].filter(Boolean))assert.ok(!sites[p.deadEnd].sealed);
+  for(const p of [...roll.tanks,...roll.powerUps,...roll.recognizers,...roll.superTanks].filter(p=>!p.pocket))assert.ok(!sites[p.deadEnd].sealed);
  }
 });

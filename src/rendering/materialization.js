@@ -40,7 +40,7 @@ export class Materialization{
   this.portal={portalActive:{value:0},portalMin:{value:new T.Vector3()},portalMax:{value:new T.Vector3()}};
   this.solid={rezInverse:this.inverse,rezCut:{value:1e6},rezAlpha:{value:1}};
   this.live={rezInverse:this.inverse,rezCut:{value:1e6}};
-  this.materials=[];this.opacity=1;
+  this.materials=[];this.opacity=1;this.seeThrough=false;
   this.wire={rezInverse:this.inverse,rezCut:{value:-1e6}};
   root.updateMatrixWorld(true);
   const inverse=this.frame.clone().multiply(root.matrixWorld.clone().invert()),bounds=new T.Box3(),sources=[];
@@ -80,7 +80,7 @@ export class Materialization{
   this.solid.rezCut.value=this.opacity>0?1e6:from;
   for(const original of this.materials){
    const fading=this.opacity<1&&!original.live;
-   const m=original.material,transparent=fading||original.transparent;
+   const m=original.material,transparent=fading||this.seeThrough||original.transparent;   // craft-fade.js
    if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true;}
    m.depthWrite=fading?false:original.depthWrite;
    m.blending=fading?T.NormalBlending:original.blending;

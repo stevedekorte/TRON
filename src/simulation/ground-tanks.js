@@ -112,7 +112,7 @@ function wake(e,run){
  run.events?.push({type:'tankWake',id:e.id,x:e.x,y:2,s:e.s});
 }
 function patrolGoal(e,now,others){
- const world=worldFor(e),court=e.boss?world.MAZE_INSTANCES.find(m=>m.id===e.mazeId):null;
+ const world=worldFor(e),court=e.boss&&e.pocket==null?world.MAZE_INSTANCES.find(m=>m.id===e.mazeId):null;
  const patrolCells=groundPatrolCells(world,configFor(e));
  if(court&&!inBossCourt(e,court)){
   const home=patrolCells.filter(p=>p.mazeId===e.mazeId&&inBossCourt(p,court)).sort((a,b)=>Math.hypot(a.x-e.x,a.s-e.s)-Math.hypot(b.x-e.x,b.s-e.s))[0];

@@ -41,7 +41,7 @@ export function takeTank(run){
  run.superTankHealth=e.boss?BOSS_TANK.health-CLU_HEALTH.max:0;
  run.maxHealth=CLU_HEALTH.max+run.superTankHealth;
  run.health=Math.min(run.maxHealth,e.health);
- Object.assign(run,{maxExtraShots:CLU_WEAPON.maxExtraShots,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,radarUntil:0,cloakUntil:0});
+ Object.assign(run,{maxExtraShots:CLU_WEAPON.maxExtraShots,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,radarUntil:0,cloakUntil:0,cloakLayers:0});
  Object.assign(run,{boss:!!e.boss,takenTankId:e.id,x:e.x,s:e.s,yaw:e.yaw,turretYaw:e.turretYaw,turretHeading:null,groundY:0,raised:false,
   speed:0,steer:0,cruiseThrottle:false,turboRemaining:0,barrelJam:null});
  run.events.push({type:'tankTaken',id:e.id,x:e.x,y:2,s:e.s});

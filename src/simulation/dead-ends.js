@@ -25,6 +25,8 @@
 // takes one by coming down onto it: repair is a hit more, rapidFire quickens its stomp and
 // climb, radar is the same, and a cloak hides it from those who know it is stolen
 // (disguise.js) until it stomps.
+import {addCloak} from './cloak.js';
+import {POCKETS} from '../levels/pockets.js';
 import {LABYRINTH_DEAD_ENDS} from '../levels/labyrinth-dead-ends.js';
 import {seededRandom} from '../game/random.js';
 import {CLU_HEALTH,CLU_WEAPON} from '../game/config.js';
@@ -43,6 +45,10 @@ export const DEAD_ENDS=Object.freeze({
   tankSpacingMeters:30,      // from other tanks' starts
   seedSalt:0x6d2b79f5,
   superTankSalt:0x3c6ef372,  // its own stream, so the other rolls don't change
+  minSuperTanks:2,maxSuperTanks:4,
+  // The walled-off places (levels/pockets.js): how likely each super tank is to sleep in one while any is
+  // left, one to a place; and how likely each spot still empty then is to hold one of these power-ups.
+  pocketSuperTank:.65,pocketPowerUp:.7,pocketKinds:Object.freeze(['cloak','repair','rapidFire']),
 });
 export const POWER_UPS=Object.freeze({
   kinds:Object.freeze(['repair','rapidFire','radar','cloak']),
@@ -62,6 +68,12 @@ const labyrinthOf=world=>world.MAZE_INSTANCES?.find(m=>m.kind==='labyrinth');
 export function deadEndSites(world){
   const maze=labyrinthOf(world);if(!maze||!world.toWorld)return [];
   return LABYRINTH_DEAD_ENDS.map((d,index)=>({index,...world.toWorld(d,maze),yaw:d.yaw+maze.angle,depthMeters:d.depthMeters,sealed:!!d.sealed,mazeId:maze.id}));
+}
+
+/** The spots in the walled-off places, in world coordinates. */
+export function pocketSpots(world){
+  const maze=labyrinthOf(world),lifts=new Set((world.features??[]).map(f=>f.source.LIFT?.pocket));if(!maze||!world.toWorld)return [];
+  return POCKETS.filter(p=>lifts.has(p.name)).flatMap(p=>p.spots.map(q=>({...world.toWorld(q,maze),yaw:q.yaw+maze.angle,mazeId:maze.id,deadEnd:null,pocket:p.name})));
 }
 
 /** A tank-sized free spot at the dead end: the end itself, or a little way back down the corridor. */
@@ -84,7 +96,8 @@ function recognizerSpot(site,world){
 
 /**
  * Rolls every dead end. Returns {tanks:[{x,s,yaw,mazeId,deadEnd}], powerUps:[{id,kind,x,s,deadEnd}],
- * recognizers:[{x,s,yaw,mazeId,deadEnd}], superTank:{x,s,yaw,mazeId,deadEnd}|null}.
+ * recognizers:[{x,s,yaw,mazeId,deadEnd}], superTanks:[{x,s,yaw,mazeId,deadEnd,pocket}]}.
+ * What is in a walled-off place has `pocket`, its name, and no dead end (null).
  */
 export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupied=[]}={}){
   const random=seededRandom((seed^DEAD_ENDS.seedSalt)>>>0),{chances}=DEAD_ENDS;
@@ -109,16 +122,27 @@ export function rollDeadEnds(seed,world,{spawn=world.SPAWN,tankRadius=3.5,occupi
       powerUps.push({id:powerUps.length,kind,x:site.x,s:site.s,deadEnd:site.index,takenAt:null});
     }
   }
-  // The super tank: at a dead end the roll left empty, or else in place of a dormant tank.
+  // The super tanks: in walled-off places, or at dead ends the roll left empty, or else in place of a dormant tank.
   const pick=seededRandom((seed^DEAD_ENDS.superTankSalt)>>>0),used=new Set([...tanks,...powerUps,...recognizers].map(p=>p.deadEnd));
   const free=deadEndSites(world).flatMap(site=>{
     if(site.sealed||used.has(site.index)||spawn&&Math.hypot(site.x-spawn.x,site.s-spawn.s)<DEAD_ENDS.spawnClearanceMeters)return [];
     const spot=tankSpot(site,world,tankRadius);
     return spot&&!taken.some(q=>Math.hypot(q.x-spot.x,q.s-spot.s)<DEAD_ENDS.tankSpacingMeters)?[{...spot,yaw:site.yaw,mazeId:site.mazeId,deadEnd:site.index}]:[];
   });
-  const superTank=free.length?free[Math.floor(pick()*free.length)]:tanks.pop()??null;
-  if(superTank&&powerUps.length&&!powerUps.some(p=>p.kind==='cloak'))powerUps[Math.floor(pick()*powerUps.length)].kind='cloak';
-  return {tanks,powerUps,recognizers,superTank};
+  pick();   // the first draw hardly differs between neighbouring seeds
+  const spots=pocketSpots(world),superTanks=[],takeOne=list=>list.splice(Math.floor(pick()*list.length),1)[0];
+  for(let n=DEAD_ENDS.minSuperTanks+Math.floor(pick()*(DEAD_ENDS.maxSuperTanks-DEAD_ENDS.minSuperTanks+1));n>0;n--){
+    const inPocket=pick()<DEAD_ENDS.pocketSuperTank,open=spots.filter(p=>!superTanks.some(t=>t.pocket===p.pocket));
+    const apart=free.filter(p=>!superTanks.some(t=>Math.hypot(t.x-p.x,t.s-p.s)<DEAD_ENDS.tankSpacingMeters));
+    const spot=inPocket&&open.length?takeOne(open):apart.length?takeOne(apart):tanks.pop();
+    if(spot)superTanks.push(spot);
+  }
+  if(superTanks.length&&powerUps.length&&!powerUps.some(p=>p.kind==='cloak'))powerUps[Math.floor(pick()*powerUps.length)].kind='cloak';
+  for(const p of spots)if(!superTanks.includes(p)){
+    const roll=pick(),kind=DEAD_ENDS.pocketKinds[Math.floor(pick()*DEAD_ENDS.pocketKinds.length)];
+    if(roll<DEAD_ENDS.pocketPowerUp)powerUps.push({id:powerUps.length,kind,x:p.x,s:p.s,deadEnd:null,pocket:p.pocket,takenAt:null});
+  }
+  return {tanks,powerUps,recognizers,superTanks};
 }
 
 export const effectActive=(run,key)=>(run[key]??0)>run.time;
@@ -148,7 +172,7 @@ function giveRecognizer(run,e,kind){
   }
   else if(kind==='rapidFire')e.quickenings=Math.min(limit,(e.quickenings??0)+1);
   else if(kind==='radar')e.radarUntil=run.time+POWER_UP_SECONDS.radar;
-  else if(kind==='cloak')e.cloakUntil=Infinity;
+  else if(kind==='cloak')addCloak(e);
   else return false;
   return true;
 }
@@ -163,8 +187,8 @@ function giveTank(run,kind){
     run.extraShots=run.maxExtraShots;run.shotRest=0;
   }
   else if(kind==='radar')run.radarUntil=run.time+POWER_UP_SECONDS.radar;
-  // Lasts until Clu fires (run.js).
-  else if(kind==='cloak')run.cloakUntil=Infinity;
+  // Each lasts one shot (run.js).
+  else if(kind==='cloak')addCloak(run);
   return true;
 }
 

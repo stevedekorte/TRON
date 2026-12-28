@@ -142,12 +142,15 @@ export class TerminalPrinter {
 
 // One glyph per frame, with uneven keystrokes and a longer carriage return.
 export class HumanTerminalPrinter extends TerminalPrinter {
- constructor(output,message,{random=Math.random,...options}={}){super(output,message,options);this.random=random;this.maxCharactersPerUpdate=1;}
+ // `onType` hears each character as it appears.
+ constructor(output,message,{random=Math.random,onType=null,...options}={}){super(output,message,options);this.random=random;this.onType=onType;this.maxCharactersPerUpdate=1;}
  delay(character=''){return (45+this.random()*100+(character==='\n'?350:character===' '?45:0))/2;}
  start(){super.start();this.nextCharacterAt=this.clock()+this.delay();}
  update(){
   const before=this.count;super.update();
-  if(this.count!==before)this.nextCharacterAt=this.clock()+this.delay(this.message[this.count-1]);
+  if(this.count===before)return;
+  this.nextCharacterAt=this.clock()+this.delay(this.message[this.count-1]);
+  this.onType?.(this.message[this.count-1]);
  }
 }
 

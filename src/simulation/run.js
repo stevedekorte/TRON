@@ -1,3 +1,4 @@
+import {spendCloak} from './cloak.js';
 import {tankHullContact,constrainHullTurn} from './tank-hull-collision.js';
 import {tankContactPose,resolveTurretMotion,holdLodgedTurret,damageWallFromTank} from './turret-collision.js';
 import {bossMuzzlePoses} from '../game/boss-tank.js';
@@ -49,12 +50,12 @@ function* prepareRun(seed,world,settings) {
   if(config.aiMode!=='classic'&&config.aiSmallEncounter){run.recognizers=run.recognizers.slice(0,2);run.enemyTanks=run.enemyTanks.filter(e=>e.role==='patrol'&&e.mazeId===0).slice(0,1);if(run.enemyTanks[0])Object.assign(run.enemyTanks[0],{id:100,index:0});}
   // Dead ends of the central labyrinth: dormant tanks and power-ups (dead-ends.js).
   const smallEncounter=config.aiMode!=='classic'&&config.aiSmallEncounter;
-  const deadEnds=smallEncounter?{tanks:[],powerUps:[],recognizers:[],superTank:null}:rollDeadEnds(seed,world,{spawn:SPAWN,tankRadius:config.tankRadius,occupied:run.enemyTanks});
+  const deadEnds=smallEncounter?{tanks:[],powerUps:[],recognizers:[],superTanks:[]}:rollDeadEnds(seed,world,{spawn:SPAWN,tankRadius:config.tankRadius,occupied:run.enemyTanks});
   const dormantRandom=seededRandom((seed^DEAD_ENDS.seedSalt^0x1b873593)>>>0);
   for(const spot of deadEnds.tanks)run.enemyTanks.push(createDormantTank(spot,run.enemyTanks.length,world,dormantRandom));
   for(const spot of deadEnds.recognizers)run.recognizers.push(createParkedRecognizer(spot,run.recognizers.length,world,dormantRandom));
-  if(deadEnds.superTank)run.enemyTanks.push(createSuperTank(deadEnds.superTank,world,dormantRandom));
-  Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,powerUpNotice:null,bit:null,bitNextAt:BIT.firstSeconds});
+  deadEnds.superTanks.forEach((spot,i)=>run.enemyTanks.push(createSuperTank(spot,i,world,dormantRandom)));
+  Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,cloakLayers:0,powerUpNotice:null,bit:null,bitNextAt:BIT.firstSeconds});
   // The high road's reward (levels/high-road.js).
   const highRoad=smallEncounter?null:world.features?.find(f=>f.kind==='highRoad');
   if(highRoad){const p=highRoad.source.PRIZE;run.powerUps.push({id:run.powerUps.length,...p,...world.toWorld(p,highRoad),deadEnd:null,takenAt:null});}
@@ -194,7 +195,7 @@ export function updateWeapons(run,input,dt) {
       const muzzles=run.boss?bossMuzzlePoses(run).map(m=>({x:m.x,s:m.s})):[{x,s}];
       for(const muzzle of muzzles)run.projectiles.push({...muzzle,y,vx:dx/length*CLU_WEAPON.speed,vs:ds/length*CLU_WEAPON.speed,vy:dy/length*CLU_WEAPON.speed,life:CLU_WEAPON.lifetime});
     }
-    run.cooldown=CLU_WEAPON.recharge;run.cloakUntil=0;run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
+    run.cooldown=CLU_WEAPON.recharge;spendCloak(run);run.recoil=1;run.shots++;run.events.push({type:'shot',x,y,s});
   }
   for(const p of run.projectiles) {
     const steps=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vs,p.vy)*dt/.8));

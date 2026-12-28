@@ -1,3 +1,4 @@
+import { setCraftOpacity } from './craft-fade.js';
 import {CluCannonBolts,EnemyBolts} from './clu-cannon-bolts.js';
 import {CluHaze,CLU_HAZE} from './clu-haze.js';
 import {exitRouteEnabled} from '../game/exit-route.js';
@@ -42,7 +43,7 @@ import { gunnerSolution } from '../simulation/gunner-solution.js';
 import { recognizerStarts } from '../game/recognizer-roster.js';
 import { mouseTarget } from './mouse-target.js';
 import { groundTankCount, bossTankIndices } from '../simulation/ground-tanks.js';
-import { superTankIndex } from '../simulation/super-tank.js';
+import { superTankIndices } from '../simulation/super-tank.js';
 import { BOSS_TANK } from '../game/boss-tank.js';
 import { Searchlights } from './searchlights.js';
 import { updateCarrier } from './carrier.js';
@@ -88,22 +89,6 @@ function setCraftPower(craft, power, body = false) {
       // Glowing parts carry their light in their colour: emission-named, unlit and line materials.
       const glow = material.isLineBasicMaterial || material.isMeshBasicMaterial || /Emission/.test(material.name);
       if ((body || glow) && base.color) material.color.copy(base.color).multiplyScalar(power);
-    }
-  });
-}
-
-/** Fades a vehicle to `opacity` (1 restores it). Its own shader-material shadow is left alone.
- *  Turning transparency on or off compiles a variant of each material once. */
-function setCraftOpacity(craft, opacity) {
-  if (craft.opacity === opacity) return;
-  craft.opacity = opacity;
-  craft.root.traverse(o => {
-    for (const material of o.material ? [].concat(o.material) : []) {
-      if (material.isShaderMaterial) continue;
-      const base = material.userData.opacityBase ??= { opacity: material.opacity, transparent: material.transparent };
-      const transparent = base.transparent || opacity < 1;
-      if (material.transparent !== transparent) { material.transparent = transparent; material.needsUpdate = true; }
-      material.opacity = base.opacity * opacity;
     }
   });
 }
@@ -197,7 +182,7 @@ export class View {
     if(groundShadowOption==='sharp'||groundShadowOption==='diffuse')config.diffuseGroundShadows=groundShadowOption==='diffuse';
     const RECOGNIZER_STARTS = recognizerStarts(map),
       // Room for the dormant tanks a game may roll at the labyrinth's dead ends (dead-ends.js).
-      GROUND_TANK_COUNT = groundTankCount(map) + (deadEndSites(map).length ? DEAD_ENDS.maxTanks + 1 : 0); // + 1: the super tank, last
+      GROUND_TANK_COUNT = groundTankCount(map) + (deadEndSites(map).length ? DEAD_ENDS.maxTanks + DEAD_ENDS.maxSuperTanks : 0); // the sleeping super tanks last
     installShaderLogFilter();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -252,7 +237,7 @@ export class View {
     this.scene.add(this.muzzleFlash);
     if(boss){boss.root.visible=false;this.scene.add(boss.root);}
     this.enemyTanks = Array.from({ length: GROUND_TANK_COUNT }, (_,index) => {
-      const craft = cloneEnemyTank((bossTankIndices(map).includes(index)||index===superTankIndex(map))&&boss?boss:tank);
+      const craft = cloneEnemyTank((bossTankIndices(map).includes(index)||superTankIndices(map).includes(index))&&boss?boss:tank);
       this.scene.add(craft.root);
       return craft;
     });

@@ -1,3 +1,4 @@
+import {cloakLayers} from '../simulation/cloak.js';
 import {gridSpeedNotice} from '../../shared/simulation/cycle-speed-ramp.js';
 import {CycleRoster} from './cycle-roster.js';
 import {LIGHT_CYCLES} from '../../shared/simulation/config/light-cycles.js';
@@ -292,7 +293,7 @@ export class HudPresenter {
     // Radar runs on a timer (4 minutes); cloak lasts until Clu fires.
     for(const [kind,key,label] of POWER_UP_LINES)if(kind==='radar'?radarActive(run):effectActive({time:run.time,[key]:(flown??run)[key]},key)){
       const left=(flown??run)[key]-run.time;
-      lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:`${label} · UNTIL YOU ${flown?'STOMP':'FIRE'}`]);
+      lines.push([kind,Number.isFinite(left)?`${label} · ${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`:cloakLayers(flown??run)>1?`${label} X${cloakLayers(flown??run)} · ONE PER ${flown?'STOMP':'SHOT'}`:`${label} · UNTIL YOU ${flown?'STOMP':'FIRE'}`]);
     }
     // The MCP has called every program to its tower (src/simulation/mcp-alarm.js).
     if(alarmRaised(run)&&!run.won&&!run.crushed){

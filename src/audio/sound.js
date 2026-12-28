@@ -1,3 +1,4 @@
+import {ACCESS_TYPING,typedSounds} from './access-typing.js';
 import {playPowerUp,playTankWake,POWER_UP_SOUND} from './power-up-sounds.js';
 import {playLift,LIFT_SOUND} from './lift-sound.js';
 import {lowPowerDevice} from '../rendering/low-power.js';
@@ -62,7 +63,6 @@ const files = [
   'data-ring-close',
   'data-ring-open',
 ];
-const keyFiles = Array.from({ length: 4 }, (_, i) => 'terminal-key-' + (i + 1));
 // Film-derived stereo samples; synthesis remains available when a file fails.
 export class Sound {
   constructor(world = DEFAULT_WORLD) {
@@ -73,7 +73,6 @@ export class Sound {
     this.quiet = false; // while Clu speaks to Bit (src/app/bit-talk.js)
     this.volume = 0.45;
     this.samples = {};
-    this.keySamples = {};
     this.sampleErrors = [];
     this.sources = new Set();
   }
@@ -221,7 +220,7 @@ export class Sound {
   }
   async loadSamples() {
     await Promise.all(
-      [...files, ...keyFiles, 'end-of-line', 'tower-guardian', ...Object.keys(mcpVoiceUrls), ...Object.keys(bitUrls)].map(async (name) => {
+      [...files, ...ACCESS_TYPING.beeps, ...ACCESS_TYPING.clicks, 'end-of-line', 'tower-guardian', ...Object.keys(mcpVoiceUrls), ...Object.keys(bitUrls)].map(async (name) => {
         try {
           const response = await fetch(
             mcpVoiceUrls[name] ? mcpVoiceUrls[name]
@@ -239,7 +238,7 @@ export class Sound {
           if (this.disposed) return;
           const buffer = await this.decoder().decodeAudioData(bytes);
           if (this.disposed) return;
-          (name.startsWith('terminal-key-') ? this.keySamples : this.samples)[name] = buffer;
+          this.samples[name] = buffer;
         } catch (e) {
           if (!this.disposed) this.sampleErrors.push(name + ': ' + e.message);
         }
@@ -397,6 +396,23 @@ export class Sound {
       this.lastImpact = run.time;
     }
   }
+  /** A character typed into the terminal, on the terminal's own quiet route. */
+  typeCharacter(character) {
+    if (!this.context || this.context.state !== 'running' || this.muted) return;
+    this.terminalClicks = (this.terminalClicks || 0) + 1;
+    for (const { name, gain: level } of typedSounds(character, this.lastTyped ??= {})) {
+      if (!this.samples[name]) continue;
+      const gain = this.context.createGain();
+      gain.gain.value = this.volume * level;
+      gain.connect(this.context.destination);
+      const key = this.source(this.samples[name], gain);
+      key.onended = () => {
+        key.disconnect();
+        gain.disconnect();
+        this.sources.delete(key);
+      };
+    }
+  }
   terminalTone(type) {
     // Access feedback may be scheduled during the trusted gesture's resume.
     if (!this.context || this.context.state === 'closed' || this.muted ||
@@ -406,23 +422,6 @@ export class Sound {
       access = type === 'access',
       duration = access ? 0.18 : 0.035;
     if (!access) this.terminalClicks = (this.terminalClicks || 0) + 1;
-    if (!access && Object.keys(this.keySamples).length) {
-      const keys = Object.keys(this.keySamples),
-        index =
-          (this.lastKeyIndex + 1 + Math.floor(Math.random() * Math.max(1, keys.length - 1))) %
-          keys.length;
-      this.lastKeyIndex = Number.isFinite(index) ? index : 0;
-      const gain = c.createGain();
-      gain.gain.value = this.volume * 0.16;
-      gain.connect(c.destination);
-      const click = this.source(this.keySamples[keys[this.lastKeyIndex]], gain);
-      click.onended = () => {
-        click.disconnect();
-        gain.disconnect();
-        this.sources.delete(click);
-      };
-      return;
-    }
     const tone = c.createOscillator(),
       gain = c.createGain();
     // Separate quiet UI route: game ambience stays muted behind the terminal.

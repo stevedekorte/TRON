@@ -1,8 +1,15 @@
 import {createOutlineMaze} from './outline-maze.js';
 import {cutNotches} from './high-road.js';
-import {SHAPES,BLUEPRINT_SIZE,METERS_PER_PIXEL} from './labyrinth-outlines.js';
+import {POCKETS} from './pockets.js';
+import {SHAPES as TRACED,BLUEPRINT_SIZE,METERS_PER_PIXEL} from './labyrinth-outlines.js';
 import {MCP_TOWER_COLLISION} from './mcp-tower-collision.js';
 import {MCP_TOWER_SCALE,MCP_PLINTH,plinthWalls,plinthHeight,plinthGroundHit,plinthNormal} from './mcp-plinth-ground.js';
+// The two closed rooms were traced a pixel askew: square, so that a lift fits a side of theirs (high-road.js).
+const squared=([a,b,c,d])=>{const x0=(a[0]+d[0])/2,x1=(b[0]+c[0])/2,y0=(a[1]+b[1])/2,y1=(c[1]+d[1])/2;return [[x0,y0],[x1,y0],[x1,y1],[x0,y1]];};
+const pixel=([x,s])=>[BLUEPRINT_SIZE[0]/2+x/METERS_PER_PIXEL,BLUEPRINT_SIZE[1]/2-s/METERS_PER_PIXEL];
+const contains=(ring,[x,y])=>ring.reduce((inside,[ax,ay],i)=>{const [bx,by]=ring[(i+1)%ring.length];return (ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax?!inside:inside;},false);
+const CARVED=POCKETS.flatMap(({carved})=>{if(!carved)return [];const [x0,x1,s0,s1]=carved;return [[[x0,s0],[x1,s0],[x1,s1],[x0,s1]].map(pixel)];});
+const SHAPES=TRACED.map(shape=>({...shape,holes:[...shape.holes.map(h=>h.length===4?squared(h):h),...CARVED.filter(ring=>ring.every(p=>contains(shape.outline,p)))]}));
 // Measured center of the circular courtyard in the source blueprint, not image center.
 const COURTYARD_PIXEL=[724,514];
 // The MCP's tower stands in the courtyard (src/rendering/mcp-tower.js). Tanks can

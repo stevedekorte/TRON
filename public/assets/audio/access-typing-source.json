@@ -1,0 +1,77 @@
+{
+  "source": "Tron.1982.2160p.UHD.BDRip.HEVC.10bit.DV.HDR.TrueHD.7.1.Atmos-MUSHR00M.m4v",
+  "attribution": "TRON (1982), Walt Disney Productions; user-supplied film.",
+  "useConstraints": "Film soundtrack excerpts; no redistribution license supplied.",
+  "channel": "5.1 front center",
+  "beepFilters": "asplit=4[a0][a1][a2][a3];[a0]bandpass=f=1570:width_type=h:w=260,bandpass=f=1570:width_type=h:w=260[b0];[a1]bandpass=f=4710:width_type=h:w=260,bandpass=f=4710:width_type=h:w=260[b1];[a2]bandpass=f=7850:width_type=h:w=260,bandpass=f=7850:width_type=h:w=260[b2];[a3]bandpass=f=11000:width_type=h:w=300,bandpass=f=11000:width_type=h:w=300[b3];[b0][b1][b2][b3]amix=inputs=4:normalize=0",
+  "clickFilters": "highpass=f=700,highpass=f=700,lowpass=f=9000",
+  "gain": 12.41,
+  "clips": [
+    {
+      "file": "access-beep-1.wav",
+      "startSeconds": 239.725,
+      "seconds": 0.05,
+      "peak": 0.096
+    },
+    {
+      "file": "access-beep-2.wav",
+      "startSeconds": 240.01,
+      "seconds": 0.05,
+      "peak": 0.084
+    },
+    {
+      "file": "access-beep-3.wav",
+      "startSeconds": 240.332,
+      "seconds": 0.05,
+      "peak": 0.08
+    },
+    {
+      "file": "access-beep-4.wav",
+      "startSeconds": 240.662,
+      "seconds": 0.056,
+      "peak": 0.138
+    },
+    {
+      "file": "access-beep-5.wav",
+      "startSeconds": 240.985,
+      "seconds": 0.07,
+      "peak": 0.102
+    },
+    {
+      "file": "access-click-1.wav",
+      "startSeconds": 230.43,
+      "seconds": 0.07,
+      "peak": 0.486
+    },
+    {
+      "file": "access-click-2.wav",
+      "startSeconds": 231.105,
+      "seconds": 0.07,
+      "peak": 0.249
+    },
+    {
+      "file": "access-click-3.wav",
+      "startSeconds": 231.393,
+      "seconds": 0.07,
+      "peak": 0.233
+    },
+    {
+      "file": "access-click-4.wav",
+      "startSeconds": 232.997,
+      "seconds": 0.024,
+      "peak": 0.731
+    },
+    {
+      "file": "access-click-5.wav",
+      "startSeconds": 233.5,
+      "seconds": 0.07,
+      "peak": 0.8
+    },
+    {
+      "file": "access-click-6.wav",
+      "startSeconds": 238.687,
+      "seconds": 0.046,
+      "peak": 0.549
+    }
+  ]
+}

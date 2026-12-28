@@ -108,7 +108,7 @@ export function startOutings(run,active){
  if(run.time<run.nextOuting)return;
  run.nextOuting=run.time+OUTING.retrySeconds;
  const out=active.filter(e=>e.outing);if(out.length>=OUTING.most)return;
- const world=worldFor(run),i=Math.floor(random(run)*run.lifts.length);
+ const world=worldFor(run),open=liftsOf(world).flatMap((f,i)=>f.source.LIFT.pocket?[]:[i]),i=open[Math.floor(random(run)*open.length)];   // not into the walled-off places
  if(out.some(e=>e.outing.lift===i)||!prepareTops(world)[i].size)return;
  const {foot}=spotsOf(world)[i],e=active.filter(e=>idle(run,e)&&gap(e,foot)<OUTING.reachMeters).sort((a,b)=>gap(a,foot)-gap(b,foot))[0];
  if(!e)return;

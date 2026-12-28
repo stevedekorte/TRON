@@ -134,6 +134,19 @@ function clearOldChamber(root){
   g.setIndex(keep);
  });
 }
+// The ground before the gate is thin layers, 6 cm apart, which the depth buffer cannot tell apart from
+// some hundred metres off. They are drawn from the lowest up, after the maze's floor, and the lowest leaves
+// no depth of its own: the paving over it always covers it. The offsets, in steps of the depth buffer,
+// keep them clear of the maze's floor. (By the name of the mesh, or of its material.)
+const GROUND_LAYERS=Object.freeze({MCP_Interior_Circuit:1,'MCP chamber':2,MCP_Approach:2,MCP_Detail_ApproachJoint:3,MCP_Detail_ApproachLight:3});
+const LAYER_STEPS=4;
+function orderGroundLayers(root){
+ root.traverse(o=>{
+  const layer=!Array.isArray(o.material)&&(GROUND_LAYERS[o.name]??GROUND_LAYERS[o.material?.name]);if(!layer)return;
+  o.renderOrder=layer*.1;
+  Object.assign(o.material,{polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-layer*LAYER_STEPS,depthWrite:layer>1});
+ });
+}
 export class McpTowers{
  constructor(){this.towers=[];this.frustum=new T.Frustum();this.matrix=new T.Matrix4();this.sphere=new T.Sphere();this.eye=new T.Vector3();}
  static async create(scene,world){
@@ -149,6 +162,7 @@ export class McpTowers{
    root.scale.setScalar(scale);actualSize.scale.setScalar(1/scale);root.add(actualSize);
    clearOldChamber(root);
    const chamber=createMcpChamber();actualSize.add(chamber);
+   orderGroundLayers(root);
    root.getObjectByName('MCP_Shield')?.scale.setScalar(1/scale);
    let body;
    root.traverse(o=>{

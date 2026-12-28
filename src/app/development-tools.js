@@ -161,7 +161,7 @@ export function createDevelopmentTools({
         mcpBeamSound: sound.beamEmitter?{gain:+sound.beamEmitter.gain.gain.value.toFixed(3),playing:!!sound.beamSample}:null,
         mcpVoice: {playing:Object.keys(sound.samples).find(k=>k.startsWith('mcp-')&&sound.samples[k]===sound.mcpVoicePlaying?.buffer)??null,queued:(sound.mcpVoiceQueue??[]).map(q=>q.line)},
         audioNodes: sound.sources.size,
-        terminalSamples: Object.keys(sound.keySamples),
+        terminalSamples: Object.keys(sound.samples).filter(name=>name.startsWith('access-')),
         terminalClicks: sound.terminalClicks || 0,
         audioState: sound.context?.state,
         audioOutput: sound.outputLevel(),

@@ -1,19 +1,27 @@
 // The high road (Clu's game): lifts up to the tops of the maze's walls, and flat bridges
 // from wall to wall over the corridors between. Clu drives on the walls' tops; anything can
 // pass under a bridge. From any of the lifts all of it can be reached: the reward near the
-// front, and the wall over the MCP's gate.
+// front, and the wall over the MCP's gate. Two lifts more lead to tops of their own, and from
+// those and the eastern one others go down into places that no corridor reaches (pockets.js).
 // A lift is a piece cut out of a wall, open to one side, that sinks into the ground and comes
 // up again (moved by src/simulation/lifts.js). Up, the wall is whole.
 // Placed features (maze-world.js), one to a piece, in the central labyrinth's own coordinates (m; x, s; y up).
 import {createOutlineMaze} from './outline-maze.js';
 
 const TOP=54;   // the maze walls' height (outline-maze.js)
-const lift=(x0,x1,s0,s1,mouth)=>Object.freeze({x0,x1,s0,s1,mouth,top:TOP}),bridge=(x0,x1,s0,s1)=>Object.freeze({x0,x1,s0,s1,top:TOP,depth:2});
-/** `mouth`: the open side (N is +s, E is +x), in the wall's face. Each is 16 m wide and goes 20 m into the wall. */
+const lift=(x0,x1,s0,s1,mouth,more)=>Object.freeze({x0,x1,s0,s1,mouth,top:TOP,...more}),bridge=(x0,x1,s0,s1)=>Object.freeze({x0,x1,s0,s1,top:TOP,depth:2});
+/** `mouth`: the open side (N is +s, E is +x), in the wall's face. Each goes 20 m into the wall, and is 16 m wide,
+ * or 20 where Clu comes in a super tank: with its turret turned aside, its barrels need the room. */
 export const LIFTS=Object.freeze([
  lift(353.6,369.6,-1051.2,-1031.2,'S'),    // straight ahead of Clu's start
  lift(800.8,820.8,-496,-480,'E'),          // in the east of the maze
  lift(-1048,-1032,-452,-432,'N'),          // in the west
+ lift(618,638,487.2,507.2,'S'),            // in the north-east
+ lift(-957.6,-937.6,846,866,'W'),          // in the north-west
+ // Down into the walled-off places: only Clu takes these.
+ lift(725,745,-295,-275,'E',{pocket:'yard'}),
+ lift(643.6,663.6,556,576,'E',{pocket:'long room'}),
+ lift(-911.2,-891.2,886,906,'N',{pocket:'small room'}),
 ]);
 /** 14 m wide; each goes a metre onto the walls at its ends. */
 export const BRIDGES=Object.freeze([
@@ -83,19 +91,23 @@ export function highRoadFeatures(instances){
  const pieces=[...LIFTS.map((r,i)=>({id:i?`highRoad:lift${i}`:'highRoad',source:liftSource(r)})),...BRIDGES.map((r,i)=>({id:`highRoad:bridge${i}`,source:bridgeSource(r)}))];
  return pieces.map((p,i)=>({id:p.id,kind:i?'highRoadPiece':'highRoad',source:i?p.source:{...p.source,PRIZE,WAY},x:m.x,s:m.s,angle:m.angle}));
 }
-/** Cuts rectangles (as LIFTS) out of the edges of outlines, given how to turn {x, s} into the outlines' own points. */
+/** Cuts rectangles (as LIFTS) out of the edges of outlines and of the holes in them, given how to turn {x, s} into the outlines' own points. */
 export function cutNotches(shapes,rects,toPoint){
  return rects.reduce((shapes,r)=>{
   const {x0,x1,s0,s1}=r,ends={S:[[x0,s0],[x1,s0],[x1,s1],[x0,s1]],N:[[x0,s1],[x1,s1],[x1,s0],[x0,s0]],E:[[x1,s0],[x1,s1],[x0,s1],[x0,s0]],W:[[x0,s0],[x0,s1],[x1,s1],[x1,s0]]}[r.mouth];
   const [p,q,q2,p2]=ends.map(([x,s])=>toPoint({x,s}));let cut=false;   // the mouth's two ends, then the back
   const next=shapes.map(shape=>{
-   const o=shape.outline,i=cut?-1:o.findIndex((a,i)=>{
-    const b=o[(i+1)%o.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
-    return [p,q].every(([x,y])=>{const t=((x-a[0])*dx+(y-a[1])*dy)/l;return Math.abs((x-a[0])*dy-(y-a[1])*dx)/l<.01&&t>0&&t<l;});
-   });
-   if(i<0)return shape;
-   cut=true;const near=([x,y])=>Math.hypot(x-o[i][0],y-o[i][1]);
-   return {...shape,outline:[...o.slice(0,i+1),...(near(p)<near(q)?[p,p2,q2,q]:[q,q2,p2,p]),...o.slice(i+1)]};
+   const notched=o=>{
+    const i=cut?-1:o.findIndex((a,i)=>{
+     const b=o[(i+1)%o.length],dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);
+     return [p,q].every(([x,y])=>{const t=((x-a[0])*dx+(y-a[1])*dy)/l;return Math.abs((x-a[0])*dy-(y-a[1])*dx)/l<.01&&t>0&&t<l;});
+    });
+    if(i<0)return o;
+    cut=true;const near=([x,y])=>Math.hypot(x-o[i][0],y-o[i][1]);
+    return [...o.slice(0,i+1),...(near(p)<near(q)?[p,p2,q2,q]:[q,q2,p2,p]),...o.slice(i+1)];
+   };
+   const outline=notched(shape.outline),holes=shape.holes?.map(notched);
+   return holes?{...shape,outline,holes}:{...shape,outline};
   });
   if(!cut)throw new Error(`No wall face at the lift's mouth: ${JSON.stringify(r)}`);
   return next;

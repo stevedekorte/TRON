@@ -25,7 +25,7 @@ export function bitHint(run){
  if(now<said.nextLook||now<said.nextAt)return null;
  said.nextLook=now+H.everySeconds;
  const say=(kind,word)=>{said.nextAt=now+H.gapSeconds;return {kind,word};};
- const tank=run.enemyTanks.find(e=>e.boss&&e.dormant&&e.state!=='destroyed'),cloaked=effectActive(run,'cloakUntil');
+ const tank=run.enemyTanks.filter(e=>e.boss&&e.dormant&&e.state!=='destroyed').sort((a,b)=>gap(run,a)-gap(run,b))[0],cloaked=effectActive(run,'cloakUntil');
  if(tank&&!run.boss&&gap(run,tank)<=H.superTankMeters){
   const word=cloaked?'yes':'no';
   if(!said.superTank[word]&&sees(run,tank)){said.superTank[word]=true;return say('superTank',word);}
