@@ -5,6 +5,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {tagRecognizerBlocks} from '../rendering/recognizer-blocks.js';
 import {shadedMaterial,SHADOW} from './shadow.js';
+import {foldTurn} from '../simulation/recognizer-dynamics.js';
 
 const SCALE=24.740407;                              // to 18.38 m wide, 15 m tall
 const TONE=[.0195,.044,.107],LINE=new T.Color(0x5480f7);
@@ -66,7 +67,7 @@ function legsOf(parts){
  });
 }
 function foldLegs(legs,fold){
- const t=Math.min(1,fold),k=t*t*(3-2*t);
+ const k=foldTurn(fold);
  for(const {side,own,middle} of legs)for(const {part} of own){
   q.setFromAxisAngle(axis.set(0,1,0),side*k*Math.PI);
   part.position.sub(middle).applyQuaternion(q).add(middle);part.position.x-=middle.x*k;part.position.z-=middle.z*k;part.quaternion.premultiply(q);

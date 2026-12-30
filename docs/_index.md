@@ -3877,3 +3877,11 @@ In RECOGNIZER a shell hit if it entered the box round the craft, half of which i
 - Clu's game already had separate regions for the head, crossbar and each leg (`src/simulation/hit-parts.js`); unchanged.
 
 Tests: `tests/unit/canyon-hull.test.js`.
+
+### The stomp's fold at the film's speed (December 30)
+
+Measured frame by frame on the Recognizer that comes down on Clu (0:06:45–0:06:46): the legs take 33 frames, 1.38 s, to turn half round. They set off gently, turn ever faster and stop dead as they meet, half round after 62% of the time. Every Recognizer now folds so, in both games (`LEG_FOLD` in `src/simulation/recognizer-dynamics.js`). Before: 0.3 s when flown by the player, 1.3 s for Clu's enemies, both slowing down at the end. Rapid fire still makes a flown one's quicker.
+
+The longer fold would let a tank drive out from under the player's Recognizer. So while its legs fold it keeps over a tank that was below when the stomp began, at up to 25 m/s, and drops on at the speed it then has; walls still stop it. Stomps from 22 m above 89 alert canyon tanks: 99% crush (97% before this change). With no tank below it stays where it is, as before.
+
+Tests: `tests/unit/leg-fold.test.js`. `tests/browser/attack.mjs` times out waiting for an enemy's stomp, as it already did before this change.

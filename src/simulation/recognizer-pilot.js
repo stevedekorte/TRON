@@ -113,6 +113,7 @@ function tryMove(e,p){
 
 function stomp(run,e,dt){
  const floor=floorUnder(e);e.vx=e.vs=0;e.pilotSpeed=0;e.pilotSlide=0;e.pilotTurn=0;
+ const at=FLIGHT.follow(e,()=>under(run,e),dt);if(at)tryMove(e,at);
  const end=FLIGHT.stomping(e,dt,by=>{
   // Over a wall the drop ends on its top, harmlessly.
   if(!tryMove(e,{y:Math.max(floor,e.y-by)}))return 'stopped';
@@ -121,13 +122,19 @@ function stomp(run,e,dt){
  if(end==='landed')impact(run,e);
 }
 
+// Whether a stomp there crushes a tank, and the nearest it would.
+const beneath=(e,t,ground)=>!t.teleport&&t.state!=='destroyed'&&t.state!=='materializing'&&Math.hypot(t.x-e.x,t.s-e.s)<CRUSH.hitRadius+3.5&&!(t.groundY!=null&&Math.abs(t.groundY-ground)>4);
+function under(run,e){
+ const ground=groundAt(worldFor(e),e.x,e.s);let best=null;
+ for(const t of run.enemyTanks)if(beneath(e,t,ground)&&(!best||Math.hypot(t.x-e.x,t.s-e.s)<Math.hypot(best.x-e.x,best.s-e.s)))best=t;
+ return best;
+}
 // The stomp lands: enemy tanks under the feet are crushed.
 function impact(run,e){
  const ground=groundAt(worldFor(e),e.x,e.s);let struck=false;
  run.events.push({type:'hit',subject:'surface',x:e.x,y:ground+.2,s:e.s,normal:{x:0,y:1,z:0},source:'stomp'});
  for(const t of run.enemyTanks){
-  if(t.teleport||t.state==='destroyed'||t.state==='materializing')continue;
-  if(Math.hypot(t.x-e.x,t.s-e.s)>=CRUSH.hitRadius+3.5||t.groundY!=null&&Math.abs(t.groundY-ground)>4)continue;
+  if(!beneath(e,t,ground))continue;
   struck=true;t.health=0;t.state='destroyed';t.canSee=false;t.memory=null;run.kills++;
   run.events.push({type:'destroyed',subject:'enemyTank',id:t.id,x:t.x,y:groundUnder(t),s:t.s,yaw:t.yaw,turretYaw:t.turretYaw,vx:0,vs:0,hit:{x:t.x,y:ground+2,z:-t.s},source:'stomp'});
  }

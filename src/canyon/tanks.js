@@ -9,7 +9,7 @@ import {misjudged} from '../simulation/enemy-fire.js';
 import {aimingDistance,TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation/tank-gunner.js';
 import {stabilizeTurret} from '../simulation/turret.js';
 import {intercept} from '../simulation/intercept.js';
-import {wound,repair} from './flight.js';
+import {keepOver,wound,repair} from './flight.js';
 import {inside} from './bridges.js';
 
 export const TANKS=Object.freeze({
@@ -133,8 +133,9 @@ export class TankForce{
   }
  }
  step(around,e,dt){
-  this.hull?.follow(e);
   if(this.known.size!==around.pieces.size||[...around.pieces.keys()].some(id=>!this.known.has(id)))this.sync(around);
+  keepOver(around,e,()=>this.under(e),dt);
+  this.hull?.follow(e);
   for(const t of this.tanks.values()){
    if(t.falling)continue;   // with a part of its bridge (rubble.js)
    const dx=e.x-t.x,ds=e.s-t.s,distance=Math.hypot(dx,ds);if(distance>TANKS.sees*1.5&&!t.last)continue;
@@ -193,8 +194,15 @@ export class TankForce{
   // Never off its run: a bridge has edges.
   const to=alongRun(t.run,{x:t.x-Math.sin(t.yaw)*t.speed*dt,s:t.s+Math.cos(t.yaw)*t.speed*dt});t.x=to.x;t.s=to.s;t.on=to.on;
  }
+ /** The highest tank a stomp from here would come down on, or null. */
+ under(e){
+  let best=null;for(const t of this.tanks.values())if(!t.falling&&t.y<=e.y-CRAFT.halfHeight+1&&(!best||t.y>best.y)&&this.covers(e,t,e.x-t.x,e.s-t.s))best=t;return best;
+ }
  crushes(e,t,dx,ds){
   if(e.lost||e.apart)return false;const feet=e.y-CRAFT.halfHeight-t.y;if(feet<-1||feet>TANKS.crush.above)return false;
+  return this.covers(e,t,dx,ds);
+ }
+ covers(e,t,dx,ds){
   const across=dx*Math.cos(e.yaw)+ds*Math.sin(e.yaw),along=-dx*Math.sin(e.yaw)+ds*Math.cos(e.yaw);
   return Math.abs(across)<CRAFT.halfWidth+TANKS.size.halfWidth*.5&&Math.abs(along)<CRAFT.halfDepth+TANKS.size.halfLength;
  }

@@ -6,6 +6,11 @@
 // `input`: {throttle, steer, strafe (sideways, + right), lift}: -1 to 1.
 import {clamp} from '../game/config.js';
 
+// The legs' fold before a stomp, as in the film's first one, over Clu (0:06:45–0:06:46): 33 frames.
+// They set off gently, turn ever faster and stop dead as they meet; half round after 62% of the time.
+export const LEG_FOLD=Object.freeze({seconds:1.38,quickening:1.45});
+/** How far round the legs are, 0–1, when `fold` (0–1) of the time has passed. */
+export const foldTurn=fold=>clamp(fold,0,1)**LEG_FOLD.quickening;
 export const RECOGNIZER_FLIGHT=Object.freeze({
  maxSpeed:45,reverseSpeed:10,acceleration:28,drag:.6,stopSpeed:.5,   // m/s, m/s, m/s², 1/s; coasting slower than this is standing still
  turboSpeed:2.5,turboAcceleration:2.5,turboEase:45,                  // times the normal; back to it after a turbo, m/s²
@@ -13,7 +18,8 @@ export const RECOGNIZER_FLIGHT=Object.freeze({
  strafeSpeed:16,strafeResponse:2.6,                                   // m/s; 1/s
  climbRate:18,climbResponse:4,                                       // m/s; 1/s
  lean:Object.freeze({roll:.34,pitch:.16,response:2.6}),              // rad, into turns and with thrust; 1/s: no rocking. Strafing leaves it level
- stomp:Object.freeze({foldSeconds:.3,dropAcceleration:85,holdSeconds:.5,unfoldSeconds:.5}),
+ // While its legs fold it keeps over the tank it was over when it began, and drops on as it then moves, at up to `followSpeed`, m/s: as the film's glides on.
+ stomp:Object.freeze({foldSeconds:LEG_FOLD.seconds,dropAcceleration:85,holdSeconds:.5,unfoldSeconds:.5,followSpeed:25}),
 });
 export class RecognizerFlight{
  constructor(settings={}){const {lean,stomp,...rest}=RECOGNIZER_FLIGHT;Object.assign(this,rest,{leaning:lean,stomp},settings);Object.freeze(this);}
@@ -42,6 +48,14 @@ export class RecognizerFlight{
  lean({roll=0,pitch=0},{rudder,speed,acceleration},dt,room=1){
   const L=this.leaning,k=1-Math.exp(-L.response*dt),pace=Math.min(1,Math.abs(speed)/this.maxSpeed),into=rudder*L.roll;
   return {roll:roll+(-into*pace*room-roll)*k,pitch:pitch+(-clamp(acceleration/this.acceleration,-1,1)*L.pitch*room-pitch)*k};
+ }
+ /** Where a craft whose legs fold is after a step, {x, s}, to keep over the tank found `under()` it as it began; null: where it was. It drops with the speed it then has. */
+ follow(craft,under,dt){
+  const st=craft.stomp;if(st?.phase==='drop'&&st.glide)return {x:craft.x+st.glide.x*dt,s:craft.s+st.glide.s*dt};if(st?.phase!=='fold')return null;
+  if(st.over===undefined){const tank=under();st.over=tank?{tank,dx:craft.x-tank.x,ds:craft.s-tank.s}:null;}
+  if(!st.over)return null;
+  const {tank,dx,ds}=st.over,x=tank.x+dx-craft.x,s=tank.s+ds-craft.s,l=Math.hypot(x,s),k=Math.min(1,this.stomp.followSpeed*dt/(l||1));
+  st.glide={x:x*k/dt,s:s*k/dt};return {x:craft.x+x*k,s:craft.s+s*k};
  }
  /**
   * One step of a stomp: the legs fold, it drops, it stays a moment. `craft`: {stomp, fold, vy};

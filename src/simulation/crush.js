@@ -5,9 +5,10 @@ import {retireTarget} from './target-memory.js';
 import {advanceFlight,advanceYaw,advanceLift,FLIGHT,flightFor,directionalFlightSpeed} from './flight.js';
 import {clamp,RECOGNIZER_SCALE} from '../game/config.js';
 import {groundAt,groundUnder} from '../levels/ground.js';
+import {LEG_FOLD} from './recognizer-dynamics.js';
 
 // Meters and seconds; model-local distances track the rendered scale.
-export const CRUSH=Object.freeze({foldSeconds:1.3,dropAcceleration:85,recoverSpeed:22,cooldown:7,clearance:20*RECOGNIZER_SCALE,triggerDistance:8*RECOGNIZER_SCALE,soleHeight:22*RECOGNIZER_SCALE,hitRadius:11*RECOGNIZER_SCALE,maxCommitYawRate:.04});
+export const CRUSH=Object.freeze({foldSeconds:LEG_FOLD.seconds,dropAcceleration:85,recoverSpeed:22,cooldown:7,clearance:20*RECOGNIZER_SCALE,triggerDistance:8*RECOGNIZER_SCALE,soleHeight:22*RECOGNIZER_SCALE,hitRadius:11*RECOGNIZER_SCALE,maxCommitYawRate:.04});
 export function stompDuration(altitude){
   return CRUSH.foldSeconds+Math.sqrt(2*Math.max(0,altitude-CRUSH.soleHeight)/CRUSH.dropAcceleration);
 }

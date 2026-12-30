@@ -85,7 +85,7 @@ test('Clu flies it, climbs, stomps an enemy tank and goes back to his tank',asyn
  Object.assign(e,{x:below.x,s:below.s,vx:0,vs:0,pilotSpeed:0});
  const enemy=createDormantTank({x:below.x+2,s:below.s,yaw:0,mazeId:0},0,run.world,Math.random);
  run.enemyTanks=[enemy];
- steps(run,{fire:true},.1);steps(run,{},3);
+ steps(run,{fire:true},.1);steps(run,{},4);
  assert.equal(enemy.state,'destroyed');
  assert.ok(run.events.length>=0);
  // Leave: back in the tank; the Recognizer stays, parked.

@@ -82,7 +82,7 @@ function gapBetween(p,q,f){
  return best;
 }
 /** Moves the craft out of anything it touches. Returns the push's direction, or null. `cutting`: a bridge it goes through is returned instead, {bridge, piece}. */
-function settle(around,e,cutting=false){
+export function settle(around,e,cutting=false){
  let push=null;
  for(let pass=0;pass<4;pass++){
   const p=wing(e,-1),q=wing(e,1);let deepest=null,slip=0;
@@ -158,6 +158,8 @@ function mend(around,e,dt){
  if(!e.apart.gather&&before<hang&&e.apart.time>=hang)e.events.push({type:'gather'});
  if(e.apart.time>=(e.apart.gather?HARM.lost.reform:HARM.apart.seconds+more))e.apart=null;
 }
+/** Its legs fold over the tank `under()` it as it began: it keeps with it, as far as the walls let it. */
+export function keepOver(around,e,under,dt){const at=flight.follow(e,under,dt);if(at){Object.assign(e,at);settle(around,e);}}
 /** Straight down, feet together, onto whatever is underneath. */
 function stomp(around,e,dt){
  e.speed=e.slide=e.turn=e.acceleration=0;Object.assign(e,flight.lean(e,{rudder:0,speed:0,acceleration:0},dt));

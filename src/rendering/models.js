@@ -1,3 +1,4 @@
+import {foldTurn} from '../simulation/recognizer-dynamics.js';
 import {tagRecognizerEye,configureRecognizerEye,RECOGNIZER_EYE} from './recognizer-eye.js';
 import {yieldToBrowser} from '../loading/yield-to-browser.js';
 import {createBossTank} from './boss-tank.js';
@@ -186,15 +187,15 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
   }
   const legs=[root.getObjectByName('left-leg'),root.getObjectByName('right-leg')];
   function pose(fold) {
-    const t=THREE.MathUtils.clamp(fold,0,1),smooth=t*t*(3-2*t);
+    const turned=foldTurn(fold);
     legs.forEach((leg,i)=>{
-      const side=i?1:-1,angle=side*smooth*Math.PI;
+      const side=i?1:-1,angle=side*turned*Math.PI;
       const {pivot:[px,pz],target:[tx,tz]}=leg.userData.fold;
       leg.rotation.y=angle;
       // Rotate around the leg's own centre (p − R·p) while that centre slides
       // in under the plate beneath the body.
       const c=Math.cos(angle),s=Math.sin(angle);
-      leg.position.set(px-(px*c+pz*s)+(tx-px)*smooth,0,pz-(-px*s+pz*c)+(tz-pz)*smooth);
+      leg.position.set(px-(px*c+pz*s)+(tx-px)*turned,0,pz-(-px*s+pz*c)+(tz-pz)*turned);
     });
   }
   const eye=configureRecognizerEye(material,eyeColor);
