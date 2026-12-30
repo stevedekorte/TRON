@@ -15,7 +15,7 @@ export const SOUND=Object.freeze({
  rumble:Object.freeze({idle:.25,full:.6,rate:[.85,1.1]}),
  turn:Object.freeze({from:.72,again:.4,pace:.35,gain:.75,every:1.1,pan:.45}),   // of full rudder; of full speed; s
  pass:Object.freeze({speed:15,gain:.8,every:.28,pan:.8,rate:[.95,1.35]}),
- crash:.95,scrape:.5,shot:.6,cannon:.7,stomp:.9,burst:.3,tank:.9,hearing:70,gather:.8,lost:.9,
+ crash:.95,scrape:.5,shot:.6,cannon:.7,stomp:.9,slice:.7,land:1,burst:.3,tank:.9,hearing:70,gather:.8,lost:.9,
 });
 /** Says when a hard turn begins: once to a turn, or again when it is held or reversed. */
 export class TurnCue{
@@ -51,6 +51,7 @@ export class CanyonSound{
   if(e.type==='break')this.play('crash',SOUND.crash*(.6+.4*e.strength),e.side*.4);
   if(e.type==='shot')this.play('scrape',SOUND.shot,e.side*.6,1.35);
   if(e.type==='lost'){this.play('crash',SOUND.lost);this.play('explosion',SOUND.lost,0,.85);}
+  if(e.type==='slice'){this.play('crash',SOUND.slice*(.6+.4*e.strength),0,1.35);this.play('scrape',SOUND.slice,0,.7);}
   if(e.type==='stomp')this.play('stomp',SOUND.stomp,0,.8);
   if(e.type==='gather')this.play('reform',SOUND.gather);
  }
@@ -59,6 +60,7 @@ export class CanyonSound{
   const dx=e.x-craft.x,ds=e.s-craft.s,d=Math.hypot(dx,ds),gain=SOUND.hearing/(SOUND.hearing+d),pan=.8*(dx*Math.cos(craft.yaw)+ds*Math.sin(craft.yaw))/Math.max(20,d);
   if(e.type==='fire')this.play('cannon',SOUND.cannon*gain,pan);
   if(e.type==='crush')this.play('tank',SOUND.tank,pan);
+  if(e.type==='land')this.play('stomp',SOUND.land*gain*(.5+.5*e.strength),pan,.6);
   if(e.type==='hit'&&!e.craft)this.play('scrape',SOUND.burst*gain,pan,1.6);
  }
  /** Each step: the craft, what it has just passed, and whether it is boosting. */

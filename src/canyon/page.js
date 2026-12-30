@@ -10,6 +10,8 @@ import {loadCraft,poseCraft} from './craft.js';
 import {CanyonShadows} from './shadow.js';
 import {CanyonSound} from './sound.js';
 import {Shards} from './shards.js';
+import {Rubble} from './rubble.js';
+import {RubbleView} from './rubble-view.js';
 import {CanyonMusic} from './music.js';
 import {TankForce} from './tanks.js';
 import {loadTanks,TankView} from './tank-view.js';
@@ -34,7 +36,7 @@ setErrorContext(()=>({game:'recognizer',mode:frames?'running':'loading',gpu:desc
 renderer.domElement.addEventListener('webglcontextlost',()=>reportError('context-lost','WebGL context lost'));
 
 const craftModel=await loadCraft(craftUrl),model=craftModel.root;scene.add(model);
-const shards=new Shards(craftModel.parts);
+const shards=new Shards(craftModel.parts),rubble=new Rubble(),rubbleView=new RubbleView(scene);
 const shadows=new CanyonShadows(renderer,scene),sound=new CanyonSound(),music=new CanyonMusic(sound),tankView=new TankView(scene,await loadTanks(),model),glow=new GlowOverlay(renderer);
 
 // From the menu it stands in a frame there; ESC then goes back.
@@ -57,7 +59,7 @@ function load(limit){
 }
 let runs=0;
 function start(value,withOpening=true){
- runs++;shards.reset();
+ runs++;shards.reset();rubble.clear();
  for(const m of meshes.values()){scene.remove(m);disposePiece(m);}meshes.clear();
  seed=value>>>0;around=new Surroundings(seed);craft=createCraft(startOf(seed));force=new TankForce(seed);pilot=null;auto=false;origin={x:craft.x,s:craft.s};previous={...craft};chase=new Chase(craft.yaw);stompQueued=false;trail=[];
  load(Infinity);if(!embedded)history.replaceState(null,'',`?seed=${seed}`);
@@ -84,7 +86,7 @@ const KEYS={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'
 // Y: what the keys do, as in Clu's game. Any key or click puts it away.
 const HELP=[
  ['FLYING','WASD OR ARROWS / FLY','J/L / STRAFE','I/K / CLIMB, DESCEND','SHIFT / HOLD TURBO','SPACE / STOMP'],
- ['TANKS','COME DOWN ON ONE / CRUSH IT, REPAIR'],
+ ['TANKS','COME DOWN ON ONE / CRUSH IT, REPAIR','FLY YOUR LEGS THROUGH A BRIDGE / DROP THE TANK ON IT'],
  ['MORE','M / MAP','P / AUTOMATIC PILOT','N / NEW CANYON','O / SOUND','SHIFT+B / SAVE A PICTURE'],
  ['GAME',embedded?'ESC / HOME':'ESC / PAUSE'],
 ];
@@ -120,10 +122,13 @@ function step(){
  }
  fly(around,craft,auto?pilot.steer(craft):{throttle:axis('forward','back'),steer:axis('right','left'),strafe:axis('strafeRight','strafeLeft'),lift:axis('up','down'),turbo:held.has('turbo'),stomp:stompQueued},STEP);
  stompQueued=false;playing+=STEP;
+ rubble.step(around,craft,force,STEP);
  force.step(around,craft,STEP);
  shards.step(around,craft,STEP);
  for(const e of force.events.splice(0)){sound.distant(e,craft);tankView.event(e,origin,around);}
+ for(const e of rubble.events.splice(0))sound.distant(e,craft);
  for(const e of craft.events.splice(0)){
+  if(e.type==='slice')for(const p of e.at)tankView.fragments.spawn({x:p.x-origin.x,y:p.y,s:p.s-origin.s});
   sound.event(e);if(e.type==='lost')tankView.lost(craft,origin,camera);
   if(e.type==='again'){   // a new craft, in the last chamber
    previous={...craft};chase.reset(craft.yaw);trail=[];load(Infinity);if(auto){pilot=new Pilot(seed);pilot.at=[...craft.haven];}
@@ -142,6 +147,7 @@ function draw(alpha,dt){
  const c=chase.update(around,{x,s,y,yaw},dt),shake=craft.hit>0?craft.hit**2*.9:0,jolt=()=>(Math.random()-.5)*shake;
  camera.position.set(c.x-origin.x+jolt(),c.y+jolt(),-(c.s-origin.s)+jolt());
  forward.set(-c.bx,0,c.bs);look.copy(p).addScaledVector(forward,CAMERA.ahead);look.y=y+5;if(opening)openingView(opening.time,p,yaw,{position:camera.position.clone(),look:look.clone()},camera.position,look);camera.lookAt(look);
+ if(rubbleView.update(rubble,meshes,origin,alpha))shadows.invalidate();
  tankView.update(force,origin,dt);if(opening)tankView.dot.hide();else tankView.sight({...craft,x,y,s},force,around,origin,camera);shadows.update(p,forward);
  renderer.render(scene,camera);if(tankView.glows||frames<3)glow.render(scene,camera);   // at first too, to have its shaders ready
 }
@@ -178,5 +184,5 @@ renderer.setAnimationLoop(now=>{
  if(frames++%6===0)load(1);
  draw(carry/STEP,still?0:dt);sound.engine(craft,craft.turboRemaining>0,still||!!opening);music.update(opening?'opening':'flying',runs,still,dt);if(frames%10===0)hud();
 });
-if(import.meta.env.DEV)window.__canyon={get craft(){return craft;},get around(){return around;},get pilot(){return pilot;},renderer,toggleAuto,start,load,sound,music,camera,craftModel,shards,tankView,get force(){return force;},get chase(){return chase;},
+if(import.meta.env.DEV)window.__canyon={get craft(){return craft;},get around(){return around;},get pilot(){return pilot;},renderer,toggleAuto,start,load,sound,music,camera,craftModel,shards,rubble,tankView,get force(){return force;},get chase(){return chase;},
  get opening(){return opening;},get waiting(){return waiting;},begin,place(v){begin();Object.assign(craft,v);previous={...craft};chase.reset(craft.yaw);load(Infinity);}};

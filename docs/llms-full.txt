@@ -3796,6 +3796,17 @@ Asked for: taking a sleeping tank or super tank while cloaked should work, and a
 - From a Recognizer it is as before: land beside the tank and press Enter.
 - Checked: 155 sleeping tanks in 12 full games, driven up to cloaked: 154 taken; one was woken by a report on Clu just before. `tests/unit/super-tank.test.js`, `tests/browser/super-tank.mjs`.
 
+### RECOGNIZER goes through bridges (December 29, 2026)
+
+Asked for: as in the film, where Flynn's Recognizer cuts through a bridge with its legs and the part between them falls with a tank on it; larger things should still do much more damage.
+
+- **Legs** (`src/canyon/bridges.js`): flown at 14 m/s or more into a bridge that is below the body, the legs slice it for 6% of the craft's health. The 8.6 m between them falls whole, the bits under the legs are knocked out as they get there, the ends stay on their ledges and can be cut again.
+- **Body**: met with anything above the legs, the bridge is smashed over the craft's width and the craft comes apart, as from a wall at 60% of the speed. Slower, a bridge stops the craft as before. Walls, columns and blocks are unchanged.
+- **Tanks** (`src/canyon/rubble.js`): one on the falling section goes down with it and is lost on the floor, one under it is struck; both count as crushed and repair the craft. One met by a leg or the body is lost at once. One on an end stays there and keeps to it.
+- What has fallen stays; the craft rises over it. Bridges are whole again once the place has been left more than about 2 km behind.
+- Only in RECOGNIZER. In CLU the bridges are the way between the walls' tops and stay solid.
+- Checks: `tests/unit/canyon-bridges.test.js`, `tests/browser/canyon-bridges.mjs`.
+
 
 ---
 

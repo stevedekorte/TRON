@@ -24,13 +24,13 @@ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
 const root=new T.Matrix4(),inverse=new T.Matrix4(),rootQ=new T.Quaternion(),rootP=new T.Vector3(),one=new T.Vector3(1,1,1),euler=new T.Euler(),
  homeP=new T.Vector3(),pulling=new T.Vector3(),dq=new T.Quaternion(),v=new T.Vector3(),identity=new T.Quaternion();
 
-/** Solid things round the craft, for debris: how deep a point is in one, and the way out. */
-export function groundOf(around,e){
- const pieces=around.near(e.x,e.s,SHARDS.near),R=SHARDS.near,
+/** Solid things round a place (the craft) in the open, for debris: how deep a point is in one, and the way out. */
+export function groundOf(around,e,R=SHARDS.near){
+ const pieces=around.near(e.x,e.s,R),
   close=(ax,as,bx,bs)=>Math.min(ax,bx)<e.x+R&&Math.max(ax,bx)>e.x-R&&Math.min(as,bs)<e.s+R&&Math.max(as,bs)>e.s-R,
   solids=pieces.flatMap(p=>p.solids).filter(b=>close(Math.min(...b.points.map(p=>p.x)),Math.min(...b.points.map(p=>p.s)),Math.max(...b.points.map(p=>p.x)),Math.max(...b.points.map(p=>p.s)))).map(b=>{
-   const cx=b.points.reduce((n,p)=>n+p.x/4,0),cs=b.points.reduce((n,p)=>n+p.s/4,0);
-   return {y0:b.y0,y1:b.y1,sides:b.points.map((p,i)=>{const q=b.points[(i+1)%4],l=Math.hypot(q.x-p.x,q.s-p.s)||1;let nx=(q.s-p.s)/l,ns=-(q.x-p.x)/l;if((cx-p.x)*nx+(cs-p.s)*ns>0){nx=-nx;ns=-ns;}return {x:p.x,s:p.s,nx,ns};})};
+   const cx=b.points.reduce((n,p)=>n+p.x,0)/b.points.length,cs=b.points.reduce((n,p)=>n+p.s,0)/b.points.length;
+   return {y0:b.y0,y1:b.y1,sides:b.points.map((p,i)=>{const q=b.points[(i+1)%b.points.length],l=Math.hypot(q.x-p.x,q.s-p.s)||1;let nx=(q.s-p.s)/l,ns=-(q.x-p.x)/l;if((cx-p.x)*nx+(cs-p.s)*ns>0){nx=-nx;ns=-ns;}return {x:p.x,s:p.s,nx,ns};})};
   }),
   // The canyon's own walls have no thickness: what is beyond one, seen from the craft, is in it.
   walls=pieces.flatMap(p=>p.faces).filter(f=>f.y1>1e3&&close(f.ax,f.as,f.bx,f.bs));

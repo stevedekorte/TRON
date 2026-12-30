@@ -169,17 +169,19 @@ export function chamberArcs(c,step=Math.PI/24){
  return arcs;
 }
 
-/** What a piece is solid with: upright faces [{ax, as, bx, bs, y0, y1}]. */
+const run=(faces,points,y0,y1,closed=false,bridge=false,solid=null)=>points.forEach((p,i)=>{const q=points[i+1]??(closed?points[0]:null);if(q)faces.push({ax:p.x,as:p.s,bx:q.x,bs:q.s,y0,y1,bridge,solid});});
+/** The upright faces of blocks and bridges. */
+export function solidFaces(solids){const faces=[];for(const b of solids)run(faces,b.points,b.y0,b.y1,true,b.bridge,b);return faces;}
+/** What a piece is solid with: upright faces [{ax, as, bx, bs, y0, y1, bridge, solid: the block or bridge it is of}]. */
 export function facesOf(piece){
- const faces=[],run=(points,y0,y1,closed=false,bridge=false)=>points.forEach((p,i)=>{const q=points[i+1]??(closed?points[0]:null);if(q)faces.push({ax:p.x,as:p.s,bx:q.x,bs:q.s,y0,y1,bridge});});
+ const faces=solidFaces(piece.solids);
  if(piece.type==='canyon'){
   const reach=-(piece.ledge?.reach??0);
-  for(const side of [1,-1])run(offsetLine(piece.line,side,reach),-50,1e4);
+  for(const side of [1,-1])run(faces,offsetLine(piece.line,side,reach),-50,1e4);
  }else{
-  for(const arc of chamberArcs(piece))run(arc,-50,1e4);
-  if(piece.well)run(Array.from({length:24},(_,k)=>({x:piece.x+Math.cos(k*Math.PI/12)*piece.well.radius,s:piece.s+Math.sin(k*Math.PI/12)*piece.well.radius})),0,piece.well.collar,true);
+  for(const arc of chamberArcs(piece))run(faces,arc,-50,1e4);
+  if(piece.well)run(faces,Array.from({length:24},(_,k)=>({x:piece.x+Math.cos(k*Math.PI/12)*piece.well.radius,s:piece.s+Math.sin(k*Math.PI/12)*piece.well.radius})),0,piece.well.collar,true);
  }
- for(const b of piece.solids)run(b.points,b.y0,b.y1,true,b.bridge);
  return faces;
 }
 /** The pieces within `range` of a point: their ids and makers. */

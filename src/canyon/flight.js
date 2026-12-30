@@ -2,7 +2,8 @@
 // motion, what it runs into, and an automatic pilot. No rendering.
 import {RecognizerFlight,RECOGNIZER_FLIGHT} from '../simulation/recognizer-dynamics.js';
 import {startTurbo,stopTurbo,rechargeTurbo,useTurbo} from '../simulation/turbo.js';
-import {CANYON,CRAFT,piecesNear,facesOf,chamber,canyon,canyonsAt} from './generate.js';
+import {SLICE,planCut,inside as insideOutline} from './bridges.js';
+import {CANYON,CRAFT,piecesNear,facesOf,solidFaces,chamber,canyon,canyonsAt} from './generate.js';
 
 const flight=new RecognizerFlight({turboSpeed:2.2,turboAcceleration:2.2,turboEase:25});
 export const FLIGHT=Object.freeze({
@@ -25,7 +26,10 @@ export const HARM=Object.freeze({
 });
 /** The part of the endless canyon that exists now. */
 export class Surroundings{
- constructor(seed){this.seed=seed;this.pieces=new Map();}
+ constructor(seed){this.seed=seed;this.pieces=new Map();
+  this.cuts=[];     // bridges the craft has gone through in this step (rubble.js takes them)
+  this.rubble=[];   // what has come down: [{x, s, radius, top}]
+ }
  /** Makes what has come near and drops what is far. Returns {added, removed}. `limit`: how many to make at once. */
  update(x,s,limit=Infinity,load=FLIGHT.loadMeters,drop=FLIGHT.dropMeters){
   const keep=new Set(piecesNear(this.seed,x,s,drop).map(p=>p.id)),added=[],removed=[];
@@ -39,15 +43,16 @@ export class Surroundings{
   }
   return {added,removed};
  }
+ /** A bridge gives way to what is left of it. */
+ cut(piece,plan){
+  piece.solids=piece.solids.filter(b=>b!==plan.bridge).concat(plan.stubs);
+  piece.faces=piece.faces.filter(f=>f.solid!==plan.bridge).concat(solidFaces(plan.stubs));
+  this.cuts.push({...plan,piece});
+ }
  near(x,s,r){return [...this.pieces.values()].filter(({bounds:b})=>x+r>b.minX&&x-r<b.maxX&&s+r>b.minS&&s-r<b.maxS);}
 }
-export const createCraft=(at={x:0,s:0,yaw:0})=>({x:at.x,s:at.s,y:20,yaw:at.yaw??0,speed:0,slide:0,vy:0,turn:0,roll:0,pitch:0,acceleration:0,stomp:null,fold:0,landed:false,turboRemaining:0,turboCooldown:0,turboHeld:false,flown:0,hits:0,hit:0,health:1,apart:null,lost:0,shield:0,haven:at.haven??[0,0],events:[]});
+export const createCraft=(at={x:0,s:0,yaw:0})=>({x:at.x,s:at.s,y:20,yaw:at.yaw??0,speed:0,slide:0,vy:0,turn:0,roll:0,pitch:0,acceleration:0,stomp:null,fold:0,landed:false,turboRemaining:0,turboCooldown:0,turboHeld:false,flown:0,hits:0,hit:0,health:1,apart:null,lost:0,shield:0,through:null,haven:at.haven??[0,0],events:[]});
 
-function insideQuad(points,x,s){
- let sign=0;
- for(let i=0;i<4;i++){const a=points[i],b=points[(i+1)%4],k=Math.sign((b.x-a.x)*(s-a.s)-(b.s-a.s)*(x-a.x));if(k&&sign&&k!==sign)return false;sign||=k;}
- return true;
-}
 const wing=(e,k)=>({x:e.x+Math.cos(e.yaw)*CRAFT.halfWidth*k,s:e.s+Math.sin(e.yaw)*CRAFT.halfWidth*k});
 /** How low and high the craft's centre may be here, for what is under and over it. */
 export function clearHeights(around,e,gap=FLIGHT.floorGap){
@@ -56,9 +61,14 @@ export function clearHeights(around,e,gap=FLIGHT.floorGap){
  for(const piece of around.near(e.x,e.s,CRAFT.halfWidth)){
   if(piece.rubble&&Math.hypot(piece.x-e.x,piece.s-e.s)<piece.well.radius)low=Math.max(low,piece.rubble+CRAFT.halfHeight);
   for(const b of piece.solids){
-  if(!tips.some(p=>insideQuad(b.points,p.x,p.s)))continue;
+  if(e.through?.stubs.includes(b)||!tips.some(p=>insideOutline(b.points,p.x,p.s)))continue;
   if(e.y>(b.y0+b.y1)/2)low=Math.max(low,b.y1+CRAFT.halfHeight);else high=Math.min(high,b.y0-CRAFT.halfHeight);
   }
+ }
+ // Over what lies on the floor, rising to it in good time; a stomp comes down on it.
+ for(const r of around.rubble??[]){
+  const away=Math.max(0,Math.min(...tips.map(p=>Math.hypot(p.x-r.x,p.s-r.s)))-r.radius);
+  if(gap?away<30:!away)low=Math.max(low,r.top+gap*.3+CRAFT.halfHeight-away*.3);
  }
  return {low,high};
 }
@@ -71,12 +81,13 @@ function gapBetween(p,q,f){
  for(const [x,s] of [[f.ax,f.as],[f.bx,f.bs]])take(...at(p.x,p.s,q.x,q.s,x,s),x,s);
  return best;
 }
-/** Moves the craft out of anything it touches. Returns the push's direction, or null. */
-function settle(around,e){
+/** Moves the craft out of anything it touches. Returns the push's direction, or null. `cutting`: a bridge it goes through is returned instead, {bridge, piece}. */
+function settle(around,e,cutting=false){
  let push=null;
  for(let pass=0;pass<4;pass++){
   const p=wing(e,-1),q=wing(e,1);let deepest=null,slip=0;
   for(const piece of around.near(e.x,e.s,CRAFT.halfWidth+CRAFT.halfDepth))for(const f of piece.faces){
+   if(f.solid&&e.through?.stubs.includes(f.solid))continue;
    if(e.y-CRAFT.halfHeight>=f.y1-.01||e.y+CRAFT.halfHeight<=f.y0+.01)continue;
    const reach=CRAFT.halfWidth+CRAFT.halfDepth;
    if(Math.min(f.ax,f.bx)>e.x+reach||Math.max(f.ax,f.bx)<e.x-reach||Math.min(f.as,f.bs)>e.s+reach||Math.max(f.as,f.bs)<e.s-reach)continue;
@@ -86,6 +97,7 @@ function settle(around,e){
    const over=f.y1-(e.y-CRAFT.halfHeight),under=e.y+CRAFT.halfHeight-f.y0;
    if(over<FLIGHT.slip&&e.y+over<=FLIGHT.ceiling){slip=over+.02;continue;}
    if(f.y0>0&&under<FLIGHT.slip&&e.y-under>=CRAFT.halfHeight){slip=-under-.02;continue;}
+   if(cutting&&f.bridge&&e.speed>=SLICE.speed&&nx*Math.sin(e.yaw)-ns*Math.cos(e.yaw)>SLICE.into)return {bridge:f.solid,piece};
    if(!deepest||d<deepest.d)deepest={d,nx,ns};
   }
   if(slip&&!deepest){e.y+=slip;continue;}
@@ -94,6 +106,15 @@ function settle(around,e){
   e.x+=deepest.nx*(CRAFT.halfDepth-deepest.d+1e-4);e.s+=deepest.ns*(CRAFT.halfDepth-deepest.d+1e-4);push=deepest;
  }
  return push;
+}
+/** Through a bridge: the legs slice it at little cost; with the body it is a blow (bridges.js). */
+function goThrough(around,e,{bridge,piece}){
+ const plan=planCut(bridge,e),S=SLICE;around.cut(piece,plan);
+ const on=e.x*plan.way.x+e.s*plan.way.s;e.through={stubs:plan.stubs,way:plan.way,from:on+plan.from,to:on+plan.to};   // it doesn't rub on what it has just cut
+ const level=(bridge.y0+bridge.y1)/2,side=k=>({x:e.x+plan.way.s*k+plan.way.x*2,s:e.s-plan.way.x*k+plan.way.s*2,y:level});
+ e.events.push({type:'slice',body:plan.body,strength:Math.min(1,e.speed/FLIGHT.maxSpeed),at:[-6.5,6.5].map(side)});
+ if(plan.body)strike(e,e.speed*S.bodyBlow);else if(!e.shield&&!e.apart)wound(e,S.legHarm);
+ e.hit=Math.max(e.hit,.6);e.speed*=plan.body?S.bodyKeep:S.legKeep;
 }
 /** A blow of `speed` m/s into something on `side` (-1 left, 1 right). */
 /** How it is moving over the ground, m/s. */
@@ -163,11 +184,13 @@ export function fly(around,e,input,dt){
  e.slide=flight.strafe(e.slide,input,dt,control);
  const before=e.speed;e.speed=flight.speed(before,input,dt,{boosting,control});
  e.acceleration=(e.speed-before)/dt;Object.assign(e,flight.lean(e,{rudder:e.turn,speed:e.speed,acceleration:e.acceleration},dt));
+ if(e.through){const {way,from,to}=e.through,on=e.x*way.x+e.s*way.s;if(on<from-3||on>to+3)e.through=null;}
  const steps=Math.max(1,Math.ceil(Math.hypot(e.speed,e.slide)*dt/F.stepMeters));
  for(let i=0;i<steps;i++){
   const x=e.x,s=e.s,fx=-Math.sin(e.yaw),fs=Math.cos(e.yaw),d=e.speed*dt/steps,a=e.slide*dt/steps;   // (fs, -fx) is to its right
   e.x+=fx*d+fs*a;e.s+=fs*d-fx*a;
-  const push=settle(around,e);
+  let push=settle(around,e,true);
+  if(push?.bridge){goThrough(around,e,push);if(e.lost)return;push=settle(around,e);}
   if(push){
    // How squarely it meets the wall, with its flight and with its strafing.
    const across=-(fs*push.nx-fx*push.ns),into=-(fx*push.nx+fs*push.ns)*Math.sign(e.speed||1),beside=across*Math.sign(e.slide);

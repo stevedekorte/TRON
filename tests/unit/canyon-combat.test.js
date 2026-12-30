@@ -24,8 +24,9 @@ test('every bridge joins the two ledges: its ends on their faces, its top level 
  assert.ok(n>200,`${n}`);
 });
 test('hard blows break the craft up, it draws together, and after a few it is lost and begins again whole',()=>{
- const c=bridged(1982).find(high),b=c.solids.find(b=>b.bridge),around=new Surroundings(1982),e=facing(b,60,b.y1);
- around.update(e.x,e.s);e.speed=44;const kinds=[];let most=0,lowest=1;
+ const c=bridged(1982).find(high),b=c.solids.find(b=>b.bridge),around=new Surroundings(1982),e=facing(b,30,14);
+ around.update(e.x,e.s);e.speed=44;e.yaw+=1.35;   // at the canyon's wall
+const kinds=[];let most=0,lowest=1;
  for(let i=0;i<60*6;i++){fly(around,e,{throttle:i<60?1:0},1/60);if(e.apart)most=Math.max(most,gathering(e));lowest=Math.min(lowest,e.health);kinds.push(...e.events.splice(0).map(v=>v.type));}
  assert.deepEqual(kinds.filter(k=>k!=='graze'),['break','gather']);assert.ok(most>.9);assert.equal(e.apart,null);assert.ok(lowest<.6&&lowest>.3,`${lowest}`);
  let blows=1;while(!e.lost){e.shield=0;strike(e,40,1);blows++;}

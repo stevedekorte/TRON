@@ -3,6 +3,7 @@
 // the other nearly black, a pale floor crossed by dark bands, thin bright edges, and dark
 // into the distance. One mesh and one set of lines to a piece, in its own coordinates.
 import * as T from 'three';
+import {middleOf} from './bridges.js';
 import {CANYON,offsetLine,chamberArcs} from './generate.js';
 import {shadedMaterial,SHADOW} from './shadow.js';
 import {seededRandom} from '../game/random.js';
@@ -14,7 +15,7 @@ const TINTS=[[0x44607a,0x54789a,0x294656,0x070a10],[0x3a4a78,0x4a62a0,0x20386a,0
 const BANK=26;                                       // of the land behind a crest, m
 
 class Builder{
- constructor(origin,tint){this.o=origin;this.positions=[];this.normals=[];this.normal=[0,1,0];this.colors=[];this.lines=[];this.tones=TINTS[0].map((c,i)=>c.clone().lerp(TINTS[1][i],tint));this.c=new T.Color();}
+ constructor(origin,tint){this.o=origin;this.slabs=new Map();this.positions=[];this.normals=[];this.normal=[0,1,0];this.colors=[];this.lines=[];this.tones=TINTS[0].map((c,i)=>c.clone().lerp(TINTS[1][i],tint));this.c=new T.Color();}
  p({x,s},y){return [x-this.o.x,y,-(s-this.o.s)];}
  tone(nx,ny,nz){
   this.normal=[nx,ny,nz];
@@ -24,6 +25,8 @@ class Builder{
  }
  tri(a,b,c,color){for(const v of [a,b,c]){this.positions.push(...v);this.normals.push(...this.normal);this.colors.push(color.r,color.g,color.b);}}
  quad(a,b,c,d,color){this.tri(a,b,c,color);this.tri(a,c,d,color);}
+ /** Any convex outline, level. */
+ sheet(points,y,color){for(let i=2;i<points.length;i++){this.normal=[0,color===this.tones[3]?-1:1,0];this.tri(this.p(points[0],y),this.p(points[i-1],y),this.p(points[i],y),color);}}
  flat(a,b,c,d,y,color){this.normal=[0,color===this.tones[3]?-1:1,0];this.quad(this.p(a,y),this.p(b,y),this.p(c,y),this.p(d,y),color);}
  line(a,b){this.lines.push(...a,...b);}
  edge(a,ya,b,yb){this.line(this.p(a,ya),this.p(b,yb));}
@@ -33,9 +36,9 @@ class Builder{
   this.quad(this.p(a,y0),this.p(b,y0),this.p(b,y1),this.p(a,y1),this.tone(nx/l,0,-ns/l));
  }
  block({points,y0,y1}){
-  const c={x:(points[0].x+points[2].x)/2,s:(points[0].s+points[2].s)/2};
-  points.forEach((a,i)=>{const b=points[(i+1)%4];this.wall(a,b,y0,y1,{x:(a.x+b.x)/2-c.x,s:(a.s+b.s)/2-c.s});this.edge(a,y1,b,y1);if(y0>0)this.edge(a,y0,b,y0);this.edge(a,y0,a,y1);});
-  this.flat(...points,y1,this.tones[1]);if(y0>0)this.flat(...points,y0,this.tones[3]);
+  const c=middleOf(points);
+  points.forEach((a,i)=>{const b=points[(i+1)%points.length];this.wall(a,b,y0,y1,{x:(a.x+b.x)/2-c.x,s:(a.s+b.s)/2-c.s});this.edge(a,y1,b,y1);if(y0)this.edge(a,y0,b,y0);this.edge(a,y0,a,y1);});
+  this.sheet(points,y1,this.tones[1]);if(y0)this.sheet(points,y0,this.tones[3]);
  }
  /** A lump of rubble: a skewed box, turned any way. */
  chunk(at,y,half,turn,skew){
@@ -51,7 +54,7 @@ class Builder{
   g.setAttribute('position',new T.Float32BufferAttribute(this.positions,3));g.setAttribute('normal',new T.Float32BufferAttribute(this.normals,3));g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3));
   l.setAttribute('position',new T.Float32BufferAttribute(this.lines,3));
   const lines=new T.LineSegments(l,materials.line);lines.renderOrder=1;const mesh=new T.Mesh(g,materials.face);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh,lines);
-  root.userData={origin:this.o,triangles:this.positions.length/9};return root;
+  root.userData={origin:this.o,slabs:this.slabs,triangles:this.positions.length/9};return root;
  }
 }
 const materials={
@@ -113,7 +116,7 @@ function canyonMesh(c){
    B.edge(at(j,0),.08,at(j,1),.08);
   }
  }
- for(const b of c.solids)B.block(b);
+ for(const b of c.solids){const from=[B.positions.length,B.lines.length];B.block(b);if(b.bridge)B.slabs.set(b,{from,to:[B.positions.length,B.lines.length]});}
  return B.object();
 }
 function chamberMesh(c){
@@ -162,5 +165,17 @@ function heap(B,c){
   B.chunk({x:c.x+Math.cos(a)*d,s:c.s+Math.sin(a)*d},top-(i%3?0:1.5),[size*(.7+r()*.9),size*(.25+r()*.5),size*(.6+r()*.6)],turn,.45+.55*r());
  }
 }
+/** Takes a bridge, or what was left of one, out of a canyon's mesh. */
+export function hideSlab(root,b){
+ const {slabs}=root.userData,at=slabs.get(b);if(!at)return;slabs.delete(b);
+ if(Array.isArray(at)){for(const o of at){root.remove(o);o.geometry.dispose();}return;}
+ root.children.slice(0,2).forEach((o,i)=>{const p=o.geometry.attributes.position;p.array.fill(0,at.from[i],at.to[i]);p.addUpdateRange(at.from[i],at.to[i]-at.from[i]);p.needsUpdate=true;});
+}
+/** Adds what is left of a bridge. */
+export function addSlab(root,b,tint){
+ const B=new Builder(root.userData.origin,tint);B.block(b);const parts=[...B.object().children];root.add(...parts);root.userData.slabs.set(b,parts);
+}
+/** A piece of a bridge by itself, about its own middle. */
+export function looseSlab(points,half,tint){const B=new Builder({x:0,s:0},tint);B.block({points,y0:-half,y1:half});return B.object();}
 export const pieceMesh=piece=>piece.type==='canyon'?canyonMesh(piece):chamberMesh(piece);
 export function disposePiece(root){for(const o of root.children)if(o.geometry&&!o.geometry.userData.shared)o.geometry.dispose();}

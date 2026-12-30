@@ -36,7 +36,7 @@ export class TankView{
   const v=this.spare[kind].pop()??cloneEnemyTank(this.models[kind]);v.kind=kind;v.root.visible=true;glowing(v.flash);this.scene.add(v.root);return v;
  }
  pose(v,t,origin){
-  v.root.position.set(t.x-origin.x,t.y,-(t.s-origin.s));v.root.rotation.set(0,t.yaw,0);
+  v.root.position.set(t.x-origin.x,t.y,-(t.s-origin.s));if(t.tumble)v.root.quaternion.copy(t.tumble);else v.root.rotation.set(0,t.yaw,0);
   v.turret.rotation.y=t.turretYaw;v.barrel.rotation.x=t.pitch;v.barrel.position.z=t.recoil*.35;v.flash.visible=t.recoil>.75;
  }
  event(e,origin,around){
@@ -93,6 +93,6 @@ export class TankView{
 }
 // A bridge as the debris meets it: a wall as high as its top, its edges facing outward.
 function deck(b,origin){
- let p=b.points.map(v=>({x:v.x-origin.x,s:v.s-origin.s})),area=0;p.forEach((v,i)=>{const w=p[(i+1)%4];area+=v.x*w.s-w.x*v.s;});if(area<0)p=p.reverse();
- return {height:b.y1,edges:p.map((a,i)=>({a,b:p[(i+1)%4]}))};
+ let p=b.points.map(v=>({x:v.x-origin.x,s:v.s-origin.s})),area=0;p.forEach((v,i)=>{const w=p[(i+1)%p.length];area+=v.x*w.s-w.x*v.s;});if(area<0)p=p.reverse();
+ return {height:b.y1,edges:p.map((a,i)=>({a,b:p[(i+1)%p.length]}))};
 }

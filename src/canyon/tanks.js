@@ -9,11 +9,12 @@ import {TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation
 import {stabilizeTurret} from '../simulation/turret.js';
 import {intercept} from '../simulation/intercept.js';
 import {wound,repair} from './flight.js';
+import {inside} from './bridges.js';
 
 export const TANKS=Object.freeze({
  // Chances: of a tank on each bridge, on a canyon's floor, in a chamber. None by the start.
  onBridge:.4,onFloor:.55,inChamber:.45,superTank:Object.freeze({chamber:.5,floor:.12}),
- size:Object.freeze({halfWidth:3.25,halfLength:4.6}),muzzle:Object.freeze({height:2.3,reach:7}),
+ size:Object.freeze({halfWidth:3.25,halfLength:4.6,height:2.6}),muzzle:Object.freeze({height:2.3,reach:7}),
  patrolSpeed:7,pursueSpeed:14,closeEnough:90,         // m/s; m from it there is no need to come nearer
  elevate:.8,most:1.1,                                 // rad/s; rad
  sight:130,                                           // m from one, the Recognizer's laser dot shows on the floor below it
@@ -57,9 +58,8 @@ export function met(around,a,b){
   }
   // The tops and undersides of blocks and bridges.
   for(const b2 of piece.solids)for(const y of [b2.y0,b2.y1]){
-   if(!y||(a.y-y)*(b.y-y)>=0)continue;const t=(y-a.y)/dy,x=a.x+dx*t,s=a.s+ds*t;let sign=0,inside=true;
-   for(let i=0;i<4&&inside;i++){const p=b2.points[i],q=b2.points[(i+1)%4],k=Math.sign((q.x-p.x)*(s-p.s)-(q.s-p.s)*(x-p.x));if(k&&sign&&k!==sign)inside=false;sign||=k;}
-   if(inside)take(t,0,1,0);
+   if(!y||(a.y-y)*(b.y-y)>=0)continue;const t=(y-a.y)/dy,x=a.x+dx*t,s=a.s+ds*t;
+   if(inside(b2.points,x,s))take(t,0,1,0);
   }
  }
  return first;
@@ -92,8 +92,9 @@ export class TankForce{
  step(around,e,dt){
   if(this.known.size!==around.pieces.size||[...around.pieces.keys()].some(id=>!this.known.has(id)))this.sync(around);
   for(const t of this.tanks.values()){
+   if(t.falling)continue;   // with a part of its bridge (rubble.js)
    const dx=e.x-t.x,ds=e.s-t.s,distance=Math.hypot(dx,ds);if(distance>TANKS.sees*1.5&&!t.last)continue;
-   if(this.crushes(e,t,dx,ds)){this.tanks.delete(t.id);this.crushed.add(t.id);repair(e,t.boss?TANKS.crush.superRepair:TANKS.crush.repair);this.events.push({type:'crush',tank:t,x:t.x,s:t.s,y:t.y});continue;}
+   if(this.crushes(e,t,dx,ds)){this.crush(e,t);continue;}
    t.cooldown=Math.max(0,t.cooldown-dt);t.recoil=Math.max(0,t.recoil-dt*4);
    const sees=!e.lost&&distance<TANKS.sees&&blocked(around,{x:t.x,s:t.s,y:t.y+TANKS.muzzle.height},{x:e.x,s:e.s,y:e.y})===null;
    t.seen=sees?t.seen+dt:0;if(sees)t.last={x:e.x,s:e.s,left:TANKS.remembers};else if(t.last&&(t.last.left-=dt)<=0)t.last=null;
@@ -118,6 +119,10 @@ export class TankForce{
    }
    Object.assign(b,{x:to.x,s:to.s,y:to.y});b.life-=dt;return b.life>0;
   });
+ }
+ /** The end of a tank, by the craft: under its feet, or with a bridge. */
+ crush(e,t){
+  this.tanks.delete(t.id);this.crushed.add(t.id);if(!e.lost)repair(e,t.boss?TANKS.crush.superRepair:TANKS.crush.repair);this.events.push({type:'crush',tank:t,x:t.x,s:t.s,y:t.y});
  }
  /** Up and down its run on patrol; as near as the run goes to what it is after. */
  drive(t,distance,sees,dt){
