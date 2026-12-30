@@ -3,6 +3,7 @@
 import * as T from 'three';
 import craftUrl from '../../assets/runtime/models/recognizer_canyon_look.glb?url';
 import {installErrorReporter,reportError,setErrorContext,describeGpu} from '../analytics/error-reporter.js';
+import {saveScreenshot} from '../ui/screenshot.js';
 import {randomSeed} from '../game/random.js';
 import {Surroundings,Pilot,createCraft,fly,startOf,passed,FLIGHT} from './flight.js';
 import {loadCraft,poseCraft} from './craft.js';
@@ -84,21 +85,24 @@ const KEYS={KeyW:'forward',ArrowUp:'forward',KeyS:'back',ArrowDown:'back',KeyA:'
 const HELP=[
  ['FLYING','WASD OR ARROWS / FLY','J/L / STRAFE','I/K / CLIMB, DESCEND','SHIFT / HOLD TURBO','SPACE / STOMP'],
  ['TANKS','COME DOWN ON ONE / CRUSH IT, REPAIR'],
- ['MORE','M / MAP','P / AUTOMATIC PILOT','N / NEW CANYON','O / SOUND'],
+ ['MORE','M / MAP','P / AUTOMATIC PILOT','N / NEW CANYON','O / SOUND','SHIFT+B / SAVE A PICTURE'],
  ['GAME',embedded?'ESC / HOME':'ESC / PAUSE'],
 ];
 $('controls-help-text').textContent=controlsHelpText(HELP);
 function showHelp(open){helpOpen=open;$('controls-help').hidden=!open;held.clear();stompQueued=false;}
 const dismissed=new Set();
-let waiting=true,waited=0;   // for the browser to allow sound; s
+let saving=false,waiting=true,waited=0;   // for the browser to allow sound; s
 const go=()=>{waiting=false;};
 addEventListener('pointerdown',()=>{if(helpOpen)showHelp(false);});
 addEventListener('keydown',e=>{
  if(e.metaKey||e.ctrlKey||e.altKey)return;
  const first=waiting;go();   // this key starts the opening, and does not cut it short
  if(helpOpen){e.preventDefault();if(!e.repeat){dismissed.add(e.code);sound.start();showHelp(false);}return;}
+ // SHIFT+B: a picture of the game, as in Clu's. It stands still while a place for the file is chosen.
+ if(e.code==='KeyB'&&e.shiftKey){e.preventDefault();if(!e.repeat&&!saving){saving=true;void saveScreenshot(()=>draw(carry/STEP,0),renderer.domElement,'Recognizer').finally(()=>{saving=false;});}return;}
  if(dismissed.has(e.code))return;   // still down from putting it away
  if(e.code==='KeyY'&&!e.repeat){showHelp(true);return;}
+ if(opening&&KEYS[e.code]==='turbo'){sound.start();return;}   // SHIFT alone: perhaps for SHIFT+B
  if(first&&opening&&!['Escape','KeyO','KeyM','KeyP','KeyN'].includes(e.code)){sound.start();e.preventDefault();return;}
  if(opening&&!e.repeat&&!['Escape','KeyO','KeyM','KeyP','KeyN'].includes(e.code)){begin();e.preventDefault();}
  if(KEYS[e.code]){held.add(KEYS[e.code]);e.preventDefault();if(auto)toggleAuto();}
@@ -168,7 +172,7 @@ renderer.setAnimationLoop(now=>{
  const dt=Math.min(.1,(now-last)/1000);last=now;
  if(waiting&&(!opening||sound.context?.state==='running'))go();
  if(waiting)waited+=dt;
- const still=paused||helpOpen||waiting;
+ const still=paused||helpOpen||waiting||saving;
  if(!still){carry+=dt;while(carry>=STEP){step();carry-=STEP;}}
  // One new piece a frame, far ahead in the dark, so that making them is never felt.
  if(frames++%6===0)load(1);

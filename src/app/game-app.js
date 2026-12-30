@@ -681,7 +681,7 @@ export async function createGameApp() {
       ['running', 'entering', 'paused'].includes(mode)
     ) {
       event.preventDefault();
-      if (!event.repeat) saveScreenshot(view, $('game'));
+      if (!event.repeat) saveScreenshot(()=>{view.povCycles?.prepare();try{view.composer.render(0);}finally{view.povCycles?.restore();}}, $('game'), 'Space-Paranoids');
       return;
     }
     if (['running', 'entering'].includes(mode) && !event.repeat) noteControlKey();
