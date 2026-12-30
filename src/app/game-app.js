@@ -83,7 +83,7 @@ export async function createGameApp() {
   const mobileBlocked=game=>game==='space'?cluTouchBlocked:mobileTerminal&&(game==='mcp'||game==='recognizer');
   // Programs removed from the menu for now; their code stays in place.
   // The Board console runs single-player only: no multiplayer there.
-  // WATCH THE MOVIE opens a web page, which the Board's game player can't show, so it's hidden there.
+  // WATCH THE FILM opens a web page, which the Board's game player can't show, so it's hidden there.
   const HIDDEN_PROGRAMS=new Set(['bit','mcp',...(globalThis.tronBoardDevice?['multiplayer','movie','recognizer']:[])]);
   // Disney's TRON (1982) on YouTube Movies, where it can be rented or bought.
   const MOVIE_LINK='https://www.youtube.com/watch?v=bQJ17_BA75k';

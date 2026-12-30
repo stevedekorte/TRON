@@ -3834,3 +3834,7 @@ Asked for: instead of one power-up at a fixed place on top of the maze, a few, p
 
 - `SPOTS` in `src/levels/high-road.js`: 28 places, four off each of the seven lifts that go up from the maze's floor, each with the way there from its lift (Bit leads along it). `rollTops` picks four a game, one of each kind, each off another lift and 250 m or more apart. The other rolls of a game are unchanged.
 - Bit now leads to the MCP's tower once all power-ups on the ground are taken; those on the walls no longer count.
+
+### The I/O tower, a model from the film (December 30, 2026)
+
+Asked for: a 3D model of the I/O tower seen beyond the canyon. `assets/source/models/io-tower` (`io_tower.glb`, its Blender script, NOTES.md with shots and what is guessed, pictures). Fitted to three shots; not in a game yet. The menu's WATCH THE MOVIE is now WATCH THE FILM, also asked for.
