@@ -5,7 +5,7 @@
 import {TANK} from '../game/tank.js';
 import {bossMuzzlePoses} from '../game/boss-tank.js';
 import {angleDelta,clamp} from '../game/config.js';
-import {enemyShot,aimSpreadMultiplier} from './enemy-fire.js';
+import {enemyShot,aimSpreadMultiplier,MISJUDGE} from './enemy-fire.js';
 
 export const TANK_CREW=Object.freeze({
  turnRate:.8,turretRate:1.3,          // rad/s
@@ -31,15 +31,15 @@ export function steerTank(t,heading,distance,{maxSpeed,turnRate=TANK_CREW.turnRa
 export function throttleTank(t,speed,dt){t.speed+=clamp(speed-t.speed,-TANK_CREW.braking*dt,TANK_CREW.acceleration*dt);}
 /**
  * Fires if it can: loaded, in range, on the aim, and nothing in the way. `pose`: the gun's
- * middle; `muzzles`; `aim`: {x, s, y} where shell and target meet; `clear(from, to)`.
+ * middle; `muzzles`; `aim`: {x, s, y} where shell and target meet; `clear(from, to)`; `craft`: at a Recognizer.
  * Returns the shells, [{x, s, y, yaw, vx, vs, vy, life}], or [].
  */
-export function fireTank(t,{pose,muzzles,aim,trackedSeconds,clear}){
+export function fireTank(t,{pose,muzzles,aim,trackedSeconds,clear,craft=false}){
  const C=TANK_CREW;
  if(t.cooldown>0||Math.hypot(aim.x-t.x,aim.s-t.s)>C.fireRange)return [];
  if(Math.abs(angleDelta(pose.yaw,-Math.atan2(aim.x-pose.x,aim.s-pose.s)))>C.aimWithin||!clear(pose,aim))return [];
- const shots=muzzles.map(m=>({m,shot:enemyShot(t,m,aim,aimSpreadMultiplier(trackedSeconds))}));
+ const shots=muzzles.map(m=>({m,shot:enemyShot(t,m,aim,aimSpreadMultiplier(trackedSeconds)*(craft?MISJUDGE.craftSpread:1))}));
  if(shots.some(({m,shot})=>!clear(m,shot.target))){t.cooldown=C.blockedSeconds;return [];}
- t.cooldown=shots[0].shot.cooldown;t.recoil=1;
+ t.cooldown=shots[0].shot.cooldown;t.recoil=1;t.leadError=null;
  return shots.map(({m,shot})=>({...m,vx:shot.vx,vs:shot.vs,vy:shot.vy,life:C.shotSeconds}));
 }

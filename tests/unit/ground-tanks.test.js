@@ -195,3 +195,16 @@ test('an unreachable contact permits bounded partial progress without crossing a
  assert.ok(Math.hypot(path.at(-1).x-goal.x,path.at(-1).s-goal.s)<Math.hypot(start.x-goal.x,start.s-goal.s)-12);
  let before=start;for(const p of path){assert.equal(world.wallIntersection({...before,y:2},{...p,y:2},config.tankRadius+.5),null);before=p;}
 });
+
+test('a crew misjudges how far to lead a moving target, anew with each shot, but not one that stands still',async()=>{
+ const {misjudged,MISJUDGE}=await import('../../src/simulation/enemy-fire.js'),{fireTank}=await import('../../src/simulation/tank-gunner.js');
+ const e={id:1,weaponSeed:9,x:0,s:0,yaw:0,turretYaw:0,cooldown:0},target={x:0,s:100,y:3},aim={x:20,s:100,y:3,time:.6},seen=new Set();
+ for(let i=0;i<200;i++){
+  const p=misjudged(e,target,aim);assert.deepEqual(misjudged(e,target,aim),p,'the same until it has fired');
+  assert.ok(Math.abs(p.x-20)<=20*MISJUDGE.lead+1e-9);assert.equal(p.s,100);seen.add(p.x>20);
+  assert.deepEqual(misjudged(e,target,{...target}),target);
+  const pose={x:0,s:0,y:3,yaw:-Math.atan2(p.x,p.s)};e.cooldown=0;
+  assert.equal(fireTank(e,{pose,muzzles:[pose],aim:p,trackedSeconds:9,clear:()=>true}).length,1);
+ }
+ assert.equal(seen.size,2,'too much and too little');
+});

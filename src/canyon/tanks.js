@@ -5,6 +5,7 @@
 // to it. A Recognizer coming down on one crushes it. No rendering.
 import {CANYON,CRAFT,offsetLine} from './generate.js';
 import {seededRandom} from '../game/random.js';
+import {misjudged} from '../simulation/enemy-fire.js';
 import {TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation/tank-gunner.js';
 import {stabilizeTurret} from '../simulation/turret.js';
 import {intercept} from '../simulation/intercept.js';
@@ -135,11 +136,12 @@ export class TankForce{
    if(t.seen<TANKS.notice)continue;
    // Where a shell fired now would meet it, if it flies on as it does.
    const muzzles=raisedMuzzles(t),mean=k=>muzzles.reduce((sum,m)=>sum+m[k],0)/muzzles.length,pose={x:mean('x'),s:mean('s'),y:mean('y'),yaw:t.yaw+t.turretYaw};
-   const aim=intercept(pose,e,{x:-Math.sin(e.yaw)*e.speed,s:Math.cos(e.yaw)*e.speed,y:e.apart?0:e.vy});if(!aim)continue;
+   const meets=intercept(pose,e,{x:-Math.sin(e.yaw)*e.speed,s:Math.cos(e.yaw)*e.speed,y:e.apart?0:e.vy});if(!meets)continue;
+   const aim=misjudged(t,e,meets);
    const pitch=Math.max(-.1,Math.min(TANKS.most,Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))));
    stabilizeTurret(t,headingTo(pose,aim),TANK_CREW.turretRate,dt);raise(t,pitch,dt);
    if(Math.abs(pitch-t.pitch)>TANK_CREW.aimWithin)continue;
-   const shells=fireTank(t,{pose,muzzles,aim,trackedSeconds:t.seen-TANKS.notice,clear:(from,to)=>blocked(around,from,to)===null});
+   const shells=fireTank(t,{pose,muzzles,aim,craft:true,trackedSeconds:t.seen-TANKS.notice,clear:(from,to)=>blocked(around,from,to)===null});
    this.bolts.push(...shells);if(shells.length)this.events.push({type:'fire',x:t.x,s:t.s,y:t.y,boss:t.boss});
   }
   this.bolts=this.bolts.filter(b=>{

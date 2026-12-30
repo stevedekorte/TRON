@@ -1,5 +1,13 @@
-export const ENEMY_FIRE=Object.freeze({interval:3.4,intervalVariation:.8,yawSpread:2.4*Math.PI/180,pitchSpread:.6*Math.PI/180,speed:165});
+export const ENEMY_FIRE=Object.freeze({interval:3.4,intervalVariation:.8,yawSpread:3.2*Math.PI/180,pitchSpread:.9*Math.PI/180,speed:165});
 function random(enemy){enemy.weaponSeed=(Math.imul(enemy.weaponSeed??(1982+enemy.id),1664525)+1013904223)>>>0;return enemy.weaponSeed/4294967296;}
+// No crew judges a moving target's speed exactly: each shot is led too little or too much, by up to so much
+// of the lead. One that stands still is spared nothing by this. A Recognizer is large: shots at one scatter wider.
+export const MISJUDGE=Object.freeze({lead:.5,craftSpread:2});
+/** Where the crew takes a shot to meet its target: `aim` is where it would, `target` where that is now. It judges anew after each shot (tank-gunner.js). */
+export function misjudged(enemy,target,aim){
+ enemy.leadError??=(random(enemy)*2-1)*MISJUDGE.lead;const k=1+enemy.leadError;
+ return {...aim,x:target.x+(aim.x-target.x)*k,s:target.s+(aim.s-target.s)*k,y:target.y+(aim.y-target.y)*k};
+}
 // The first shots after spotting Clu scatter wider, narrowing to normal as the gunner keeps tracking.
 export const AIM_SETTLE=Object.freeze({initialSpreadMultiplier:3,settleSeconds:4});
 export const aimSpreadMultiplier=trackedSeconds=>1+(AIM_SETTLE.initialSpreadMultiplier-1)*Math.max(0,1-trackedSeconds/AIM_SETTLE.settleSeconds);

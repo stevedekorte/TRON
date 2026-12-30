@@ -3842,3 +3842,14 @@ Asked for: a 3D model of the I/O tower seen beyond the canyon. `assets/source/mo
 ### RECOGNIZER's opening: only the music (December 30, 2026)
 
 The clip `reform`, taken from the film's flight, has the engine's throb under it, and it played twice as the Recognizer came together. It is no longer played there; it stays for a new Recognizer after a loss.
+
+### Tanks' aim is no longer perfect (December 30, 2026)
+
+Asked for. In both games (`src/simulation/enemy-fire.js`, `MISJUDGE`): a crew leads a moving target by up to half too much or too little, anew with each shot; shots scatter up to 3.2° instead of 2.4° (0.9° instead of 0.6° up and down), and twice that at a Recognizer. Calculated share of hits once a crew has settled, target crossing, before → after:
+
+| | 60 m | 120 m | 200 m |
+|---|---|---|---|
+| Clu's tank, still | 100 → 100% | 83 → 65% | 53 → 29% |
+| Clu's tank, 20 m/s | 100 → 80% | 83 → 47% | 53 → 23% |
+| Recognizer, still | 100 → 100% | 100 → 80% | 100 → 51% |
+| Recognizer, 50 m/s | 100 → 85% | 100 → 51% | 100 → 32% |

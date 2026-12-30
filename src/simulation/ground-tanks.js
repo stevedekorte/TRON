@@ -29,6 +29,7 @@ const {MAZE_INSTANCES}=DEFAULT_WORLD;
 import {SENSORS,SURPRISE,predict} from './recognizers.js';
 import {formationTarget} from './formation.js';
 import {intercept} from './intercept.js';
+import {misjudged} from './enemy-fire.js';
 export const ESCORT={count:2,turnRate:TANK_CREW.turnRate,turretRate:TANK_CREW.turretRate,fireRange:TANK_CREW.fireRange,spacing:38,damageAlertSeconds:5,damageProbeDistance:80};
 export const GROUND_PATROL={count:3,stuckSeconds:5};
 export const GROUND_NAVIGATION=Object.freeze({cellMeters:8,maxIterations:12000,detourMazeWidths:3,exitMarginMeters:32,partialProgressMeters:12,goalShiftMeters:12});
@@ -254,7 +255,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
    if(e.stalledSeconds>GROUND_PATROL.stuckSeconds){e.patrolGoal=null;e.path=[];e.nextRoute=0;e.stalledSeconds=0;}
   }
   let aim=null;
-  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));const craft=e.memory.craft!=null;aim=intercept(cannonPose(e),{...target,y:craft?e.memory.y:(e.memory.level??groundAt(worldFor(e),target.x,target.s))+2.3},{x:e.memory.vx,s:e.memory.vs,y:craft?e.memory.vy||0:0});}
+  if(e.memory){const target=predict(e.memory,run.time,worldFor(e));const craft=e.memory.craft!=null;const at={...target,y:craft?e.memory.y:(e.memory.level??groundAt(worldFor(e),target.x,target.s))+2.3};const meets=intercept(cannonPose(e),at,{x:e.memory.vx,s:e.memory.vs,y:craft?e.memory.vy||0:0});if(meets)aim=misjudged(e,at,meets);}
   const muzzle=cannonPose(e);
   // Surprised: the turret holds while the crew takes in what it saw.
   const surprised=run.time<(e.surprisedUntil||0);
@@ -263,7 +264,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   const pose=cannonPose(e);
   if(surprised||withdrawing||!aim||!e.canSee||run.time-e.memory.seenAt>TANK_CREW.trackSeconds)continue;
   const muzzles=e.boss?bossMuzzlePoses(e).map(m=>({...m,y:m.y+groundUnder(e)})):[pose];
-  for(const shell of fireTank(e,{pose,muzzles,aim,trackedSeconds:run.time-(e.trackingSince??run.time),clear:(from,to)=>clearShot(e,from,to,active)})){
+  for(const shell of fireTank(e,{pose,muzzles,aim,craft:e.memory.craft!=null,trackedSeconds:run.time-(e.trackingSince??run.time),clear:(from,to)=>clearShot(e,from,to,active)})){
    run.projectiles.push({...shell,faction:'enemy',owner:e.id,...(e.memory.craft!=null&&{craft:e.memory.craft})});
    run.events.push({type:'enemyShot',emitterId:e.id,x:shell.x,y:shell.y,s:shell.s});
   }
