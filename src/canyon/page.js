@@ -153,7 +153,7 @@ function draw(alpha,dt){
  renderer.render(scene,camera);if(tankView.glows||frames<3)glow.render(scene,camera);   // at first too, to have its shaders ready
 }
 function hud(){
- $('status').textContent=[`CANYON ${seed}`,`${force.crushed.size} TANKS CRUSHED`,auto&&'AUTOMATIC PILOT',sound.muted&&'SOUND OFF',paused&&'PAUSED',craft.lost?'RECOGNIZER LOST':craft.apart?.gather&&'RE-FORMING'].filter(Boolean).join('\n');
+ $('status').textContent=[auto&&'AUTOMATIC PILOT',sound.muted&&'SOUND OFF',paused&&'PAUSED',craft.lost?'RECOGNIZER LOST':craft.apart?.gather&&'RE-FORMING'].filter(Boolean).join('\n');
  $('turbo').classList.toggle('boosting',craft.turboRemaining>0);$('turbo-fill').style.transform=`scaleX(${turboCharge(craft)})`;
  $('health').classList.toggle('low',craft.health<.35);$('health-fill').style.transform=`scaleX(${craft.lost?0:craft.health})`;
  const asking=waiting&&waited>.4&&!helpOpen;$('controls-prompt').textContent=asking?'PRESS ANY KEY':'Y / CONTROLS';
