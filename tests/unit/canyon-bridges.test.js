@@ -85,20 +85,32 @@ test('it flies over what has fallen without a jerk, and through the gap again wi
   assert.ok(jump<.6,`${jump}`);assert.ok(highest>CRAFT.halfHeight+1.2);
  }
 });
-test('the ledges of a bridge with a tank are wide enough for it: it drives from one over the bridge to the other, never over an edge or into a wall',()=>{
- let driven=0,least=1e9;const {halfWidth:w,halfLength:h}=TANKS.size;
- for(const [c,,t] of manned.slice(0,40)){
-  assert.ok(c.ledge.road);const decks=c.solids.filter(b=>(b.bridge||b.ledge)&&b.y1===t.y),around=new Surroundings(SEED);around.update(t.x,t.s,Infinity,300,900);
-  const force=new TankForce(SEED);force.sync(around);for(const v of [...force.tanks.values()])if(v.id!==t.id)force.tanks.delete(v.id);
-  const own=force.tanks.get(t.id),far={x:t.x+300,s:t.s,y:20,yaw:0,speed:0,vy:0,lost:1},end=runLength(own.run),seen=[1e9,-1e9];
-  for(let i=0;i<60*70;i++){
-   force.step(around,far,1/60);if(own.on!==undefined){seen[0]=Math.min(seen[0],own.on);seen[1]=Math.max(seen[1],own.on);}
-   const f={x:-Math.sin(own.yaw),s:Math.cos(own.yaw)};
-   if(i%6===0)for(const [a,b] of [[0,0],[w,h],[w,-h],[-w,h],[-w,-h]])assert.ok(decks.some(d=>inside(d.points,own.x+f.x*b+f.s*a,own.s+f.s*b-f.x*a)),`${t.id} ${a}, ${b} at ${own.on} of ${end}`);
-  }
-  assert.ok(seen[0]<2&&seen[1]>end-2,`${t.id}: ${seen} of ${end}`);least=Math.min(least,end);driven++;
+/** Drives a tank its whole way, up and down, and checks that all of it stays on what carries it. Returns the way's length. */
+function patrol(c,t){
+ const decks=c.solids.filter(b=>(b.bridge||b.ledge)&&b.y1===t.y),around=new Surroundings(SEED),{halfWidth:w,halfLength:h}=TANKS.size;around.update(t.x,t.s,Infinity,300,900);
+ const force=new TankForce(SEED);force.sync(around);for(const v of [...force.tanks.values()])if(v.id!==t.id)force.tanks.delete(v.id);
+ const own=force.tanks.get(t.id),far={x:t.x+300,s:t.s,y:20,yaw:0,speed:0,vy:0,lost:1},end=runLength(own.run),seen=[1e9,-1e9];
+ for(let i=0;i<60*70;i++){
+  force.step(around,far,1/60);if(own.on!==undefined){seen[0]=Math.min(seen[0],own.on);seen[1]=Math.max(seen[1],own.on);}
+  const f={x:-Math.sin(own.yaw),s:Math.cos(own.yaw)};
+  if(i%6===0)for(const [a,b] of [[0,0],[w,h],[w,-h],[-w,h],[-w,-h]])assert.ok(decks.some(d=>inside(d.points,own.x+f.x*b+f.s*a,own.s+f.s*b-f.x*a)),`${t.id} ${a}, ${b} at ${own.on} of ${end}`);
  }
- assert.ok(driven>10);assert.ok(least>50,`${least}`);
+ assert.ok(seen[0]<2&&seen[1]>end-2,`${t.id}: ${seen} of ${end}`);return end;
+}
+test('the ledges of a bridge with a tank are wide enough for it: it drives from one over the bridge to the other, never over an edge or into a wall',()=>{
+ const ways=manned.slice(0,40).map(([c,,t])=>{assert.ok(c.ledge.road);return patrol(c,t);});assert.ok(ways.length>10&&Math.min(...ways)>50);
+});
+test('on the cliffs tanks drive along the ledge and out onto the ends that stand out, never over an edge; the ends leave room to fly by',()=>{
+ let tanks=0,ends=0;
+ for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++)for(const [d,yes] of Object.entries(linksFrom(SEED,i,j)))if(yes){
+  const c=canyon(SEED,i,j,d);if(c.kind!=='cliffs')continue;
+  for(const b of c.solids.filter(b=>b.spur)){
+   ends++;const across=Math.min(...b.points.slice(2).flatMap(p=>c.line.slice(1).map((q,k)=>{const a=c.line[k],dx=q.x-a.x,ds=q.s-a.s,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.s-a.s)*ds)/(dx*dx+ds*ds)));return Math.hypot(a.x+dx*t-p.x,a.s+ds*t-p.s);})));
+   assert.ok(across>CRAFT.halfWidth+4,`${across}`);
+  }
+  if(tanks<24)for(const t of tanksOf(c,SEED).filter(t=>t.y>0)){patrol(c,t);tanks++;}
+ }
+ assert.ok(tanks>=20&&ends>60,`${tanks} ${ends}`);
 });
 test('after the bridge is cut, a tank on a ledge has only its own side left',()=>{
  let n=0;

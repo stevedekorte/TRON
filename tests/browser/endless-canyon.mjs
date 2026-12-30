@@ -20,7 +20,7 @@ try{
   return found;
  });
  for(const [name,at] of Object.entries(views)){await page.evaluate(at=>__canyon.place({...at,speed:0,vy:0}),at);await page.waitForTimeout(250);await page.screenshot({path:`${out}/${name}.png`});}
- assert.equal(Object.keys(views).length,11);
+ assert.equal(Object.keys(views).length,12);
  // A flight of its own: what is drawn stays bounded and nothing breaks.
  // N: another canyon, from the opening again.
  await page.keyboard.press('KeyN');await page.waitForFunction(()=>__canyon.opening?.time>.3,null,{timeout:5000});assert.notEqual(await page.evaluate(()=>new URLSearchParams(location.search).get('seed')),'1982');

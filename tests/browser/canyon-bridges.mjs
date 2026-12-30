@@ -13,7 +13,7 @@ try{
  const meet=(high,over)=>page.evaluate(async({high,over})=>{
   const {canyon,linksFrom}=await import('/src/canyon/generate.js'),{tanksOf}=await import('/src/canyon/tanks.js');
   for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++)for(const [d,yes] of Object.entries(linksFrom(1982,i,j))){
-   if(!yes)continue;const c=canyon(1982,i,j,d),t=tanksOf(c,1982).find(t=>(high?t.y>=25:t.y===15));if(!t||window.__met?.includes(t.id))continue;(window.__met??=[]).push(t.id);
+   if(!yes)continue;const c=canyon(1982,i,j,d);if(c.kind!=='bridges')continue;const t=tanksOf(c,1982).find(t=>(high?t.y>=25:t.y===15));if(!t||window.__met?.includes(t.id))continue;(window.__met??=[]).push(t.id);
    const b=c.solids.filter(b=>b.bridge).sort((p,q)=>Math.hypot(p.points[0].x-t.x,p.points[0].s-t.s)-Math.hypot(q.points[0].x-t.x,q.points[0].s-t.s))[0],[p,q]=b.points,l=Math.hypot(q.x-p.x,q.s-p.s),f={x:(q.x-p.x)/l,s:(q.s-p.s)/l};
    __canyon.place({x:t.x-f.x*32,s:t.s-f.s*32,yaw:-Math.atan2(f.x,f.s),y:b.y1+over,speed:40,slide:0,vy:0,turn:0,health:1});
    __canyon.force.sync(__canyon.around);const own=__canyon.force.tanks.get(t.id);own.run=null;own.cooldown=1e9;return t.id;

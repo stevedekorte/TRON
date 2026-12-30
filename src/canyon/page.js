@@ -6,7 +6,7 @@ import {installErrorReporter,reportError,setErrorContext,describeGpu} from '../a
 import {saveScreenshot} from '../ui/screenshot.js';
 import {randomSeed} from '../game/random.js';
 import {Surroundings,Pilot,createCraft,fly,startOf,passed,FLIGHT} from './flight.js';
-import {loadCraft,poseCraft} from './craft.js';
+import {loadCraft,poseCraft,stageCraft} from './craft.js';
 import {CanyonShadows} from './shadow.js';
 import {CanyonSound} from './sound.js';
 import {Shards} from './shards.js';
@@ -15,7 +15,7 @@ import {RubbleView} from './rubble-view.js';
 import {CanyonMusic} from './music.js';
 import {TankForce} from './tanks.js';
 import {loadTanks,TankView} from './tank-view.js';
-import {OPENING,risen,poseOpening,openingView} from './opening.js';
+import {OPENING,risen,poseOpening,openingView,openingLight,openingLit} from './opening.js';
 import {Chase,CAMERA} from './camera.js';
 import {turboCharge} from '../simulation/turbo.js';
 import {GAME_LIGHTING} from '../rendering/game-lighting.js';
@@ -147,6 +147,7 @@ function draw(alpha,dt){
  const c=chase.update(around,{x,s,y,yaw},dt),shake=craft.hit>0?craft.hit**2*.9:0,jolt=()=>(Math.random()-.5)*shake;
  camera.position.set(c.x-origin.x+jolt(),c.y+jolt(),-(c.s-origin.s)+jolt());
  forward.set(-c.bx,0,c.bs);look.copy(p).addScaledVector(forward,CAMERA.ahead);look.y=y+5;if(opening)openingView(opening.time,p,yaw,{position:camera.position.clone(),look:look.clone()},camera.position,look);camera.lookAt(look);
+ if(opening)stageCraft(craftModel,openingLit(opening.time),openingLight(yaw),camera);else if(craftModel.stage.value)stageCraft(craftModel,0);
  if(rubbleView.update(rubble,meshes,origin,alpha))shadows.invalidate();
  tankView.update(force,origin,dt);if(opening)tankView.dot.hide();else tankView.sight({...craft,x,y,s},force,around,origin,camera);shadows.update(p,forward);
  renderer.render(scene,camera);if(tankView.glows||frames<3)glow.render(scene,camera);   // at first too, to have its shaders ready

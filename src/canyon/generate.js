@@ -24,13 +24,18 @@ export const CANYON=Object.freeze({
  // Of the canyons with bridges: the walls' lower part stands forward, as where Flynn crashes (1:00:31), wide enough
  // for tanks to drive on and turn round. `gate`: where it begins, at the canyon's ends.
  shelf:Object.freeze({reach:14,gate:2,top:[25,29],low:15}),
+ // As where the light cycles get away and one tank pushes another over (0:46:14–0:46:50): a broad ledge with a row of
+ // wells, angular ends standing out from it over a gridded floor, a sheer wall behind; across, a narrow road or none.
+ cliff:Object.freeze({reach:30,across:[2,14],top:[24,28],grid:4,lane:6.5,      // `lane`: where tanks drive, from the edge, m
+  wells:Object.freeze({width:3.4,length:14,pitch:8,depth:6,back:3,row:9,gap:3,margin:16}),   // `back`: from the wall; `row` of them, then a gap, in pitches
+  spur:Object.freeze({every:170,base:29,tip:12,out:[19,24],margin:42})}),         // half its width at the ledge and at its end
  bridge:Object.freeze({depth:2,length:[9,15],every:115}),   // flat slabs, flush with the ledges they join; about how far apart, m
  maxSlope:.5,                       // of a canyon's sideways drift: sharp corners, but none that can't be flown
  driftRatio:.2,                     // its drift, at most, as a part of the distance to the nearer chamber
 });
 // The craft these have to fit (the film's Recognizer), m.
 export const CRAFT=Object.freeze({halfWidth:9.2,halfDepth:1.7,halfHeight:7.5});
-export const CANYON_KINDS=Object.freeze(['straight','zigzag','squeeze','slabs','columns','bridges','passage']);
+export const CANYON_KINDS=Object.freeze(['straight','zigzag','squeeze','slabs','columns','bridges','passage','cliffs']);
 export const CHAMBER_KINDS=Object.freeze(['pit','monolith','court','wreck']);
 
 const mod=(a,n)=>((a%n)+n)%n;
@@ -95,6 +100,7 @@ const COURSES={
  squeeze:r=>{const side=(r()*2-1)*.7;return [[.16,0,58],[.3,side,29+r()*4],[.68,side*.4,29+r()*4],[.82,0,64]];},
  slabs:()=>[[.2,0,60],[.3,0,126],[.7,0,126],[.8,0,60]],
  columns:r=>[[.2,0,60],[.28,(r()*2-1)*.2,108],[.72,(r()*2-1)*.2,108],[.8,0,60]],
+ cliffs:r=>{const side=r()<.5?-1:1;return [[.15,0,84],[.38,side*(.4+.4*r()),84],[.64,-side*(.3+.5*r()),84],[.85,0,84]];},
  bridges:r=>[[.3,(r()*2-1),50+r()*10],[.7,(r()*2-1),50+r()*10]],
 };
 // Canyons that meet at a chamber are of different kinds; blocks of the lattice shuffle them.
@@ -120,9 +126,13 @@ export function canyon(seed,i,j,dir){
  points.push({d:length-70,o:0,width:CANYON.gateWidth},{d:length,o:0,width:CANYON.gateWidth});
  const line=points.map(({d,o,width})=>({x:a.x+ux*d-us*o,s:a.s+us*d+ux*o,width}));
  const middle={x:(a.x+b.x)/2,s:(a.s+b.s)/2},grand=region(seed,middle.x,middle.s),solids=[];
- const ledge=kind==='passage'?{reach:1.2,bottom:8,top:20.4}:kind==='bridges'?{reach:CANYON.shelf.reach,bottom:0,top:r()<.7?Math.round(lerp(...CANYON.shelf.top,r())):CANYON.shelf.low,road:true}:['slabs','columns'].includes(kind)?null:CANYON.ledge;
- // `inner`: the width between the ledges. A road is let into the banks, so that the way between stays as wide.
- line.forEach((p,i)=>{const {gate,reach}=CANYON.shelf;p.inner=p.width-2*(ledge?.road?gate:ledge?.reach??0);if(ledge?.road&&i&&i<line.length-1)p.width=p.inner+2*reach;});
+ const ledge=kind==='passage'?{reach:1.2,bottom:8,top:20.4}:kind==='bridges'?{reach:CANYON.shelf.reach,bottom:0,top:r()<.7?Math.round(lerp(...CANYON.shelf.top,r())):CANYON.shelf.low,road:true}:kind==='cliffs'?{bottom:0,top:Math.round(lerp(...CANYON.cliff.top,r())),road:true,side:r()<.5?1:-1,across:CANYON.cliff.across[r()<.5?0:1]}:['slabs','columns'].includes(kind)?null:CANYON.ledge;
+ // `inner`: the width between the ledges; `deep`: how far each ledge reaches back from there to the wall (left 1, right -1).
+ // A road is let into the banks, so that the way between stays as wide.
+ line.forEach((p,i)=>{
+  const {gate,reach}=CANYON.shelf,from=kind==='cliffs'?2:1,at=!ledge?.road?ledge?.reach??0:i<from||i>=line.length-from?gate:null,side=s=>at??(ledge.side?ledge.side===s?CANYON.cliff.reach:ledge.across:reach);
+  p.inner=p.width-2*(ledge?.road?gate:ledge?.reach??0);p.deep={1:side(1),[-1]:side(-1)};
+ });
  // A point at a distance along the straight run between two points of the line, `side` metres to the left.
  const place=(k,t,side)=>{const p=line[k],q=line[k+1],l=Math.hypot(q.x-p.x,q.s-p.s),x=(q.x-p.x)/l,s=(q.s-p.s)/l;return {x:lerp(p.x,q.x,t)-s*side,s:lerp(p.s,q.s,t)+x*side,angle:Math.atan2(s,x),length:l,width:lerp(p.width,q.width,t)};};
  if(kind==='slabs')for(let n=0;n<13;n++){const p=place(3,(n+.5)/13,(r()*2-1)*42);solids.push(block(p.x,p.s,8+r()*12,5+r()*13,p.angle,0,1+r()*8.4));}
@@ -144,13 +154,24 @@ export function canyon(seed,i,j,dir){
    solids.push({points:[at(0,-1),at(0,1),at(1,1),at(1,-1)],y0:ledge.top-CANYON.bridge.depth,y1:ledge.top,bridge:true,...ledge.road?{room:[d-along[k],along[k+1]-d]}:{}});   // `room`: how far the ledges run straight on, each way
   }
  }
- if(ledge?.road)for(const side of [1,-1]){const wall=offsetLine(line,side),edge=ledgeLine(line,side);for(let k=0;k<line.length-1;k++)solids.push({points:[wall[k],wall[k+1],edge[k+1],edge[k]],y0:0,y1:ledge.top,ledge:true});}
- return {id,type:'canyon',kind,i,j,dir,to,line,left:offsetLine(line,1),right:offsetLine(line,-1),
-  height:CANYON.crest+(kind==='passage'?0:Math.round(grand*10)),
+ if(kind==='cliffs'){
+  // The ends that stand out from the broad ledge: [{points, k, from, to: along the ledge's edge there, m, tip}].
+  const C=CANYON.cliff.spur,edge=ledgeLine(line,ledge.side);
+  for(let k=2;k<line.length-3;k++){
+   const p=edge[k],q=edge[k+1],l=Math.hypot(q.x-p.x,q.s-p.s),u={x:(q.x-p.x)/l,s:(q.s-p.s)/l},n={x:u.s*ledge.side,s:-u.x*ledge.side},count=Math.floor((l-2*C.margin)/C.every+.5);
+   for(let i=0;i<count;i++){
+    const room=(l-2*C.margin)/count,d=C.margin+room*(i+.5)+(r()-.5)*Math.max(0,room-2*C.base),out=lerp(...C.out,r()),skew=(r()-.5)*14,at=(a,b)=>({x:p.x+u.x*a+n.x*b,s:p.s+u.s*a+n.s*b});
+    solids.push({points:[at(d-C.base,0),at(d+C.base,0),at(d+C.tip+skew,out),at(d-C.tip+skew,out)],y0:0,y1:ledge.top,ledge:true,spur:{k,from:d-C.base,to:d+C.base,lane:at(d,-CANYON.cliff.lane),tip:at(d+skew*.7,out-7),along:u,room:[d-12,l-d-12]}});
+   }
+  }
+ }
+ if(ledge?.road)for(const side of [1,-1]){const wall=wallLine(line,side),edge=ledgeLine(line,side);for(let k=0;k<line.length-1;k++)solids.push({points:[wall[k],wall[k+1],edge[k+1],edge[k]],y0:0,y1:ledge.top,ledge:true});}
+ return {id,type:'canyon',kind,i,j,dir,to,line,left:wallLine(line,1),right:wallLine(line,-1),
+  height:CANYON.crest+(kind==='cliffs'?14:0)+(kind==='passage'?0:Math.round(grand*10)),
   // A second wall, set back above the crest.
   tier:grand>.35&&kind!=='slabs'?{back:5+r()*10,height:14+grand*34}:null,
   ledge,
-  bays:kind==='passage'?{pitch:32,width:16,depth:1.5}:r()<.3?{pitch:64,width:8,depth:3.2}:{pitch:64,width:2.7,depth:1.3},
+  bays:kind==='cliffs'?{pitch:26,width:.9,depth:.9}:kind==='passage'?{pitch:32,width:16,depth:1.5}:r()<.3?{pitch:64,width:8,depth:3.2}:{pitch:64,width:2.7,depth:1.3},
   solids,tint:region(seed,middle.x,middle.s,1)};
 }
 /** The line moved half its width (plus `extra`) to one side, its corners mitred. */
@@ -163,6 +184,8 @@ export function offsetLine(line,side,extra=0){
  });
 }
 
+/** The wall on one side of a canyon's line, or `extra` behind it. */
+export const wallLine=(line,side,extra=0)=>offsetLine(line.map(p=>({...p,width:p.inner+2*p.deep[side]})),side,extra);
 /** The ledges' edge on one side of a canyon's line (the wall itself where there is none). */
 export const ledgeLine=(line,side)=>offsetLine(line.map(p=>({...p,width:p.inner})),side);
 
@@ -185,7 +208,7 @@ export function facesOf(piece){
  const faces=solidFaces(piece.solids);
  if(piece.type==='canyon'){
   // Over a road the canyon is open to the wall behind it.
-  for(const side of [1,-1])run(faces,piece.ledge?.road?offsetLine(piece.line,side):ledgeLine(piece.line,side),-50,1e4);
+  for(const side of [1,-1])run(faces,piece.ledge?.road?wallLine(piece.line,side):ledgeLine(piece.line,side),-50,1e4);
  }else{
   for(const arc of chamberArcs(piece))run(faces,arc,-50,1e4);
   if(piece.well)run(faces,Array.from({length:24},(_,k)=>({x:piece.x+Math.cos(k*Math.PI/12)*piece.well.radius,s:piece.s+Math.sin(k*Math.PI/12)*piece.well.radius})),0,piece.well.collar,true);

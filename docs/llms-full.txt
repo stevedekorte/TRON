@@ -3816,6 +3816,29 @@ Reported: in the turret view the shells fly a bit to the left of the sight. And 
 - **Assisted fire** (`src/simulation/run.js`): at a target below the floor Clu stands on it fires down, to the gun's limit of 20°. A target too close below for that is not taken. On the level nothing changes.
 - Checks: `tests/unit/turret-sight-line.test.js`, `tests/unit/aim-below-level.test.js`.
 
+### Two more lifts (December 30, 2026)
+
+Asked for: another lift or two, maybe on a wall near the centre that a bridge already leads to.
+
+- One on the wall at the MCP's gate, open to the east (`LIFTS` in `src/levels/high-road.js`); a bridge led there already. One in the long wall south of it, midway between the first lift and the western one, open to the south. Both are 20 m wide, for super tanks. Enemy tanks use them too. Ten lifts in all.
+- Checks: `tests/unit/high-road.test.js` rides every lift and finds all of the tops joined.
+
+### RECOGNIZER: ledges for tanks, and the escape's cliffs (December 30, 2026)
+
+Asked for: where bridges carry tanks, ledges wide enough for them to drive on; and some canyons like the film's where the light cycles get away and one tank pushes another over a ledge.
+
+- **Ledges** (`CANYON.shelf`): in the canyons with bridges both are now 14 m deep, let into the banks, so the way between them is as wide as before. Over them the canyon is open to the wall. Tanks patrol from one ledge over the bridge to the other and along both (`run` in `src/canyon/tanks.js`, now a way with corners); once the bridge is cut, only on what is left on their side. The one bridge of some panelled passages has narrow ledges, as in the film, and no longer carries a tank.
+- **Cliffs**, an eighth kind of canyon (`CANYON.cliff`), after 0:46:14–0:46:50: a ledge 30 m deep and 24 to 28 m up with rows of wells in it, angular ends standing out from it, a floor with the Grid's 4 m lines below (one straight grid, whichever way the canyon turns, as in the film), and sheer walls with fine joints. Its colours are sampled from the film (`CLIFFS` in `src/canyon/mesh.js`): slate ledges (#1a2635), walls and floor nearly black, the grid's lines #383a45. Across, a narrow ledge or a plain wall. Tanks drive along the ledge and out onto the ends. The wells are drawn 6 m deep but are not solid holes.
+- With an eighth kind the canyons of every seed are laid out anew.
+- Checks: `tests/unit/canyon-bridges.test.js` drives the tanks their whole way; `tests/unit/endless-canyon.test.js` (no walls cross, the automatic pilot flies hundreds of canyons without a crash).
+
+### RECOGNIZER's opening in the film's light (December 30, 2026)
+
+Asked for: as the Recognizer comes together, the light and colours of a film frame (0:54:29–0:54:45; stills in `references/film/_new`).
+
+- The first chamber has colours of its own (`PIT` in `src/canyon/mesh.js`), sampled from the stills. Its round wall runs smoothly from slate to black just right of the craft (`openingLight`), the floor is dark.
+- The craft is lit from the same side: slate faces, others nearly black (`STAGE` in `src/canyon/craft.js`). A block's lines are grey until it joins the rest, then blue. As the camera goes round behind it, it takes on its colours for the flight. The camera is unchanged; the film's is lower.
+
 
 ---
 

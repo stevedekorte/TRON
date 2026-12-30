@@ -12,8 +12,8 @@ import {wound,repair} from './flight.js';
 import {inside} from './bridges.js';
 
 export const TANKS=Object.freeze({
- // Chances: of a tank on each bridge, on a canyon's floor, in a chamber. None by the start.
- onBridge:.4,onFloor:.55,inChamber:.45,superTank:Object.freeze({chamber:.5,floor:.12}),
+ // Chances: of a tank on each bridge, at each end that stands out from a cliff's ledge, on a canyon's floor, in a chamber. None by the start.
+ onBridge:.4,onCliff:.6,onFloor:.55,inChamber:.45,superTank:Object.freeze({chamber:.5,floor:.12}),
  size:Object.freeze({halfWidth:3.25,halfLength:4.6,height:2.6}),muzzle:Object.freeze({height:2.3,reach:7}),
  road:Object.freeze({from:[14,26],end:8}),              // how far along the ledges it drives, to each side of its bridge; it keeps so far from their bends, m
  patrolSpeed:7,pursueSpeed:14,closeEnough:90,         // m/s; m from it there is no need to come nearer
@@ -38,9 +38,15 @@ export function tanksOf(piece,seed){
   const along=c=>{const on=r()<.5?1:0,d=Math.max(0,Math.min(b.room[on]-TANKS.road.end,TANKS.road.from[0]+(TANKS.road.from[1]-TANKS.road.from[0])*r()))*(on?1:-1);return {x:c.x+v.x*d,s:c.s+v.s*d};};
   add({...at(t),y:b.y1,yaw:-Math.atan2(q.x-p.x,q.s-p.s),run:[along(a),a,z,along(z)]});
  }
+ for(const b of piece.solids){
+  if(!b.spur||r()>=TANKS.onCliff)continue;
+  // Along the ledge, and out onto the end.
+  const {lane,tip,along,room}=b.spur,on=r()<.5?1:0,d=Math.max(0,Math.min(room[on],30+30*r()))*(on?1:-1),t=.3+.6*r();
+  add({x:lane.x+(tip.x-lane.x)*t,s:lane.s+(tip.s-lane.s)*t,y:b.y1,yaw:-Math.atan2(tip.x-lane.x,tip.s-lane.s),run:[{x:lane.x+along.x*d,s:lane.s+along.s*d},lane,tip]});
+ }
  if(piece.kind!=='slabs'&&r()<TANKS.onFloor){
   // On the longest straight run, to one side of the middle.
-  const lane=offsetLine(piece.line.map(p=>({...p,width:piece.ledge?.road?p.inner+2*CANYON.shelf.gate:p.width})),r()<.5?1:-1,-12);let k=1;
+  const lane=offsetLine(piece.line,r()<.5?1:-1,piece.kind==='cliffs'?-38:-12);let k=1;
   for(let i=1;i<lane.length-2;i++)if(Math.hypot(lane[i+1].x-lane[i].x,lane[i+1].s-lane[i].s)>Math.hypot(lane[k+1].x-lane[k].x,lane[k+1].s-lane[k].s))k=i;
   const p=lane[k],q=lane[k+1],at=t=>({x:p.x+(q.x-p.x)*t,s:p.s+(q.s-p.s)*t}),t=.35+.3*r();
   if(piece.kind!=='columns')add({...at(t),y:0,yaw:-Math.atan2(q.x-p.x,q.s-p.s),run:[at(Math.max(.1,t-.15)),at(Math.min(.9,t+.15))],boss:r()<TANKS.superTank.floor});
