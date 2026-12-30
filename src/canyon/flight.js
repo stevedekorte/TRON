@@ -254,7 +254,7 @@ export function passed(around,e){
   if(gap<24)out.push({side:over?0:Math.sign(right),near:1-gap/24});
  };
  for(const piece of around.near(e.x,e.s,70)){
-  for(const b of piece.solids){const [p,,q]=b.points;check(b,(p.x+q.x)/2,(p.s+q.s)/2,Math.hypot(p.x-q.x,p.s-q.s)/2.83,b.y0,b.y1,b.bridge);}
+  for(const b of piece.solids){if(b.ledge)continue;const [p,,q]=b.points;check(b,(p.x+q.x)/2,(p.s+q.s)/2,Math.hypot(p.x-q.x,p.s-q.s)/2.83,b.y0,b.y1,b.bridge);}
   for(const g of piece.gates??[])check(g,g.x,g.s,0,0,99,true);
  }
  return out;

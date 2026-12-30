@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CRAFT,canyon,linksFrom,offsetLine} from '../../src/canyon/generate.js';
+import {CRAFT,canyon,linksFrom,ledgeLine} from '../../src/canyon/generate.js';
 import {Surroundings,createCraft,fly,strike,wound,gathering,passed,HARM,FLIGHT} from '../../src/canyon/flight.js';
 import {Chase,CAMERA} from '../../src/canyon/camera.js';
 import {TankForce,tanksOf,blocked,met,TANKS} from '../../src/canyon/tanks.js';
@@ -13,7 +13,7 @@ const high=c=>c.kind==='bridges'&&c.ledge.top>=25;
 test('every bridge joins the two ledges: its ends on their faces, its top level with theirs, and passable',()=>{
  let n=0;
  for(const seed of [1,2,3,4])for(const c of bridged(seed)){
-  const faces=[1,-1].map(side=>offsetLine(c.line,side,-c.ledge.reach));
+  const faces=[1,-1].map(side=>ledgeLine(c.line,side));
   const off=(p,line)=>Math.min(...line.slice(1).map((b,i)=>{const a=line[i],dx=b.x-a.x,ds=b.s-a.s,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.s-a.s)*ds)/(dx*dx+ds*ds)));return Math.hypot(a.x+dx*t-p.x,a.s+ds*t-p.s);}));
   for(const b of c.solids.filter(b=>b.bridge)){
    n++;assert.equal(b.y1,c.ledge.top);

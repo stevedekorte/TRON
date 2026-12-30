@@ -44,7 +44,7 @@ export class TankView{
   if(e.type==='crush'){
    const v=this.shown.get(e.tank.id)??this.take(e.tank.boss?'superTank':'tank');this.pose(v,{...e.tank,recoil:0},origin);
    if(this.breakups){
-    this.decks=around.near(e.x,e.s,1).flatMap(p=>p.solids).filter(b=>b.bridge&&Math.abs(b.y1-e.y)<.5).map(b=>deck(b,origin));
+    this.decks=around.near(e.x,e.s,1).flatMap(p=>p.solids).filter(b=>(b.bridge||b.ledge)&&Math.abs(b.y1-e.y)<.5).map(b=>deck(b,origin));
     const x=e.x-origin.x,s=e.s-origin.s;
     this.breakups.spawn(v,{subject:'enemyTank',x,y:e.y,s,yaw:e.tank.yaw,turretYaw:e.tank.turretYaw,vx:0,vs:0,hit:{x,y:e.y+2,z:-s}});
     const burst=this.breakups.bursts.at(-1);if(burst)glowing(burst.flash);

@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {canyon,linksFrom,CRAFT} from '../../src/canyon/generate.js';
 import {Surroundings,createCraft,fly} from '../../src/canyon/flight.js';
-import {planCut,areaOf,SLICE} from '../../src/canyon/bridges.js';
+import {planCut,areaOf,inside,SLICE} from '../../src/canyon/bridges.js';
 import {Rubble} from '../../src/canyon/rubble.js';
-import {TankForce,tanksOf,TANKS} from '../../src/canyon/tanks.js';
+import {TankForce,tanksOf,runLength,TANKS} from '../../src/canyon/tanks.js';
 import {seededRandom} from '../../src/game/random.js';
 const SEED=1982,bridged=[];for(let i=-12;i<=12;i++)for(let j=-12;j<=12;j++)for(const [d,yes] of Object.entries(linksFrom(SEED,i,j)))if(yes){const c=canyon(SEED,i,j,d);if(c.solids.some(b=>b.bridge))bridged.push(c);}
 const middle=b=>({x:(b.points[0].x+b.points[2].x)/2,s:(b.points[0].s+b.points[2].s)/2});
@@ -66,8 +66,8 @@ test('a tank between the legs goes down with its section and is lost there; the 
 test('a tank on an end that stays keeps to it, and one under the falling section is struck',()=>{
  let kept=0;
  for(const [c,b,t] of manned.slice(0,40)){
-  const s=scene(c,b,{at:middle(b),y:b.y1+4,back:22,tanks:v=>v.id===t.id}),own=s.force.tanks.get(t.id),[p0,p1]=own.run,l=Math.hypot(p1.x-p0.x,p1.s-p0.s),u={x:(p1.x-p0.x)/l,s:(p1.s-p0.s)/l};
-  Object.assign(own,{x:p0.x-u.x*3,s:p0.s-u.s*3});const was={x:own.x,s:own.s};s.run(.6,{});s.e.x+=400;
+  const s=scene(c,b,{at:middle(b),y:b.y1+4,back:22,tanks:v=>v.id===t.id}),own=s.force.tanks.get(t.id),[,p0,p1]=own.run,l=Math.hypot(p1.x-p0.x,p1.s-p0.s),u={x:(p1.x-p0.x)/l,s:(p1.s-p0.s)/l};
+  Object.assign(own,{x:p0.x+u.x*9,s:p0.s+u.s*9});const was={x:own.x,s:own.s};s.run(.6,{});s.e.x+=400;
   if(!s.force.tanks.has(t.id)||own.falling)continue;
   own.last={x:p1.x,s:p1.s,left:1e9};for(let i=0;i<60*4;i++)s.force.step(s.around,{...s.e,lost:1},1/60);
   const m=middle(b);assert.ok((own.x-m.x)*-u.x+(own.s-m.s)*-u.s>SLICE.legs.outer,'on its side of the gap');assert.ok(Math.hypot(own.x-was.x,own.s-was.s)<12);kept++;
@@ -84,4 +84,29 @@ test('it flies over what has fallen without a jerk, and through the gap again wi
   s.run(2,{throttle:1},()=>{jump=Math.max(jump,Math.abs(s.e.y-last));last=s.e.y;highest=Math.max(highest,s.e.y);});
   assert.ok(jump<.6,`${jump}`);assert.ok(highest>CRAFT.halfHeight+1.2);
  }
+});
+test('the ledges of a bridge with a tank are wide enough for it: it drives from one over the bridge to the other, never over an edge or into a wall',()=>{
+ let driven=0,least=1e9;const {halfWidth:w,halfLength:h}=TANKS.size;
+ for(const [c,,t] of manned.slice(0,40)){
+  assert.ok(c.ledge.road);const decks=c.solids.filter(b=>(b.bridge||b.ledge)&&b.y1===t.y),around=new Surroundings(SEED);around.update(t.x,t.s,Infinity,300,900);
+  const force=new TankForce(SEED);force.sync(around);for(const v of [...force.tanks.values()])if(v.id!==t.id)force.tanks.delete(v.id);
+  const own=force.tanks.get(t.id),far={x:t.x+300,s:t.s,y:20,yaw:0,speed:0,vy:0,lost:1},end=runLength(own.run),seen=[1e9,-1e9];
+  for(let i=0;i<60*70;i++){
+   force.step(around,far,1/60);if(own.on!==undefined){seen[0]=Math.min(seen[0],own.on);seen[1]=Math.max(seen[1],own.on);}
+   const f={x:-Math.sin(own.yaw),s:Math.cos(own.yaw)};
+   if(i%6===0)for(const [a,b] of [[0,0],[w,h],[w,-h],[-w,h],[-w,-h]])assert.ok(decks.some(d=>inside(d.points,own.x+f.x*b+f.s*a,own.s+f.s*b-f.x*a)),`${t.id} ${a}, ${b} at ${own.on} of ${end}`);
+  }
+  assert.ok(seen[0]<2&&seen[1]>end-2,`${t.id}: ${seen} of ${end}`);least=Math.min(least,end);driven++;
+ }
+ assert.ok(driven>10);assert.ok(least>50,`${least}`);
+});
+test('after the bridge is cut, a tank on a ledge has only its own side left',()=>{
+ let n=0;
+ for(const [c,b,t] of manned.slice(0,12)){
+  const s=scene(c,b,{at:middle(b),y:b.y1+4,back:22,tanks:v=>v.id===t.id}),own=s.force.tanks.get(t.id),before=runLength(own.run),[,p]=own.run;Object.assign(own,{x:p.x,s:p.s,on:undefined});
+  s.run(1.2,{});assert.ok(s.force.tanks.has(t.id));if(!s.events.some(v=>v.type==='slice'))continue;
+  assert.ok(runLength(own.run)<before-20);const m=middle(b);s.e.x+=400;
+  for(let i=0;i<60*40;i++){s.force.step(s.around,{...s.e,lost:1},1/60);assert.ok(Math.hypot(own.x-m.x,own.s-m.s)>SLICE.legs.outer);}n++;
+ }
+ assert.ok(n>6,`${n}`);
 });

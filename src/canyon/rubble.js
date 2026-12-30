@@ -6,7 +6,7 @@ import * as T from 'three';
 import {DebrisBody} from '../rendering/debris.js';
 import {groundOf} from './shards.js';
 import {areaOf,inside,middleOf,meetsBody,SLICE} from './bridges.js';
-import {TANKS} from './tanks.js';
+import {TANKS,alongRun,placeOn,partOf,runLength} from './tanks.js';
 
 export const RUBBLE=Object.freeze({
  gravity:22,drag:.04,substeps:2,near:45,most:140,    // m round the cut where walls count; bodies at once, the oldest go first
@@ -34,11 +34,12 @@ export class Rubble{
   this.items.push(...items);if(this.items.length>RUBBLE.most)this.items.splice(0,this.items.length-RUBBLE.most);
   // The tanks on it.
   for(const t of [...force.tanks.values()]){
-   if(t.falling||Math.abs(t.y-cut.bridge.y1)>.1||!inside(cut.bridge.points,t.x,t.s))continue;
+   if(t.falling||t.piece!==cut.piece.id||Math.abs(t.y-cut.bridge.y1)>.1)continue;
+   if(!inside(cut.bridge.points,t.x,t.s)){keepOn(t,cut.piece);continue;}   // on a ledge: the way across may be gone
    const under=items.find(i=>inside(i.points,t.x,t.s)),rammed=cut.body||t.y+TANKS.size.height>e.y+SLICE.body;
-   if(under?.whole&&!rammed){t.falling=under;t.speed=0;t.on={place:new T.Vector3(t.x,t.y,-t.s).sub(under.body.position),turn:new T.Quaternion().setFromAxisAngle(up,t.yaw)};}
+   if(under?.whole&&!rammed){t.falling=under;t.speed=0;t.fell={place:new T.Vector3(t.x,t.y,-t.s).sub(under.body.position),turn:new T.Quaternion().setFromAxisAngle(up,t.yaw)};}
    else if(under)force.crush(e,t);
-   else keepOn(t,cut.stubs);
+   else keepOn(t,cut.piece);
   }
  }
  step(around,e,force,dt){
@@ -63,16 +64,17 @@ export class Rubble{
   }
   for(const t of [...force.tanks.values()]){
    const i=t.falling;if(!i)continue;
-   v.copy(t.on.place).applyQuaternion(i.quaternion).add(i.position);t.x=v.x;t.y=v.y;t.s=-v.z;(t.tumble??=new T.Quaternion()).copy(i.quaternion).multiply(t.on.turn);
+   v.copy(t.fell.place).applyQuaternion(i.quaternion).add(i.position);t.x=v.x;t.y=v.y;t.s=-v.z;(t.tumble??=new T.Quaternion()).copy(i.quaternion).multiply(t.fell.turn);
    if(i.landed||!this.items.includes(i))force.crush(e,t);
   }
   around.rubble=this.items.filter(i=>i.rest).map(i=>i.rest);
  }
 }
-/** A tank left on a stub: it drives no farther than the stub goes. */
-function keepOn(t,stubs){
- const stub=stubs.find(b=>inside(b.points,t.x,t.s));if(!stub||!t.run)return;
- const [a,b]=t.run,l=Math.hypot(b.x-a.x,b.s-a.s)||1,here=((t.x-a.x)*(b.x-a.x)+(t.s-a.s)*(b.s-a.s))/l/l,room=TANKS.size.halfLength/l,at=k=>({x:a.x+(b.x-a.x)*k,s:a.s+(b.s-a.s)*k});
- const on=Array.from({length:61},(_,n)=>n/60).filter(k=>[k-room,k+room].every(q=>{const p=at(q);return inside(stub.points,p.x,p.s);}));
- t.run=[at(Math.min(here,...on)),at(Math.max(here,...on))];
+/** After a cut a tank drives no farther than what is left of the bridge, and the ledges, carry it. */
+function keepOn(t,piece){
+ if(!t.run)return;
+ const decks=piece.solids.filter(b=>(b.bridge||b.ledge)&&Math.abs(b.y1-t.y)<.1),half=TANKS.size.halfLength,end=runLength(t.run),here=alongRun(t.run,t).on,step=.25;
+ const carried=on=>{const {x,s,ux,us}=placeOn(t.run,on);return [-half,0,half].every(d=>decks.some(b=>inside(b.points,x+ux*d,s+us*d)));};
+ let from=here,to=here;while(from-step>=0&&carried(from-step))from-=step;while(to+step<=end&&carried(to+step))to+=step;
+ t.run=partOf(t.run,from,to);t.on=here-from;
 }

@@ -22,6 +22,9 @@ export const LIFTS=Object.freeze([
  lift(725,745,-295,-275,'E',{pocket:'yard'}),
  lift(643.6,663.6,556,576,'E',{pocket:'long room'}),
  lift(-911.2,-891.2,886,906,'N',{pocket:'small room'}),
+ // Midway, from the ground: at the MCP's gate, and in the long wall south of it.
+ lift(16,36,-288,-268,'E'),
+ lift(5,25,-914.4,-894.4,'S'),
 ]);
 /** 14 m wide; each goes a metre onto the walls at its ends. */
 export const BRIDGES=Object.freeze([

@@ -4,7 +4,7 @@
 // into the distance. One mesh and one set of lines to a piece, in its own coordinates.
 import * as T from 'three';
 import {middleOf} from './bridges.js';
-import {CANYON,offsetLine,chamberArcs} from './generate.js';
+import {CANYON,offsetLine,ledgeLine,chamberArcs} from './generate.js';
 import {shadedMaterial,SHADOW} from './shadow.js';
 import {seededRandom} from '../game/random.js';
 
@@ -75,20 +75,23 @@ function bank(B,c,p,q,height,first,last){
   // The setback: its back, its two sides, the wall over it.
   B.wall(at(a,-depth),at(b,-depth),0,top,n);B.wall(at(a),at(a,-depth),0,top,u);B.wall(at(b),at(b,-depth),0,top,{x:-u.x,s:-u.s});B.wall(at(a),at(b),top,height,n);
   B.edge(at(a),0,at(a),top);B.edge(at(b),0,at(b),top);B.edge(at(a),top,at(b),top);B.edge(at(a,-depth),0,at(a,-depth),top);
+  if(c.road){B.flat(at(a),at(b),at(b,-depth),at(a,-depth),c.road,B.tones[1]);B.edge(at(a),c.road,at(a,-depth),c.road);B.edge(at(b),c.road,at(b,-depth),c.road);B.edge(at(a,-depth),c.road,at(b,-depth),c.road);}
   // The fine joint of the film's panels.
   if(width<10)B.edge(at(Math.max(d,a-.8*pitch),.03),0,at(Math.max(d,a-.8*pitch),.03),height-2);
+  if(c.road)B.edge(at(d),c.road,at(a),c.road);
   d=b;
  }
+ if(c.road)B.edge(at(d),c.road,at(length),c.road);
  B.wall(at(d),at(length),0,height,n);B.edge(p,height,q,height);B.edge(p,0,q,0);
  if(!last)B.edge(q,0,q,height);if(first)B.edge(p,0,p,height);
 }
 function canyonMesh(c){
  const B=new Builder(c.line[Math.floor(c.line.length/2)],c.tint),H=c.height,n=c.line.length-1;
  for(const side of [1,-1]){
-  const wall=side===1?c.left:c.right,ledge=c.ledge&&offsetLine(c.line,side,-c.ledge.reach),back=offsetLine(c.line,side,c.tier?.back??BANK);
+  const wall=side===1?c.left:c.right,ledge=c.ledge&&ledgeLine(c.line,side),back=offsetLine(c.line,side,c.tier?.back??BANK);
   for(let i=0;i<n;i++){
    const p=wall[i],q=wall[i+1],mid=mix(p,q,.5),centre=mix(c.line[i],c.line[i+1],.5),inward={x:centre.x-mid.x,s:centre.s-mid.s};
-   bank(B,{bays:c.bays,inward},p,q,H,i===0,i===n-1);
+   bank(B,{bays:c.bays,inward,road:c.ledge?.road?c.ledge.top:0},p,q,H,i===0,i===n-1);
    B.flat(p,q,back[i+1],back[i],H,B.tones[1]);
    if(c.tier){
     const y=H+c.tier.height,far=offsetLine(c.line,side,c.tier.back+BANK);
@@ -116,7 +119,7 @@ function canyonMesh(c){
    B.edge(at(j,0),.08,at(j,1),.08);
   }
  }
- for(const b of c.solids){const from=[B.positions.length,B.lines.length];B.block(b);if(b.bridge)B.slabs.set(b,{from,to:[B.positions.length,B.lines.length]});}
+ for(const b of c.solids){if(b.ledge)continue;const from=[B.positions.length,B.lines.length];B.block(b);if(b.bridge)B.slabs.set(b,{from,to:[B.positions.length,B.lines.length]});}
  return B.object();
 }
 function chamberMesh(c){

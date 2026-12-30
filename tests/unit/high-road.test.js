@@ -119,7 +119,7 @@ test('every lift is a piece of its wall, every bridge joins two, and all of it c
  const memo=new Map(),ok=(a,b)=>{const k=`${a},${b}`;if(!memo.has(k))memo.set(k,[[0,0],[5,0],[-5,0],[0,5],[0,-5]].every(([p,q])=>roof(a*4+p,b*4+q)>=50));return memo.get(k);};
  const queue=[[Math.round((FIRST.x0+FIRST.x1)/8),-255]],seen=new Set([queue[0].join()]);
  while(queue.length){const [a,b]=queue.pop();for(const [p,q] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${a+p},${b+q}`;if(!seen.has(k)&&ok(a+p,b+q)){seen.add(k);queue.push([a+p,b+q]);}}}
- for(const [x,s] of [[PRIZE.x,PRIZE.s],[0,-248],[800,-488],[-1040,-452],[704,-285]])assert.ok(seen.has(`${Math.round(x/4)},${Math.round(s/4)}`),`${x}, ${s}`);
+ for(const [x,s] of [[PRIZE.x,PRIZE.s],[0,-248],[800,-488],[-1040,-452],[704,-285],[4,-278],[16,-868]])assert.ok(seen.has(`${Math.round(x/4)},${Math.round(s/4)}`),`${x}, ${s}`);
 });
 test('no enemy starts in a lift, and tanks still find their way past them',()=>{
  for(let seed=1;seed<6;seed++)for(const t of createRun(seed,world).enemyTanks)assert.ok(world.freePosition(t.x,t.s,3),`seed ${seed}`);

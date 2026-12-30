@@ -3,7 +3,7 @@
 // (simulation/tank-gunner.js): how they drive, aim, lead and fire. Here is what is the
 // canyon's own: where they stand, what hides the Recognizer from them, and barrels that rise
 // to it. A Recognizer coming down on one crushes it. No rendering.
-import {CRAFT,offsetLine} from './generate.js';
+import {CANYON,CRAFT,offsetLine} from './generate.js';
 import {seededRandom} from '../game/random.js';
 import {TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation/tank-gunner.js';
 import {stabilizeTurret} from '../simulation/turret.js';
@@ -15,6 +15,7 @@ export const TANKS=Object.freeze({
  // Chances: of a tank on each bridge, on a canyon's floor, in a chamber. None by the start.
  onBridge:.4,onFloor:.55,inChamber:.45,superTank:Object.freeze({chamber:.5,floor:.12}),
  size:Object.freeze({halfWidth:3.25,halfLength:4.6,height:2.6}),muzzle:Object.freeze({height:2.3,reach:7}),
+ road:Object.freeze({from:[14,26],end:8}),              // how far along the ledges it drives, to each side of its bridge; it keeps so far from their bends, m
  patrolSpeed:7,pursueSpeed:14,closeEnough:90,         // m/s; m from it there is no need to come nearer
  elevate:.8,most:1.1,                                 // rad/s; rad
  sight:130,                                           // m from one, the Recognizer's laser dot shows on the floor below it
@@ -22,7 +23,7 @@ export const TANKS=Object.freeze({
  harm:.07,                                            // of the Recognizer's health, a shell
  crush:Object.freeze({above:3,repair:.12,superRepair:.25}),   // feet no more than this over its tracks, m; health regained
 });
-/** The tanks that belong to a piece, always the same: [{x, s, y, yaw, run: [from, to] | null, boss}]. */
+/** The tanks that belong to a piece, always the same: [{x, s, y, yaw, run: [point, …] | null, boss}]. `run`: the way it drives up and down. */
 export function tanksOf(piece,seed){
  const home=piece.type==='chamber'?[[piece.i,piece.j]]:[[piece.i,piece.j],piece.to];
  if(home.some(([i,j])=>i===0&&j===0))return [];
@@ -30,13 +31,16 @@ export function tanksOf(piece,seed){
  const r=seededRandom(h);r();const out=[],add=t=>out.push({boss:false,...t,id:`${piece.id}#${out.length}`,weaponSeed:(h+out.length*7919)>>>0});
  if(piece.type==='chamber'){if(piece.kind!=='wreck'&&piece.kind!=='pit'&&r()<TANKS.inChamber){const a=r()*6.283,d=piece.radius*.72;add({x:piece.x+Math.cos(a)*d,s:piece.s+Math.sin(a)*d,y:0,yaw:r()*6.283,run:null,boss:r()<TANKS.superTank.chamber});}return out;}
  for(const b of piece.solids){
-  if(!b.bridge||r()>=TANKS.onBridge)continue;
+  if(!b.bridge||r()>=TANKS.onBridge||!piece.ledge.road)continue;   // only where the ledges have room for it
   const [p0,p1,q1,q0]=b.points,p={x:(p0.x+p1.x)/2,s:(p0.s+p1.s)/2},q={x:(q0.x+q1.x)/2,s:(q0.s+q1.s)/2},at=t=>({x:p.x+(q.x-p.x)*t,s:p.s+(q.s-p.s)*t}),t=.3+.4*r();
-  add({...at(t),y:b.y1,yaw:-Math.atan2(q.x-p.x,q.s-p.s),run:[at(.2),at(.8)]});
+  // From one ledge over the bridge to the other, and a way along both.
+  const l=Math.hypot(q.x-p.x,q.s-p.s),mid=CANYON.shelf.reach/2/l,a=at(-mid),z=at(1+mid),e=Math.hypot(p1.x-p0.x,p1.s-p0.s),v={x:(p1.x-p0.x)/e,s:(p1.s-p0.s)/e};
+  const along=c=>{const on=r()<.5?1:0,d=Math.max(0,Math.min(b.room[on]-TANKS.road.end,TANKS.road.from[0]+(TANKS.road.from[1]-TANKS.road.from[0])*r()))*(on?1:-1);return {x:c.x+v.x*d,s:c.s+v.s*d};};
+  add({...at(t),y:b.y1,yaw:-Math.atan2(q.x-p.x,q.s-p.s),run:[along(a),a,z,along(z)]});
  }
  if(piece.kind!=='slabs'&&r()<TANKS.onFloor){
   // On the longest straight run, to one side of the middle.
-  const lane=offsetLine(piece.line,r()<.5?1:-1,-12);let k=1;
+  const lane=offsetLine(piece.line.map(p=>({...p,width:piece.ledge?.road?p.inner+2*CANYON.shelf.gate:p.width})),r()<.5?1:-1,-12);let k=1;
   for(let i=1;i<lane.length-2;i++)if(Math.hypot(lane[i+1].x-lane[i].x,lane[i+1].s-lane[i].s)>Math.hypot(lane[k+1].x-lane[k].x,lane[k+1].s-lane[k].s))k=i;
   const p=lane[k],q=lane[k+1],at=t=>({x:p.x+(q.x-p.x)*t,s:p.s+(q.s-p.s)*t}),t=.35+.3*r();
   if(piece.kind!=='columns')add({...at(t),y:0,yaw:-Math.atan2(q.x-p.x,q.s-p.s),run:[at(Math.max(.1,t-.15)),at(Math.min(.9,t+.15))],boss:r()<TANKS.superTank.floor});
@@ -72,8 +76,30 @@ function strikes(e,a,b){
  return from<=to?from:null;
 }
 const headingTo=(t,p)=>-Math.atan2(p.x-t.x,p.s-t.s);
-/** The nearest place to `p` on a tank's run. */
-function alongRun([a,b],p){const dx=b.x-a.x,ds=b.s-a.s,k=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.s-a.s)*ds)/(dx*dx+ds*ds||1)));return {x:a.x+dx*k,s:a.s+ds*k};}
+/** The nearest place to `p` on a tank's run, and how far along it: {x, s, on}. */
+export function alongRun(run,p){
+ let best=null,before=0;
+ for(let i=0;i<run.length-1;i++){
+  const a=run[i],b=run[i+1],dx=b.x-a.x,ds=b.s-a.s,l=Math.hypot(dx,ds),k=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.s-a.s)*ds)/(l*l||1))),x=a.x+dx*k,s=a.s+ds*k,away=Math.hypot(p.x-x,p.s-s);
+  if(!best||away<best.away-1e-9)best={x,s,on:before+l*k,away};before+=l;
+ }
+ return best;
+}
+export const runLength=run=>run.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-run[i].x,b.s-run[i].s),0);
+/** The place `on` metres along a run, and the way it goes there: {x, s, ux, us}. */
+export function placeOn(run,on){
+ for(let i=0;i<run.length-1;i++){
+  const a=run[i],b=run[i+1],l=Math.hypot(b.x-a.x,b.s-a.s);if(on>l&&i<run.length-2){on-=l;continue;}
+  const k=l?Math.max(0,Math.min(1,on/l)):0;return {x:a.x+(b.x-a.x)*k,s:a.s+(b.s-a.s)*k,ux:l?(b.x-a.x)/l:0,us:l?(b.s-a.s)/l:0};
+ }
+ return {...run[0],ux:0,us:0};
+}
+/** The part of a run from `from` to `to` metres along it. */
+export function partOf(run,from,to){
+ const at=on=>{const {x,s}=placeOn(run,on);return {x,s};},out=[at(from)];let d=0;
+ for(let i=1;i<run.length-1;i++){d+=Math.hypot(run[i].x-run[i-1].x,run[i].s-run[i-1].s);if(d>from+.01&&d<to-.01)out.push(run[i]);}
+ return [...out,at(to)];
+}
 /** Where its shells leave it, with its barrel raised: in the canyon's coordinates. */
 function raisedMuzzles(t){
  const {reach}=TANKS.muzzle,back=reach*(1-Math.cos(t.pitch));
@@ -128,15 +154,20 @@ export class TankForce{
  drive(t,distance,sees,dt){
   let want=0;
   if(t.run){
-   let goal=t.last&&!(sees&&distance<TANKS.closeEnough)?alongRun(t.run,t.last):t.last?null:t.run[t.towards];
-   if(goal&&!t.last&&Math.hypot(goal.x-t.x,goal.s-t.s)<1.5){t.towards=1-t.towards;goal=t.run[t.towards];}
-   const away=goal?Math.hypot(goal.x-t.x,goal.s-t.s):0;
-   if(away>1.5)want=steerTank(t,headingTo(t,goal),away,{maxSpeed:t.last?TANKS.pursueSpeed:TANKS.patrolSpeed},dt);
+   // `on`: how far along its run it is, and wants to be. It turns at each corner on the way.
+   const end=runLength(t.run),on=t.on??=alongRun(t.run,t).on;
+   let goal=t.last&&!(sees&&distance<TANKS.closeEnough)?alongRun(t.run,t.last).on:t.last?null:t.towards*end;
+   if(goal!==null&&!t.last&&Math.abs(goal-on)<1.5){t.towards=1-t.towards;goal=t.towards*end;}
+   if(goal!==null&&Math.abs(goal-on)>1.5){
+    let d=0,next=goal;for(let i=1;i<t.run.length-1;i++){d+=Math.hypot(t.run[i].x-t.run[i-1].x,t.run[i].s-t.run[i-1].s);if((d-on)*(goal-on)>0&&Math.abs(d-on)>.3&&Math.abs(d-on)<Math.abs(next-on))next=d;}
+    const p=placeOn(t.run,next),corner=next!==goal;
+    want=steerTank(t,headingTo(t,p),Math.abs(next-on)+(corner?1.5:0),{maxSpeed:t.last?TANKS.pursueSpeed:TANKS.patrolSpeed},dt);
+   }
   }
   throttleTank(t,want,dt);
   if(!t.speed)return;
   // Never off its run: a bridge has edges.
-  const to=alongRun(t.run,{x:t.x-Math.sin(t.yaw)*t.speed*dt,s:t.s+Math.cos(t.yaw)*t.speed*dt});t.x=to.x;t.s=to.s;
+  const to=alongRun(t.run,{x:t.x-Math.sin(t.yaw)*t.speed*dt,s:t.s+Math.cos(t.yaw)*t.speed*dt});t.x=to.x;t.s=to.s;t.on=to.on;
  }
  crushes(e,t,dx,ds){
   if(e.lost||e.apart)return false;const feet=e.y-CRAFT.halfHeight-t.y;if(feet<-1||feet>TANKS.crush.above)return false;
