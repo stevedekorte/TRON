@@ -302,12 +302,12 @@ export class HudPresenter {
     }
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js), or able to take one.
     const offer=tankOffer(run),offered=offer?.tank.boss?'SUPER TANK':'TANK';
-    if(offer?.ready)lines.push(['cloak',`ENTER / TAKE THE ${offered}`]);
-    else if(offer)lines.push(['cloak',`SLEEPING ${offered} · ${run.pilot?'LAND BESIDE IT':'MOVE CLOSER'}`]);
+    if(offer?.ready&&run.pilot)lines.push(['cloak',`ENTER / TAKE THE ${offered}`]);
+    else if(offer)lines.push(['cloak',`SLEEPING ${offered} · ${run.pilot?'LAND BESIDE IT':'TOUCH IT TO TAKE IT'}`]);
     const hunting=flown&&!run.crushed?hunters(run).length:0;
     if(hunting)lines.push(['alarm',`DISGUISE BLOWN · ${hunting} AFTER YOU`]);
     if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · SHIFT TURBO · E BACK TO TANK']);
-    else if(!offer&&effectActive(run,'cloakUntil'))lines.push(['cloak','TOUCH A GROUNDED RECOGNIZER TO TAKE IT']);
+    else if(!offer&&effectActive(run,'cloakUntil'))lines.push(['cloak',run.boss?'TOUCH A GROUNDED RECOGNIZER TO TAKE IT':'TOUCH A SLEEPING TANK OR GROUNDED RECOGNIZER TO TAKE IT']);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
     const box=$('power-up-status');
     if(this.powerUpHtml!==html){this.powerUpHtml=html;box.innerHTML=html;box.hidden=!lines.length;}

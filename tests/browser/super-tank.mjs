@@ -1,4 +1,4 @@
-// The sleeping super tank taken with Enter, and flying a stolen Recognizer: turning on the
+// A sleeping super tank and an ordinary one taken by touch, cloaked, and flying a stolen Recognizer: turning on the
 // spot and turbo. Screenshots in test-results/super-tank/.
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
@@ -16,13 +16,13 @@ try{
  await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:60000});
  await page.evaluate(()=>{
   const r=__tron.state,e=r.enemyTanks.find(t=>t.boss&&t.dormant);
-  __tron.place({x:e.x-Math.sin(e.yaw)*11,s:e.s+Math.cos(e.yaw)*11,yaw:e.yaw+Math.PI,speed:0,recognizers:[],radio:[],enemyTanks:[e],powerUps:[],cloakUntil:1e9});
+  __tron.place({x:e.x-Math.sin(e.yaw)*11,s:e.s+Math.cos(e.yaw)*11,yaw:e.yaw+Math.PI,speed:0,cruiseThrottle:false,recognizers:[],radio:[],enemyTanks:[e],powerUps:[],cloakUntil:1e9});
  });
  await simulate(1.5);
- assert.match(await page.locator('#power-up-status').textContent(),/ENTER \/ TAKE THE SUPER TANK/);
+ assert.match(await page.locator('#power-up-status').textContent(),/SLEEPING SUPER TANK · TOUCH IT TO TAKE IT/);
  await shot('asleep');
- await page.keyboard.press('Enter');
- await page.waitForFunction(()=>__tron.state.boss);
+ await page.keyboard.down('KeyW');
+ await page.waitForFunction(()=>__tron.state.boss,null,{timeout:15000});await page.keyboard.up('KeyW');
  await simulate(.4);await shot('taken');
  await simulate(2);
  const taken=await page.evaluate(()=>__tron.state);
@@ -30,6 +30,16 @@ try{
  await page.keyboard.press('Space');await simulate(.05);await shot('firing');
  assert.equal(await page.evaluate(()=>__tron.state.shots),1);
  await page.keyboard.press('KeyP');await simulate(1.2);await shot('gunner');await page.keyboard.press('KeyP');
+ // An ordinary sleeping tank, the same way.
+ await page.evaluate(()=>{
+  __tron.reset();const r=__tron.state,e=r.enemyTanks.find(t=>!t.boss&&t.dormant);
+  __tron.place({x:e.x-Math.sin(e.yaw)*12,s:e.s+Math.cos(e.yaw)*12,yaw:e.yaw+Math.PI,speed:0,cruiseThrottle:false,recognizers:[],radio:[],enemyTanks:[e],powerUps:[],cloakUntil:1e9});
+ });
+ await simulate(1.5);
+ assert.match(await page.locator('#power-up-status').textContent(),/SLEEPING TANK · TOUCH IT TO TAKE IT/);await shot('ordinary-asleep');
+ await page.keyboard.down('KeyW');await page.waitForFunction(()=>__tron.state.takenTankId!=null,null,{timeout:15000});await page.keyboard.up('KeyW');
+ await simulate(1);await shot('ordinary-taken');
+ const own=await page.evaluate(()=>__tron.state);assert.equal(own.boss,false);assert.equal(own.enemyTanks.length,0);
  // Flying a Recognizer above the maze.
  await page.evaluate(()=>{
   const fresh=__tron.reset()&&0||__tron.state,e=fresh.recognizers.find(r=>r.role==='patrol'&&!r.dormant);

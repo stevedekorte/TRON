@@ -58,7 +58,7 @@ export function updateHearing(run){
  let context=contexts.get(run);if(!context){context={seen:new WeakSet(),nextEngine:0,serial:0};contexts.set(run,context);}
  const units=[...run.recognizers,...run.enemyTanks],listeners=units.filter(active);
  for(const e of units)e.hearing=(e.hearing||[]).filter(h=>run.time-h.heardAt<=HEARING.memorySeconds);
- const emit=sound=>{const serial=++context.serial;for(const e of listeners)hearSound(e,sound,run.time,serial);};
+ const emit=(sound,by=listeners)=>{const serial=++context.serial;for(const e of by)hearSound(e,sound,run.time,serial);};
  for(const event of run.events){
   if(context.seen.has(event))continue;context.seen.add(event);
   const type=event.type==='shot'||event.type==='enemyShot'?'cannon fire':event.type==='destroyed'||event.type==='dataCollected'?'explosion':event.type==='hit'?'impact':null;
@@ -67,6 +67,8 @@ export function updateHearing(run){
    friendly:event.type==='enemyShot',emitter:event.type==='enemyShot'?units.find(e=>e.id===event.emitterId):null});
  }
  if(run.time<context.nextEngine)return;context.nextEngine=run.time+HEARING.engineIntervalSeconds;
- if(!run.crushed&&!run.teleport)emit({type:'engine',x:run.x,s:run.s,y:2.8,range:HEARING.engineIdleRangeMeters+(HEARING.engineMovingRangeMeters-HEARING.engineIdleRangeMeters)*Math.min(1,Math.abs(run.speed)/config.maxSpeed)**2});
+ if(!run.crushed&&!run.teleport)emit({type:'engine',x:run.x,s:run.s,y:2.8,range:HEARING.engineIdleRangeMeters+(HEARING.engineMovingRangeMeters-HEARING.engineIdleRangeMeters)*Math.min(1,Math.abs(run.speed)/config.maxSpeed)**2},
+  // Cloaked, his engine wakes no sleeping tank (tank-takeover.js).
+  (run.cloakUntil??0)>run.time?listeners.filter(e=>!e.dormant):listeners);
  for(const e of listeners)emit({type:e.kind==='ground'?'engine':'aircraft engine',x:e.x,s:e.s,y:e.y,range:e.kind==='ground'?HEARING.engineMovingRangeMeters:HEARING.aircraftRangeMeters,friendly:true,emitter:e});
 }

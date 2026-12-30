@@ -1,6 +1,6 @@
 // The sleeping super tanks (Clu's game): double-turret tanks like the four round the MCP's
 // court, powered down in the labyrinth's walled-off places and dead ends (dead-ends.js).
-// Cloaked, Clu can drive up to one and take it over with Enter (tank-takeover.js).
+// Cloaked, Clu can drive up to one and take it over by touching it (tank-takeover.js).
 // Uncloaked, it sees him coming and wakes as an enemy (ground-tanks.js).
 import {createDormantTank,groundTankCount} from './ground-tanks.js';
 import {DEAD_ENDS} from './dead-ends.js';

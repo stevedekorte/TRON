@@ -95,7 +95,7 @@ export function bitFacts(run,{way}={}){
  say('Recognizer near',yesNo(awake.some(q=>q.kind==='Recognizer')));
  say('Awake enemy tank near',yesNo(awake.some(q=>q.kind!=='Recognizer')));
  say('An enemy is after Clu',yesNo(aware.length));
- if(asleep.length)say('Asleep near by',asleep.slice(0,2).map(({e,kind})=>`${kind}, ${place(run,e)}`).join('; '));
+ if(asleep.length)say('Asleep near by',asleep.slice(0,2).map(({e,kind})=>`${kind}, ${place(run,e)}`).join('; ')+(cloaked?'; Clu can take one by touching it, as he is cloaked':''));
  say(`Enemies farther than ${F.meters} m`,'Bit does not know');
  // The way on.
  if(run.raised)say('Where Clu is','on top of the maze walls, above the floor');

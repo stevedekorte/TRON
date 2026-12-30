@@ -64,7 +64,7 @@ export class InputController {
       lift: run.pilot ? (Number(held('KeyI')) - Number(held('KeyK'))) || this.gamepadAxes.aimPitch || 0 : 0,
       strafe: run.pilot ? (Number(held('KeyL')) - Number(held('KeyJ'))) || this.gamepadAxes.turret || 0 : 0,
       leaveCraft: held('KeyE') || this.leaveQueued,
-      // Take over a sleeping tank with Enter (tank-takeover.js).
+      // From a landed Recognizer, take over a sleeping tank with Enter (tank-takeover.js).
       takeCraft: this.takeQueued,
     };
   }

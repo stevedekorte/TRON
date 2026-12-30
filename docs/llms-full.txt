@@ -3787,6 +3787,15 @@ Aim for later (from the user): the canyons of RECOGNIZER become one world with C
 - [x] RECOGNIZER and MCP now send error reports too, under the same rules (nothing with `?analytics=off`).
 - Not fixable here: browsers without WebGL 2.
 
+### Sleeping tanks taken by touch (December 29, 2026)
+
+Asked for: taking a sleeping tank or super tank while cloaked should work, and as it does for a Recognizer.
+
+- Cloaked, Clu takes any sleeping tank by touching it (`src/simulation/tank-takeover.js`); no Enter. Before, a super tank needed Enter within 12 m, and an ordinary one could not be taken from his tank at all. In a super tank he takes no other tank.
+- A cloaked Clu no longer wakes an ordinary sleeping tank by his engine or by coming near. Gunfire, a radio report or a hit still does.
+- From a Recognizer it is as before: land beside the tank and press Enter.
+- Checked: 155 sleeping tanks in 12 full games, driven up to cloaked: 154 taken; one was woken by a report on Clu just before. `tests/unit/super-tank.test.js`, `tests/browser/super-tank.mjs`.
+
 
 ---
 

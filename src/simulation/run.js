@@ -245,7 +245,8 @@ export function step(run,input,dt) {
   if(run.teleport){input={};run.speed=0;run.steer=0;run.cruiseThrottle=false;run.gunnerYawMotion=0;run.gunnerPitchMotion=0;run.turretCentering=false;run.turretLocked=false;}
   // Flying a stolen Recognizer (recognizer-pilot.js): the controls are its; the tank waits.
   if(run.pilot&&run.crushed)leaveRecognizer(run);
-  if(input.takeCraft&&!run.crushed&&takeTank(run))input={};
+  // A sleeping tank: by touch from Clu's tank, with Enter from a Recognizer (tank-takeover.js).
+  if((!run.pilot||input.takeCraft)&&takeTank(run))input={};
   const pilotInput=run.pilot&&!run.crushed?input:null;
   // Going over a cliff (falls.js): no control; the fall carries the tank.
   const falling=!!run.fall&&!run.crushed;
