@@ -3860,14 +3860,18 @@ The clip `reform`, taken from the film's flight, has the engine's throb under it
 
 ### Tanks' aim is no longer perfect (December 30, 2026)
 
-Asked for. In both games (`src/simulation/enemy-fire.js`, `MISJUDGE`): a crew leads a moving target by up to half too much or too little, anew with each shot; shots scatter up to 3.2° instead of 2.4° (0.9° instead of 0.6° up and down), and twice that at a Recognizer. Calculated share of hits once a crew has settled, target crossing, before → after:
+Asked for. In both games (`src/simulation/enemy-fire.js`, `MISJUDGE`): a crew leads a moving target by up to half too much or too little, anew with each shot; shots scatter up to 3.2° instead of 2.4° (0.9° instead of 0.6° up and down), and four times that at a Recognizer (at first twice; widened when asked again). Calculated share of hits once a crew has settled, target crossing, before → after:
 
 | | 60 m | 120 m | 200 m |
 |---|---|---|---|
 | Clu's tank, still | 100 → 100% | 83 → 65% | 53 → 29% |
 | Clu's tank, 20 m/s | 100 → 80% | 83 → 47% | 53 → 23% |
-| Recognizer, still | 100 → 100% | 100 → 80% | 100 → 51% |
-| Recognizer, 50 m/s | 100 → 85% | 100 → 51% | 100 → 32% |
+| Recognizer, still | 100 → 80% | 100 → 42% | 100 → 15% |
+| Recognizer, 50 m/s | 100 → 69% | 100 → 38% | 100 → 15% |
+
+Measured in RECOGNIZER's own code, the automatic pilot flying 32 minutes over eight seeds: 85% of shells hit before, 54% with twice the scatter, 43% with four times.
+
+The screen no longer shows the canyon's number and the count of crushed tanks, also asked for.
 
 
 ---

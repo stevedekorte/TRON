@@ -2,7 +2,7 @@ export const ENEMY_FIRE=Object.freeze({interval:3.4,intervalVariation:.8,yawSpre
 function random(enemy){enemy.weaponSeed=(Math.imul(enemy.weaponSeed??(1982+enemy.id),1664525)+1013904223)>>>0;return enemy.weaponSeed/4294967296;}
 // No crew judges a moving target's speed exactly: each shot is led too little or too much, by up to so much
 // of the lead. One that stands still is spared nothing by this. A Recognizer is large: shots at one scatter wider.
-export const MISJUDGE=Object.freeze({lead:.5,craftSpread:2});
+export const MISJUDGE=Object.freeze({lead:.5,craftSpread:4});
 /** Where the crew takes a shot to meet its target: `aim` is where it would, `target` where that is now. It judges anew after each shot (tank-gunner.js). */
 export function misjudged(enemy,target,aim){
  enemy.leadError??=(random(enemy)*2-1)*MISJUDGE.lead;const k=1+enemy.leadError;
