@@ -3843,6 +3843,13 @@ Asked for: as the Recognizer comes together, the light and colours of a film fra
 
 Asked for: the light and colours of the chase still (`references/film/_new`, 2.26.41 PM). Sampled from it: lit walls from teal to indigo (about #1a2640) along each panel, the others #060606, an evenly lit floor (#3c537b), dim periwinkle lines, and darkness some 500 m on (`TINTS`, `CANYON_LOOK` in `src/canyon/mesh.js`). The light is now all but overhead (`SHADOW.light`): the craft's shadow is right under it, and no wall's lies across the floor.
 
+### Power-ups on the walls' tops, elsewhere each game (December 30, 2026)
+
+Asked for: instead of one power-up at a fixed place on top of the maze, a few, placed somewhat at random each game.
+
+- `SPOTS` in `src/levels/high-road.js`: 28 places, four off each of the seven lifts that go up from the maze's floor, each with the way there from its lift (Bit leads along it). `rollTops` picks four a game, one of each kind, each off another lift and 250 m or more apart. The other rolls of a game are unchanged.
+- Bit now leads to the MCP's tower once all power-ups on the ground are taken; those on the walls no longer count.
+
 
 ---
 

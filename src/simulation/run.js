@@ -20,11 +20,12 @@ import {stabilizeTurret} from './turret.js';
 import {finishStartup,finishStartupAsync} from './startup-work.js';
 import {prepareGroundTanks,updateGroundTanks,reactToGroundHit,createDormantTank} from './ground-tanks.js';
 import {updateBitGuide,BIT} from './bit-guide.js';
-import {rollDeadEnds,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from './dead-ends.js';
+import {rollDeadEnds,POWER_UPS,collectPowerUps,maxHealth,maxStoredShots,DEAD_ENDS} from './dead-ends.js';
 import {intercept} from './intercept.js';
 import {groundAt,groundPitch,groundUnder} from '../levels/ground.js';
 import {startFall,advanceFall} from './falls.js';
 import {drivesOver} from './tank-hull-collision.js';
+import {rollTops,TOPS} from '../levels/high-road.js';
 import {prepareTops} from './tank-outings.js';
 import {createLifts,syncLifts,updateLifts,holdOnLift} from './lifts.js';
 import { TANK } from '../game/tank.js';
@@ -56,9 +57,9 @@ function* prepareRun(seed,world,settings) {
   for(const spot of deadEnds.recognizers)run.recognizers.push(createParkedRecognizer(spot,run.recognizers.length,world,dormantRandom));
   deadEnds.superTanks.forEach((spot,i)=>run.enemyTanks.push(createSuperTank(spot,i,world,dormantRandom)));
   Object.assign(run,{powerUps:deadEnds.powerUps,maxHealth:CLU_HEALTH.max,maxExtraShots:CLU_WEAPON.maxExtraShots,radarUntil:0,cloakUntil:0,cloakLayers:0,powerUpNotice:null,bit:null,bitNextAt:BIT.firstSeconds});
-  // The high road's reward (levels/high-road.js).
+  // On the walls' tops (levels/high-road.js). Their own stream, so that the other rolls don't change.
   const highRoad=smallEncounter?null:world.features?.find(f=>f.kind==='highRoad');
-  if(highRoad){const p=highRoad.source.PRIZE;run.powerUps.push({id:run.powerUps.length,...p,...world.toWorld(p,highRoad),deadEnd:null,takenAt:null});}
+  if(highRoad)for(const p of rollTops(seededRandom((seed^TOPS.salt)>>>0),POWER_UPS.kinds))run.powerUps.push({id:run.powerUps.length,...p,...world.toWorld(p,highRoad),deadEnd:null,takenAt:null});
   run.scenario={...world.spec,runSeed:seed,configuration:settings?structuredClone(settings):null};
   if(settings){attachSettings(run,settings);for(const e of [...run.recognizers,...run.enemyTanks])attachSettings(e,settings);}
   run.lifts=createLifts(world);attachWorld(run,world);syncLifts(run);

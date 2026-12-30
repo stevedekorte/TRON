@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserScenario} from '../../src/game/browser-scenario.js';
 import {createRun,step} from '../../src/simulation/run.js';
-import {LIFT as FIRST,BRIDGE,PRIZE,LIFTS,BRIDGES,fromMouth} from '../../src/levels/high-road.js';
+import {LIFT as FIRST,BRIDGE,SPOTS,TOPS,LIFTS,BRIDGES,fromMouth} from '../../src/levels/high-road.js';
 import {LIFT,liftUnder} from '../../src/simulation/lifts.js';
 import {POCKETS} from '../../src/levels/pockets.js';
 import {pocketSpots} from '../../src/simulation/dead-ends.js';
@@ -26,8 +26,8 @@ function drive(run,points,done=()=>false,most=30){
 /** Runs until `done`, at most `seconds`. */
 const until=(run,input,done,seconds=20)=>{const events=[];for(let i=0;i<seconds*60&&!done(run);i++){step(run,input,1/60);events.push(...run.events);run.events=[];}assert.ok(done(run),`not within ${seconds} s`);return events;};
 const top=run=>run.groundY===54&&run.lifts[0].v===0;
-test("Clu drives from his start onto the lift, over the bridge and takes the reward",()=>{
- const run=alone({}),yaw=run.yaw;assert.equal(run.x,at(liftX,0).x,'the lift is straight ahead');assert.equal(yaw,0);
+test("Clu drives from his start onto the lift, over the bridge and takes a power-up up there",()=>{
+ const run=alone({}),yaw=run.yaw,prize={x:578,s:-744};run.powerUps=[{id:0,kind:'rapidFire',...at(prize.x,prize.s),y:54,takenAt:null}];assert.equal(run.x,at(liftX,0).x,'the lift is straight ahead');assert.equal(yaw,0);
  assert.equal(run.lifts[0].y,54,'one with the wall');
  let early=null;
  until(run,{throttle:1},run=>{if(run.lifts[0].y===0)early??=at(0,face).s-run.s;return run.s>at(0,face).s+2;},90);
@@ -36,8 +36,8 @@ test("Clu drives from his start onto the lift, over the bridge and takes the rew
  until(run,{throttle:1},top);assert.ok(run.s<at(0,FIRST.s1).s,'held on it all the way');assert.ok(run.impact<.6,`a jolt of ${run.impact}`);
  assert.equal(drive(run,[at(liftX,FIRST.s1+8),at(bridgeX,BRIDGE.s0-20),at(bridgeX,(BRIDGE.s0+BRIDGE.s1)/2)]),null);
  assert.equal(run.groundY,54);
- assert.equal(drive(run,[at(bridgeX,-745),at(PRIZE.x,PRIZE.s)]),null);
- assert.equal(run.health,3);assert.ok(run.powerUps.find(p=>p.y===54).takenAt!=null);
+ assert.equal(drive(run,[at(bridgeX,-745),at(prize.x,prize.s)]),null);
+ assert.equal(run.health,3);assert.ok(run.powerUps[0].takenAt!=null);
 });
 test('a tank passes under the bridge while Clu is on it, and neither touches the other',()=>{
  const mid=at(bridgeX,(BRIDGE.s0+BRIDGE.s1)/2),run=alone({...mid,s:mid.s+2,groundY:54,raised:true});
@@ -119,7 +119,7 @@ test('every lift is a piece of its wall, every bridge joins two, and all of it c
  const memo=new Map(),ok=(a,b)=>{const k=`${a},${b}`;if(!memo.has(k))memo.set(k,[[0,0],[5,0],[-5,0],[0,5],[0,-5]].every(([p,q])=>roof(a*4+p,b*4+q)>=50));return memo.get(k);};
  const queue=[[Math.round((FIRST.x0+FIRST.x1)/8),-255]],seen=new Set([queue[0].join()]);
  while(queue.length){const [a,b]=queue.pop();for(const [p,q] of [[1,0],[-1,0],[0,1],[0,-1]]){const k=`${a+p},${b+q}`;if(!seen.has(k)&&ok(a+p,b+q)){seen.add(k);queue.push([a+p,b+q]);}}}
- for(const [x,s] of [[PRIZE.x,PRIZE.s],[0,-248],[800,-488],[-1040,-452],[704,-285],[4,-278],[16,-868]])assert.ok(seen.has(`${Math.round(x/4)},${Math.round(s/4)}`),`${x}, ${s}`);
+ for(const [x,s] of [...SPOTS.map(p=>[p.x,p.s]).filter((_,i)=>![3,4].includes(SPOTS[i].lift)),[0,-248],[800,-488],[-1040,-452],[704,-285],[4,-278],[16,-868]])assert.ok(seen.has(`${Math.round(x/4)},${Math.round(s/4)}`),`${x}, ${s}`);
 });
 test('no enemy starts in a lift, and tanks still find their way past them',()=>{
  for(let seed=1;seed<6;seed++)for(const t of createRun(seed,world).enemyTanks)assert.ok(world.freePosition(t.x,t.s,3),`seed ${seed}`);
@@ -150,4 +150,23 @@ for(const place of POCKETS)test(`the ${place.name}: closed all round, but Clu ca
  assert.ok(e.dormant,'not woken');step(run,{takeCraft:true},1/60);assert.ok(run.boss,`in it (${Math.hypot(spot.x-run.x,spot.s-run.s)} m)`);
  assert.equal(drive(run,[at(...before(r,14))],undefined,5),null);board();
  until(run,{},run=>run.groundY===54&&run.lifts[i].v===0,20);assert.ok(!run.fall&&!run.crushed);
+});
+test('each game has a few power-ups on the walls, elsewhere and of other kinds, each off another lift',()=>{
+ const seen=new Set(),kinds=new Set();
+ for(let seed=1;seed<=60;seed++){
+  const ups=createRun(seed,world).powerUps.filter(p=>p.y);assert.equal(ups.length,TOPS.count,`seed ${seed}`);
+  assert.equal(new Set(ups.map(p=>SPOTS[p.spot].lift)).size,TOPS.count);assert.equal(new Set(ups.map(p=>p.kind)).size,4);
+  for(const p of ups){seen.add(p.spot);kinds.add(`${p.spot} ${p.kind}`);for(const q of ups)if(p!==q)assert.ok(Math.hypot(p.x-q.x,p.s-q.s)>=TOPS.apartMeters-1e-6);}
+ }
+ assert.equal(seen.size,SPOTS.length,'all of them in use');assert.ok(kinds.size>60);
+ const again=createRun(5,world).powerUps;assert.deepEqual(createRun(5,world).powerUps,again,'the same game again has the same');
+});
+for(const part of [0,1,2,3])test(`every place on the walls for a power-up can be driven to from its lift (${part+1} of 4)`,()=>{
+ SPOTS.forEach((p,i)=>{
+  if(i%4!==part)return;
+  const run=alone({...at(p.way[1].x,p.way[1].s),groundY:54,raised:true}),next=at(p.way[2].x,p.way[2].s);
+  run.yaw=-Math.atan2(next.x-run.x,next.s-run.s);run.powerUps=[{id:0,kind:'radar',...at(p.x,p.s),y:54,spot:i,takenAt:null}];
+  assert.equal(drive(run,p.way.slice(2).map(q=>at(q.x,q.s)),undefined,12),null,`place ${i}`);
+  assert.equal(run.groundY,54);assert.ok(run.powerUps[0].takenAt!=null,`place ${i} taken`);
+ });
 });

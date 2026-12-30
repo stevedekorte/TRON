@@ -41,25 +41,25 @@ export const BIT=Object.freeze({
 const searches=new WeakMap();
 const gap=(a,b)=>Math.hypot(a.x-b.x,a.s-b.s);
 
-// The power-up on top of the walls (levels/high-road.js): the way there, from before the lift.
+// A power-up on top of the walls (levels/high-road.js): the way there, from before its lift.
 function climbTo(run,p){
  if(!p.y)return null;
  const f=worldFor(run).features?.find(f=>f.kind==='highRoad');
- return f?f.source.WAY.map(q=>worldFor(run).toWorld(q,f)):null;
+ return f?f.source.SPOTS[p.spot].way.map(q=>worldFor(run).toWorld(q,f)):null;
 }
 /** Just inside the tower's gate, from the tower's +z. */
 function towerGate(shield){
  const c=Math.cos(shield.yaw),n=Math.sin(shield.yaw),out=48;
  return {x:shield.x+n*out,s:shield.s-c*out};
 }
-/** Where Bit should lead: to the untaken power-ups close by, nearest first; to the MCP's tower once all are taken. */
+/** Where Bit should lead: to the untaken power-ups close by, nearest first; to the MCP's tower once all on the ground are taken. */
 export function bitTargets(run,tried=[]){
  const left=(run.powerUps??[]).filter(p=>p.takenAt==null);
- // On the ground, the one on the walls is as near as the lift.
+ // On the ground, one on the walls is as near as its lift.
  const targets=left.filter(p=>!!p.y||!run.raised).map(p=>{const climb=climbTo(run,p),goal=climb&&!run.raised?climb[0]:p;return {kind:'powerUp',id:p.id,x:goal.x,s:goal.s,climb};})
-  .filter(t=>!tried.includes(t.id)&&(run.raised||gap(t,run)<=BIT.powerUpRange)).sort((a,b)=>gap(a,run)-gap(b,run)).slice(0,2);
+  .filter(t=>!tried.includes(t.id)&&(run.raised||gap(t,run)<=BIT.powerUpRange)).sort((a,b)=>gap(a,run)-gap(b,run)).slice(0,run.raised?Infinity:2);
  const shield=run.mcpShield;
- if(!left.length&&!run.raised&&shield&&gap(shield,run)>90)targets.push({kind:'tower',id:null,...towerGate(shield)});
+ if(!left.some(p=>!p.y)&&!run.raised&&shield&&gap(shield,run)>90)targets.push({kind:'tower',id:null,...towerGate(shield)});
  return targets;
 }
 const lengthOf=way=>way.reduce((sum,p,i)=>i?sum+gap(p,way[i-1]):0,0);
@@ -96,8 +96,8 @@ function findWay(run,targets){
   if(!targets.length)return null;
   const [target,...rest]=targets,start={x:run.x,s:run.s};
   if(run.raised){   // already up: along the known way from here
-   if(!target.climb)return null;
-   const {along,off}=nearestAlong(target.climb,run);if(off>BIT.strayMeters)return null;
+   if(!target.climb)return findWay(run,rest);
+   const {along,off}=nearestAlong(target.climb,run);if(off>BIT.strayMeters)return findWay(run,rest);
    const total=lengthOf(target.climb),on=[];let d=0;
    target.climb.forEach((p,i)=>{if(i)d+=gap(p,target.climb[i-1]);if(d>along+2)on.push(p);});
    return {target,way:[start,...(on.length?on:[pointAlong(target.climb,total)])],climbFrom:0};

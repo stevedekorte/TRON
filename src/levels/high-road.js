@@ -1,7 +1,7 @@
 // The high road (Clu's game): lifts up to the tops of the maze's walls, and flat bridges
 // from wall to wall over the corridors between. Clu drives on the walls' tops; anything can
-// pass under a bridge. From any of the lifts all of it can be reached: the reward near the
-// front, and the wall over the MCP's gate. Two lifts more lead to tops of their own, and from
+// pass under a bridge. From any of the lifts all of it can be reached, up to
+// the wall over the MCP's gate. A few power-ups wait up there, elsewhere each game. Two lifts more lead to tops of their own, and from
 // those and the eastern one others go down into places that no corridor reaches (pockets.js).
 // A lift is a piece cut out of a wall, open to one side, that sinks into the ground and comes
 // up again (moved by src/simulation/lifts.js). Up, the wall is whole.
@@ -37,10 +37,55 @@ export const BRIDGES=Object.freeze([
  bridge(-839,-824.5,-449,-435),bridge(-623,-609,-481,-450),bridge(-399,-385,-476.5,-450.5),bridge(-345,-331,-595.5,-541.5),bridge(-56.5,-29,-859,-845),
 ]);
 export const LIFT=LIFTS[0],BRIDGE=BRIDGES[0];
-/** What waits at the far end of the second wall's top. */
-export const PRIZE=Object.freeze({kind:'rapidFire',x:578,s:-744,y:TOP});
-/** The way to it for a tank: from before the lift, onto it (the second point), and along the walls' tops, 4 m from any edge. */
-export const WAY=Object.freeze([[361.6,-1063],[361.6,-1041],[361.6,-1022],[454,-962],[466,-920],[488,-768],[498,-764],[578,-744]].map(([x,s])=>Object.freeze({x,s})));
+const MOUTH={S:[0,1],N:[0,-1],E:[-1,0],W:[1,0]};   // inwards
+/** A place for a power-up: which lift leads there, and the way from behind it, corner by corner, 4.5 m or more from any edge. */
+function spot(lift,...points){
+ const r=LIFTS[lift],[dx,ds]=MOUTH[r.mouth],mx=(r.x0+r.x1)/2,ms=(r.s0+r.s1)/2,out=(dx?r.x1-r.x0:r.s1-r.s0)/2+12,[x,s]=points.at(-1);
+ // From before the lift, onto it (the second point), and along the walls' tops.
+ return Object.freeze({lift,x,s,way:Object.freeze([[mx-dx*out,ms-ds*out],[mx,ms],...points].map(([x,s])=>Object.freeze({x,s})))});
+}
+/** Where power-ups may wait on the walls' tops: 70 to 420 m from a lift. Each game has a few of them (rollTops). */
+export const SPOTS=Object.freeze([
+ spot(0,[360,-1020],[480,-948],[480,-940]),
+ spot(0,[360,-1020],[468,-956],[468,-888],[452,-728]),
+ spot(0,[360,-1020],[292,-1044]),
+ spot(0,[360,-1020],[416,-1044]),
+ spot(1,[792,-488],[772,-324],[568,-308]),
+ spot(1,[792,-488],[816,-412],[840,-404]),
+ spot(1,[792,-488],[772,-324],[720,-308],[720,-268],[744,-240]),
+ spot(1,[792,-488],[840,-292]),
+ spot(2,[-1040,-460],[-924,-448],[-824,-444],[-636,-444]),
+ spot(2,[-1040,-460],[-1108,-488]),
+ spot(2,[-1040,-460],[-868,-516],[-868,-592]),
+ spot(2,[-1040,-460],[-936,-424],[-936,-420]),
+ spot(3,[628,516],[772,512],[772,564]),
+ spot(3,[628,516],[460,684]),
+ spot(3,[628,516],[580,540]),
+ spot(3,[628,516],[508,648],[508,704],[544,716],[604,720]),
+ spot(4,[-928,856],[-856,900],[-856,952],[-828,956]),
+ spot(4,[-928,856],[-920,744],[-848,672],[-848,612],[-888,560]),
+ spot(4,[-928,856],[-920,744],[-772,744]),
+ spot(4,[-928,856],[-932,872],[-964,880],[-1020,884]),
+ spot(8,[8,-276],[12,-296],[28,-312],[28,-328],[168,-340],[168,-376]),
+ spot(8,[8,-276],[-28,-224]),
+ spot(8,[8,-276],[12,-296],[28,-312],[28,-328],[176,-340],[180,-372],[332,-372]),
+ spot(8,[8,-276],[12,-296],[24,-308],[20,-436]),
+ spot(9,[16,-884],[-32,-852],[-100,-856],[-100,-904]),
+ spot(9,[16,-884],[112,-892],[160,-876],[160,-792]),
+ spot(9,[16,-884],[-32,-852],[-104,-844],[-104,-820],[-168,-672],[-168,-648]),
+ spot(9,[16,-884],[-32,-852],[-64,-852],[-64,-1160]),
+]);
+export const TOPS=Object.freeze({count:4,apartMeters:250,salt:0x51ed270b});
+/** This game's power-ups up there: [{kind, spot, x, s, y}], each off another lift and, while there are kinds enough, of another kind. */
+export function rollTops(random,kinds){
+ const shuffled=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+ const of=shuffled(kinds),taken=[];
+ for(const i of shuffled(SPOTS.keys())){
+  const p=SPOTS[i];if(taken.length===TOPS.count)break;
+  if(taken.every(q=>SPOTS[q.spot].lift!==p.lift&&Math.hypot(q.x-p.x,q.s-p.s)>=TOPS.apartMeters))taken.push({kind:of[taken.length%of.length],spot:i,x:p.x,s:p.s,y:TOP});
+ }
+ return taken;
+}
 // The highest step a tank takes without climbing: also how far below a surface it still counts as on it.
 export const STEP_METERS=2;
 
@@ -92,7 +137,7 @@ function solidity(planes){
 export function highRoadFeatures(instances){
  const m=instances.find(m=>m.kind==='labyrinth');if(!m||instances.length!==1)return [];
  const pieces=[...LIFTS.map((r,i)=>({id:i?`highRoad:lift${i}`:'highRoad',source:liftSource(r)})),...BRIDGES.map((r,i)=>({id:`highRoad:bridge${i}`,source:bridgeSource(r)}))];
- return pieces.map((p,i)=>({id:p.id,kind:i?'highRoadPiece':'highRoad',source:i?p.source:{...p.source,PRIZE,WAY},x:m.x,s:m.s,angle:m.angle}));
+ return pieces.map((p,i)=>({id:p.id,kind:i?'highRoadPiece':'highRoad',source:i?p.source:{...p.source,SPOTS},x:m.x,s:m.s,angle:m.angle}));
 }
 /** Cuts rectangles (as LIFTS) out of the edges of outlines and of the holes in them, given how to turn {x, s} into the outlines' own points. */
 export function cutNotches(shapes,rects,toPoint){
