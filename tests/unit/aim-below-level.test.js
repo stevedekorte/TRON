@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {browserScenario} from '../../src/game/browser-scenario.js';
-import {createRun,cannonPose,updateWeapons} from '../../src/simulation/run.js';
+import {createRun,cannonPose,cannonTarget,updateWeapons} from '../../src/simulation/run.js';
 import {gunnerSolution} from '../../src/simulation/gunner-solution.js';
 import {GUNNER} from '../../src/game/config.js';
 const fire=run=>{updateWeapons(run,{fire:true},0);const hits=[];for(let i=0;i<120&&run.projectiles.length;i++){updateWeapons(run,{},1/60);hits.push(...run.events.filter(e=>e.type==='hit'));run.events=[];}return hits;};
@@ -24,4 +24,16 @@ test('from the top of the maze walls Clu can hit a tank on the ground',()=>{
  run.aimPitch=0;assert.equal(gunnerSolution(run),null);
  run.aimPitch=aim;assert.equal(gunnerSolution(run)?.id,enemy.id);
  assert.equal(fire(run)[0].subject,'enemyTank');
+});
+test('from the top of the walls the driver\'s aim assist fires down at a tank on the ground, unless it is too close below',()=>{
+ const world=browserScenario({pathname:'/',search:'?layoutSeed=1982'}).world;
+ const above=(away,shots=0)=>{const run=createRun(1,world),enemy=run.enemyTanks.find(e=>!e.boss&&!e.dormant);
+  Object.assign(run,{x:680,s:1304,yaw:Math.PI,groundY:54,raised:true,gunner:false,recognizers:[],enemyTanks:[enemy]});
+  const pose=cannonPose(run);Object.assign(enemy,{x:pose.x,s:pose.s-away,yaw:0,vx:0,vs:0,groundY:null});run.shots=shots;return run;};
+ for(const away of [160,200,300]){
+  let hits=0;for(let shots=0;shots<20;shots++){const run=above(away,shots);assert.equal(cannonTarget(run).lock,true);if(fire(run)[0]?.subject==='enemyTank')hits++;}
+    assert.ok(hits>=5,`${hits} of 20 at ${away} m`);
+ }
+ const near=above(100);assert.equal(cannonTarget(near).lock,false);
+ updateWeapons(near,{fire:true},0);assert.equal(near.projectiles[0].vy,0);
 });

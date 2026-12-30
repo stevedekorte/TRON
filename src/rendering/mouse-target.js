@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TANK } from '../game/tank.js';
 import { BOSS_TANK } from '../game/boss-tank.js';
+import { groundUnder } from '../levels/ground.js';
 
 // The barrel is offset from the turret pivot (about 2.4 m left, 7.2 m forward of it),
 // so pointing it parallel to the view would miss by that offset. Solve for the turret
@@ -8,7 +9,7 @@ import { BOSS_TANK } from '../game/boss-tank.js';
 // fixed geometry. It does not depend on the current turret heading: aiming from the
 // muzzle's present position made the target move as the turret turned (the muzzle
 // orbits the pivot), and the turret chased its own changing target.
-function barrel(run) {
+export function barrel(run) {
   // The double-turret boss fires from the midpoint of its two centred barrels.
   if (run.boss) {
     const [m] = BOSS_TANK.muzzles;
@@ -38,7 +39,7 @@ export function barrelAimAt(run, point) {
   // Inside the barrel's offset no heading reaches the point; aim as near as possible.
   const offset = Math.asin(THREE.MathUtils.clamp(b.side / Math.max(range, 1e-6), -1, 1));
   const along = Math.max(range * Math.cos(offset) - b.forward, 1);
-  const pitch = Math.atan2(point.y - b.height, along);
+  const pitch = Math.atan2(point.y - b.height - groundUnder(run), along);
   return { yaw: bearing + offset, pitch, range: along / Math.cos(pitch) };
 }
 

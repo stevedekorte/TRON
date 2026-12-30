@@ -144,7 +144,9 @@ export function cannonTarget(run) {
     if(!lineOfSight(pose,{x:e.x,s:e.s,y:targetY}))continue;
     const aim=intercept(pose,{x:e.x,s:e.s,y:targetY},{x:e.vx,y:e.kind==='ground'?0:e.vy,s:e.vs},CLU_WEAPON.speed,CLU_WEAPON.lifetime);
     if(!aim||!lineOfSight(pose,aim))continue;
-    if(Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))>GUNNER.maxPitch)continue;
+    // Beyond the gun's travel: too high, or (from the top of a wall) too close below.
+    const aimPitch=Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s));
+    if(aimPitch>GUNNER.maxPitch||aimPitch<GUNNER.minPitch)continue;
     if(!best||error<best.error)best={...aim,id:e.id,distance,error,lock:true,verticalAssist:e.kind!=='ground'};
   }
   // Unaimed shots leave along the barrel: level, or tilted with the hull on a slope.
@@ -178,14 +180,16 @@ export function updateWeapons(run,input,dt) {
     let dy=target.y-y;
     if(!run.gunner&&target.lock){
       // Independent per-shot randomness preserves seeded encounters. Spread never
-      // points below the horizon; an unassisted level shot stays exactly level.
+      // points below the horizon on the level; an unassisted level shot stays exactly level.
       const random=seededRandom((run.seed^Math.imul(run.shots+1,2654435761))>>>0);
       const spreadScale=target.verticalAssist?CLU_WEAPON.recognizerSpreadScale:1;
       const yawSpread=CLU_WEAPON.assistYawSpread*spreadScale;
       const pitchSpread=CLU_WEAPON.assistPitchSpread*spreadScale;
       const shotYaw=-Math.atan2(dx,ds)+(random()*2-1)*yawSpread;
       const pitch=Math.atan2(dy,Math.hypot(dx,ds));
-      const shotPitch=clamp(pitch+(target.verticalAssist&&Math.abs(pitch)>1e-8?(random()*2-1)*pitchSpread:0),0,GUNNER.maxPitch);
+      // Down only at what is below the floor Clu stands on, as from the top of a wall.
+      const lowest=target.y<groundUnder(run)?GUNNER.minPitch:0;
+      const shotPitch=clamp(pitch+(target.verticalAssist&&Math.abs(pitch)>1e-8?(random()*2-1)*pitchSpread:0),lowest,GUNNER.maxPitch);
       dx=-Math.sin(shotYaw)*Math.cos(shotPitch);ds=Math.cos(shotYaw)*Math.cos(shotPitch);dy=Math.sin(shotPitch);
     }
     const length=Math.hypot(dx,ds,dy);

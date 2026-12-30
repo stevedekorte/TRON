@@ -12,8 +12,6 @@ import { FreeCamera } from './free-camera.js';
 import * as THREE from 'three';
 import { BeamCamera } from './beam-camera.js';
 import { config, RECOGNIZER_SCALE, GUNNER, gunnerAimScale, FOLLOW_ZOOM, AERIAL_ZOOM } from '../game/config.js';
-import { TANK } from '../game/tank.js';
-import { BOSS_TANK } from '../game/boss-tank.js';
 import { groundAt } from '../levels/ground.js';
 const CAMERA_GROUND_CLEARANCE=1.5;
 // Behind a stolen Recognizer: its hull is about 23 m across.
@@ -21,6 +19,7 @@ const CAMERA_GROUND_CLEARANCE=1.5;
 // middle rather than the world swinging round it; at speed the camera stays behind it.
 const PILOT_CAMERA=Object.freeze({aboveMeters:2,extraDistanceMeters:42,turnResponseAtRest:1.4,turnResponseMoving:12,movingMetersPerSecond:20});
 import { cannonPose } from '../simulation/run.js';
+import { barrel } from './mouse-target.js';
 import {CAMERA_CLEARANCE,clipCameraSegment,constrainCamera} from './camera-collision.js';
 import {ARENA_CAMERA_WALL_HEIGHT,cycleCameraWorld,cycleCameraAnchor,cycleWallFollowPosition} from './arena-camera-collision.js';
 const CAMERA_NEAR_METERS=.15;
@@ -61,6 +60,7 @@ export const ENCOUNTER_FRAMING=Object.freeze({fadeOutAerialMix:.08,
  widenDegrees:14,widenResponse:3,response:4.5,             // at the most, over the usual field of view; 1/s
  holdSeconds:.5});                                         // after something has come between
 const GUNNER_ZOOM_SECONDS = 0.35;
+const SIGHT_LOWEST_DROP_METERS = 1.2; // so far the sight sinks when aimed up, to stay above the floor
 /** Owns camera modes and smoothing, but no scene/effect resources. */
 export class CameraRig {
   constructor(world) {
@@ -607,10 +607,10 @@ export class CameraRig {
     this.followPosition.copy(this.camera.position);
     this.freshCamera = false;
     if (gunner) {
-      // Anchor the sight at the turret pivot, not the muzzle: motor correction
-      // must not orbit the camera or feed changing parallax back into mouse aim.
-      const pivot = run.boss ? BOSS_TANK.pivot : TANK.pivot,
-        muzzleHeight = run.boss ? BOSS_TANK.muzzles[0][1] : TANK.muzzle[1];
+      // The sight looks along the barrel, from beside the turret pivot. Its place
+      // follows where it looks, not the turret: motor correction must not orbit the
+      // camera or feed changing parallax back into mouse aim.
+      const { pivot, side, forward, height: muzzleHeight } = barrel(run);
       const pose = {
         x: x + Math.cos(yaw) * pivot[0] + Math.sin(yaw) * pivot[2],
         s: s + Math.sin(yaw) * pivot[0] - Math.cos(yaw) * pivot[2],
@@ -620,15 +620,22 @@ export class CameraRig {
       const pitch =
         (previous.aimPitch ?? run.aimPitch) +
         (run.aimPitch - (previous.aimPitch ?? run.aimPitch)) * alpha;
-      const obstruction = wallIntersection({ x, s, y: pose.y }, pose, 0.2);
+      const aim = this.mouseLook || { yaw: pose.yaw, pitch };
+      const level = pose.y;
+      pose.x += Math.cos(aim.yaw) * side;
+      pose.s += Math.sin(aim.yaw) * side;
+      // Shells leave the muzzle ahead at a fixed height, so the line of fire passes above
+      // the pivot when aimed down and below it when aimed up (as far as the floor allows).
+      pose.y -= Math.min(Math.tan(aim.pitch) * forward, SIGHT_LOWEST_DROP_METERS);
+      const obstruction = wallIntersection({ x, s, y: level }, pose, 0.2);
       // (The gunner's sight sits at the turret, so the plinth's slope can't come between.)
       if (obstruction !== null) {
         const t = Math.max(0, obstruction - 0.02);
         pose.x = x + (pose.x - x) * t;
         pose.s = s + (pose.s - s) * t;
+        pose.y = level + (pose.y - level) * t;
       }
       this.camera.position.set(pose.x, pose.y, -pose.s);
-      const aim = this.mouseLook || { yaw: pose.yaw, pitch };
       this.camera.lookAt(
         pose.x - Math.sin(aim.yaw) * Math.cos(aim.pitch) * 100,
         pose.y + Math.sin(aim.pitch) * 100,

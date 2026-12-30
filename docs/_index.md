@@ -3791,3 +3791,12 @@ Asked for: as in the film, where Flynn's Recognizer cuts through a bridge with i
 - What has fallen stays; the craft rises over it. Bridges are whole again once the place has been left more than about 2 km behind.
 - Only in RECOGNIZER. In CLU the bridges are the way between the walls' tops and stay solid.
 - Checks: `tests/unit/canyon-bridges.test.js`, `tests/browser/canyon-bridges.mjs`.
+
+### The turret sight looks along the barrel; shots from a wall's top (December 30, 2026)
+
+Reported: in the turret view the shells fly a bit to the left of the sight. And from a wall's top the chase view's assisted fire took a tank below as its target but fired level, over it.
+
+- **Sight** (`src/rendering/camera-rig.js`): it stood at the turret's pivot, 2.4 m to the right of the barrel, looking parallel to it, so shells passed 2.4 m left of the crosshair at any range. It now stands in line with the barrel. The shell leaves 7.2 m ahead at a fixed height, so the sight also rises when aimed down and sinks when aimed up, by at most 1.2 m to stay above the floor: exact from 20° down to about 9° up; higher, shells pass below the centre, by up to about 4 m at 45°. The super tank's twin barrels pass equally on both sides, as before.
+- With the mouse, the sight's place follows where it looks, not the turret, so the turret still has a steady aim. Mouse aim now also allows for the height Clu stands at; on a wall's top it aimed 54 m too high.
+- **Assisted fire** (`src/simulation/run.js`): at a target below the floor Clu stands on it fires down, to the gun's limit of 20°. A target too close below for that is not taken. On the level nothing changes.
+- Checks: `tests/unit/turret-sight-line.test.js`, `tests/unit/aim-below-level.test.js`.

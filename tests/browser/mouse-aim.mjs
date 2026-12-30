@@ -16,10 +16,12 @@ try{
  assert.ok(await page.locator('#aim-dot').isVisible());
  await page.waitForFunction(()=>Math.abs(__tron.state.turretYaw-__tron.state.mouseAim.yaw)<.001&&Math.abs(__tron.state.aimPitch-__tron.state.mouseAim.pitch)<.001);
  const cameraSamples=await page.evaluate(()=>{window.sampleAim=false;return window.aimCameraSamples;});
- for(const c of cameraSamples)assert.ok(Math.hypot(c.x-cameraBefore.x,c.y-cameraBefore.y,c.z-cameraBefore.z)<1e-6,'Aiming a stationary tank must not translate the gunner camera');
+ const settled=cameraSamples.at(-1);   // the sight stands in line with where it looks (camera-rig.js)
+ for(const c of cameraSamples.slice(2))assert.ok(Math.hypot(c.x-settled.x,c.y-settled.y,c.z-settled.z)<1e-6,'The turret catching up must not move the gunner camera');
+ assert.ok(Math.hypot(settled.x-cameraBefore.x,settled.z-cameraBefore.z)<2.4);
  const settledRotation=cameraSamples.at(-1).rotation;
  for(const c of cameraSamples.slice(2))assert.ok(c.rotation.every((v,i)=>Math.abs(v-settledRotation[i])<1e-6),'Mouse heading must stay steady while turret catches up');
- const center=await page.locator('#gunner-crosshair path').last().evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});assert.ok(Math.abs(center.x-720)<3&&Math.abs(center.y-450)<3,JSON.stringify(center));
+ const center=await page.locator('#gunner-center').evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};});assert.ok(Math.abs(center.x-720)<3&&Math.abs(center.y-450)<3,JSON.stringify(center));
  await page.mouse.down();await page.mouse.up();await page.waitForFunction(()=>__tron.state.shots>0);
  await page.keyboard.press('KeyF');await page.waitForFunction(()=>__tron.state.turretYaw===0&&__tron.state.aimPitch===0);
  await page.keyboard.down('KeyD');await page.waitForTimeout(500);await page.keyboard.up('KeyD');assert.equal(await page.evaluate(()=>__tron.state.turretYaw),0);
