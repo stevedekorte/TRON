@@ -116,8 +116,8 @@ const axis=(a,b)=>(held.has(a)?1:0)-(held.has(b)?1:0);
 function step(){
  previous={...craft};
  if(opening){
-  const before=opening.time;opening.time+=STEP;craft.y=risen(opening.time).y;
-  for(const [at,name,gain] of [[OPENING.first+3*OPENING.between,'reform',.6],[OPENING.first+9*OPENING.between,'reform',.75]])if(before<at&&opening.time>=at)sound.play(name,gain);
+  opening.time+=STEP;   // only the music is heard: the film's sound of the parts has the engine under it
+  craft.y=risen(opening.time).y;
   if(opening.time>=OPENING.seconds)begin();return;
  }
  fly(around,craft,auto?pilot.steer(craft):{throttle:axis('forward','back'),steer:axis('right','left'),strafe:axis('strafeRight','strafeLeft'),lift:axis('up','down'),turbo:held.has('turbo'),stomp:stompQueued},STEP);

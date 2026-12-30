@@ -3838,3 +3838,7 @@ Asked for: instead of one power-up at a fixed place on top of the maze, a few, p
 ### The I/O tower, a model from the film (December 30, 2026)
 
 Asked for: a 3D model of the I/O tower seen beyond the canyon. `assets/source/models/io-tower` (`io_tower.glb`, its Blender script, NOTES.md with shots and what is guessed, pictures). Fitted to three shots; not in a game yet. The menu's WATCH THE MOVIE is now WATCH THE FILM, also asked for.
+
+### RECOGNIZER's opening: only the music (December 30, 2026)
+
+The clip `reform`, taken from the film's flight, has the engine's throb under it, and it played twice as the Recognizer came together. It is no longer played there; it stays for a new Recognizer after a loss.
