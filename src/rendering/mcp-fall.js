@@ -6,6 +6,8 @@
 // together again and bursts: slivers and rings fly up over the mesa's rim into an orange sky.
 // Then it is dark, and sparks run out along the red lines and turn them blue.
 //
+// Not in use at present (mcp-ending.js): it waits for the tower to stand on such a mesa in the game.
+//
 // The simulation has stopped by then: this runs on its own clock, in seconds. The camera cuts
 // between places of its own, on a stage without the maze (mcp-fall-stage.js), since Clu is
 // under the tower (src/app/game-app.js holds the victory screen until it is over; Enter or
@@ -66,13 +68,13 @@ export function fallState(t){
 
 export class McpFall{
  /** `body` is the tower's polygon mesh; the pieces are cut from it. `root` is the tower, at its scale. */
- constructor(root,body){
+ constructor(root,body,{stage=true}={}){
   this.group=new T.Group();this.group.name='MCP fall';this.group.visible=false;root.add(this.group);
   this.flare={value:0};this.frame=towerFrame(root);this.pieces=[];
   if(body)this.cut(body);
   this.addDrum();this.addCubes();
   this.group.traverse(o=>o.layers.enable(FALL_LAYER));   // and still in the world, for VR and the free camera
-  this.stage=new FallStage(root,root.scale.x);
+  this.stage=stage?new FallStage(root,root.scale.x):null;
  }
  whitened(material){
   const m=material.clone();let metal=false;m.side=T.DoubleSide;
@@ -221,5 +223,5 @@ export class McpFall{
   camera.updateMatrixWorld(true);
   return true;
  }
- dispose(){this.group.removeFromParent();this.stage.group.removeFromParent();for(const g of [this.group,this.stage.group])g.traverse(o=>{o.geometry?.dispose();for(const m of o.material?[].concat(o.material):[])m.dispose();});}
+ dispose(){for(const g of [this.group,this.stage?.group].filter(Boolean)){g.removeFromParent();g.traverse(o=>{o.geometry?.dispose();for(const m of o.material?[].concat(o.material):[])m.dispose();});}}
 }

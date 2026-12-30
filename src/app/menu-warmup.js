@@ -13,21 +13,17 @@
 // MENU_WARMUP.idleSeconds without input, compiles one object's shaders per frame,
 // and stops at the next input. ?warmup=menu uses only this path; ?warmup=off
 // disables the warm-up; both are for comparison.
-import {compileForScene,compileFading,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
-import {softwareRenderer} from '../ui/cycle-renderer-control.js';
+import {compileForScene,compileFading,drawUnseen,graphicsIdle,warmupTarget,warmupTasks} from '../rendering/shader-warmup.js';
+import {direct3DRenderer} from '../rendering/graphics-kind.js';
+export {direct3DRenderer};
 
 export const MENU_WARMUP=Object.freeze({
   idleSeconds:1.5,     // s without menu input before compiling
   bootMaxSeconds:45,   // s the loading terminal waits for the boot warm-up
+  drawBatch:16,        // objects drawn at a time, unseen, once they are compiled
 });
 
 function rendererName(gl){try{const info=gl.getExtension('WEBGL_debug_renderer_info');return info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch{return '';}}
-/** Whether WebGL runs on Direct3D (every Windows browser's default), from the renderer string and platform. */
-export function direct3DRenderer(name='',userAgent=''){
-  if(softwareRenderer(name))return false;
-  if(/Direct3D|D3D1[01]|D3D9/i.test(name))return true;
-  return /Windows/i.test(userAgent)&&!/OpenGL|Vulkan/i.test(name);
-}
 const INPUT_EVENTS=['keydown','pointerdown','pointermove','wheel','touchstart'];
 
 export class MenuWarmup{
@@ -89,13 +85,15 @@ export class MenuWarmup{
     this.tasks??=[...warmupTasks(view.arena),...warmupTasks(view.carrier)];
     const object=this.tasks.shift();
     if(object){
-      this.target??=warmupTarget();
+      this.target??=warmupTarget(view.scenePass?.target.samples);
       const started=performance.now();
       await compileForScene(view.renderer,object,view.camera,view.scene,this.target);
       const ms=performance.now()-started;
       this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
+      (this.undrawn??=[]).push(object);if(this.undrawn.length>=MENU_WARMUP.drawBatch)await this.draw(view);
       return;
     }
+    if(this.undrawn?.length)return this.draw(view);
     // The cycles fade in at each spawn with a transparent variant of their materials,
     // compiled at spawn otherwise: a 1–4 s freeze about 16 s into the first race on
     // phones and the Board (performance reports, December 2–10). Every device needs
@@ -106,8 +104,9 @@ export class MenuWarmup{
       this.fading??=[...(view.arena?.userData.cycleRace?.materializations??[]).map(rez=>({rez})),...(carrier?[{rez:carrier},{rez:carrier,solid:true}]:[])];
       const {rez,solid}=this.fading.shift()??{};
       if(rez){
-        this.target??=warmupTarget();const started=performance.now();
+        this.target??=warmupTarget(view.scenePass?.target.samples);const started=performance.now();
         await compileFading(view.renderer,rez,view.camera,view.scene,this.target,{solid});
+        await graphicsIdle(view.renderer);
         const ms=performance.now()-started;this.stats.compiled++;this.stats.compileMs+=ms;this.stats.longestMs=Math.max(this.stats.longestMs,ms);
         return;
       }
@@ -116,6 +115,12 @@ export class MenuWarmup{
     const started=performance.now(),control=this.getRendererControl();
     if(await control?.prewarm())this.stats.povMs=Math.round(performance.now()-started);
     this.finish();
+  }
+  /** First draws, where some drivers finish compiling (shader-warmup.js). */
+  async draw(view){
+    const started=performance.now(),objects=this.undrawn;this.undrawn=[];
+    drawUnseen(view.renderer,objects,view.camera,view.scene,this.target);await graphicsIdle(view.renderer);
+    this.stats.drawMs=Math.round((this.stats.drawMs??0)+performance.now()-started);
   }
   finish(){
     this.done=true;this.stats.complete=true;this.stats.compileMs=Math.round(this.stats.compileMs);this.stats.longestMs=Math.round(this.stats.longestMs);

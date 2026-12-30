@@ -36,7 +36,7 @@ import {towerOf,towerGap} from './tower-clearance.js';
 
 const FLIGHT=new RecognizerFlight({turboSpeed:TURBO.speedMultiplier,turboAcceleration:TURBO.accelerationMultiplier});
 /** Hangs into its turns and with its thrust, as the canyons' does (recognizer-swing.js calls this). */
-export const leanPiloted=(e,dt,room)=>Object.assign(e,FLIGHT.lean(e,{rudder:e.pilotTurn||0,speed:e.pilotSpeed||0,acceleration:e.pilotAcceleration||0,slide:e.pilotSlide||0},dt,room));
+export const leanPiloted=(e,dt,room)=>Object.assign(e,FLIGHT.lean(e,{rudder:e.pilotTurn||0,speed:e.pilotSpeed||0,acceleration:e.pilotAcceleration||0},dt,room));
 
 export const PILOT=Object.freeze({
  touchMeters:8,              // tank centre to the Recognizer's folded legs, to take it over

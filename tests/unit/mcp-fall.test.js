@@ -4,6 +4,9 @@ import {createScenario} from '../../src/levels/scenario.js';
 import {createRun,step} from '../../src/simulation/run.js';
 import {mcpBeam,mcpFell} from '../../src/simulation/mcp-shield.js';
 import {MCP_FALL,fallState,clipToSector} from '../../src/rendering/mcp-fall.js';
+import {MCP_BLAST,blastState,blastGround,McpBlast} from '../../src/rendering/mcp-blast.js';
+import {MCP_ENDING,MCP_ENDINGS} from '../../src/rendering/mcp-ending.js';
+import * as T from 'three';
 import {MCP_FALL_SOUND,mcpFallSamples} from '../../src/audio/mcp-fall.js';
 
 test('the tower falls only when Clu wins by taking the data from its own beam',()=>{
@@ -35,4 +38,31 @@ test('the shell is cut clean along the arches: a triangle over several petals is
  const parts=Array.from({length:MCP_FALL.petals},(_,k)=>clipToSector(triangle,k*step,(k+1)*step));
  assert.ok(parts.filter(p=>p.length).length>=4);
  assert.ok(Math.abs(parts.reduce((s,p)=>s+area(p),0)-area(triangle))<1e-6);
+});
+test('the game plays the short end: the tower whole until the blast, then every piece flies off and nothing of it wobbles first',()=>{
+ assert.equal(MCP_ENDING,MCP_ENDINGS.blast);assert.equal(MCP_ENDINGS.film.seconds,MCP_FALL.seconds,'the film\'s is kept');
+ assert.equal(MCP_ENDING.soundFrom+MCP_BLAST.fling,MCP_FALL_SOUND.blast,'heard as it is seen');
+ assert.ok(!blastState(MCP_BLAST.fling-.01).apart&&blastState(MCP_BLAST.fling).apart&&blastState(MCP_BLAST.seconds).done);
+ const root=new T.Group(),pieces=new McpBlast(root,null),far=()=>pieces.pieces.map(({hinge,home})=>hinge.position.distanceTo(home));
+ pieces.update(MCP_BLAST.fling-.01);assert.equal(pieces.group.visible,false);
+ pieces.update(MCP_BLAST.fling);assert.ok(pieces.group.visible&&far().every(d=>d<1e-6),'from where they were');
+ pieces.update(MCP_BLAST.fling+1);assert.ok(far().every(d=>d>8));
+ pieces.dispose();assert.equal(root.children.length,0);
+});
+test('the pieces bounce and come to rest on the ground: none sinks through it or leaves the courtyard, and it is the same each time',()=>{
+ const pieces=new McpBlast(new T.Group(),null),out=new T.Vector3(),p=new T.Vector3();
+ assert.ok(pieces.pieces.length>10);
+ for(let age=0;age<=12;age+=.25){
+  pieces.update(MCP_BLAST.fling+age);
+  for(const body of pieces.debris.bodies)for(const point of body.points){
+   p.copy(point).applyQuaternion(body.quaternion).add(body.position);
+   // A corner may catch the side of a ramp for a frame or three before it is put out.
+   assert.ok(blastGround(p,out)<(age>=8?.2:4),`${age} s: ${p.toArray().map(v=>v.toFixed(1))}`);assert.ok(p.y>-.6);
+  }
+  for(const c of pieces.shower.bodies)assert.ok(c.position.y>c.size*.5-.6);
+ }
+ assert.ok(pieces.debris.bodies.every(b=>b.still),'all lie still');assert.ok(pieces.shower.bodies.every(b=>b.velocity.length()<3),'a cube may still slide down a ramp');
+ const rest=pieces.debris.bodies.map(b=>b.position.toArray());
+ pieces.update(MCP_BLAST.fling+1);pieces.update(MCP_BLAST.fling+12);
+ assert.deepEqual(pieces.debris.bodies.map(b=>b.position.toArray()),rest);
 });

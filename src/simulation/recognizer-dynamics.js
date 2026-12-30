@@ -12,7 +12,7 @@ export const RECOGNIZER_FLIGHT=Object.freeze({
  turnRate:1.1,turnResponse:5,                                        // rad/s; how promptly it answers, 1/s
  strafeSpeed:16,strafeResponse:2.6,                                   // m/s; 1/s
  climbRate:18,climbResponse:4,                                       // m/s; 1/s
- lean:Object.freeze({roll:.34,strafe:.24,most:.45,pitch:.16,response:2.6}),   // rad, into turns, into strafing, both at the most, and with thrust; 1/s: no rocking
+ lean:Object.freeze({roll:.34,pitch:.16,response:2.6}),              // rad, into turns and with thrust; 1/s: no rocking. Strafing leaves it level
  stomp:Object.freeze({foldSeconds:.3,dropAcceleration:85,holdSeconds:.5,unfoldSeconds:.5}),
 });
 export class RecognizerFlight{
@@ -38,9 +38,9 @@ export class RecognizerFlight{
  climb(now,input,dt,quick=1){
   const lift=clamp(input.lift||0,-1,1);return now+(lift*this.climbRate*(lift>0?quick:1)-now)*Math.min(1,this.climbResponse*dt);
  }
- /** How it hangs, {roll, pitch}: into its turns and the way it strafes, the more the faster it flies on (standing still it stays level), and with its thrust. `room`: 0 held straight, to 1. */
- lean({roll=0,pitch=0},{rudder,speed,acceleration,slide=0},dt,room=1){
-  const L=this.leaning,k=1-Math.exp(-L.response*dt),pace=Math.min(1,Math.abs(speed)/this.maxSpeed),into=clamp(rudder*L.roll+slide/this.strafeSpeed*L.strafe,-L.most,L.most);
+ /** How it hangs, {roll, pitch}: into its turns, the more the faster it flies on (standing still it stays level), and with its thrust; not into strafing. `room`: 0 held straight, to 1. */
+ lean({roll=0,pitch=0},{rudder,speed,acceleration},dt,room=1){
+  const L=this.leaning,k=1-Math.exp(-L.response*dt),pace=Math.min(1,Math.abs(speed)/this.maxSpeed),into=rudder*L.roll;
   return {roll:roll+(-into*pace*room-roll)*k,pitch:pitch+(-clamp(acceleration/this.acceleration,-1,1)*L.pitch*room-pitch)*k};
  }
  /**

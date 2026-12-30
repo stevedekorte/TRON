@@ -12,7 +12,7 @@ import {createMcpTowerRaycast} from './mcp-tower-raycast.js';
 import {createShieldTileGeometry,createShieldTileMaterial} from './mcp-shield-tiles.js';
 import {createMcpChamber,createChamberBeam,CHAMBER_LOOK} from './mcp-chamber.js';
 import {polishTower,towerFrame} from './mcp-tower-metal.js';
-import {McpFall,fallState} from './mcp-fall.js';
+import {MCP_ENDING} from './mcp-ending.js';
 import {lowPowerDevice} from './low-power.js';
 import {MCP_SHIELD} from '../simulation/mcp-shield.js';
 import {DATA_BEAM} from '../simulation/data-beams.js';
@@ -149,11 +149,12 @@ function orderGroundLayers(root){
 }
 export class McpTowers{
  constructor(){this.towers=[];this.frustum=new T.Frustum();this.matrix=new T.Matrix4();this.sphere=new T.Sphere();this.eye=new T.Vector3();}
- static async create(scene,world){
+ /** `trace`: whether the body may be ray-cast (graphics-kind.js); else its polygons are drawn. */
+ static async create(scene,world,{trace=true}={}){
   const towers=new McpTowers(),sites=world.MAZE_INSTANCES.filter(m=>m.mcpTower&&m.courtCenter);
   if(!sites.length)return towers;
   const {scene:model}=await loadGltf(towerUrl);
-  const rayCast=!lowPowerDevice();
+  const rayCast=trace&&!lowPowerDevice();
   for(const site of sites){
    const root=model.clone(true);root.name='MCP tower';
    root.position.set(site.courtCenter.x,0,-site.courtCenter.s);root.rotation.y=site.mcpTower.yaw??0;
@@ -238,20 +239,20 @@ export class McpTowers{
    ray.visible=!inside&&this.frustum.intersectsSphere(this.sphere);
   }
  }
- /** The tower coming apart (mcp-fall.js), `t` seconds in; 0 puts it back. Call after update(). */
+ /** The tower coming apart (mcp-ending.js), `t` seconds in; 0 puts it back. Call after update(). */
  fall(t,reducedMotion=false){
   for(const tower of this.towers){
    if(t<=0&&!tower.fallen)continue;
-   const state=fallState(t),started=t>0&&state.shot!==null;tower.fallen=t>0;
+   const state=MCP_ENDING.state(t),started=t>0&&state.apart;tower.fallen=t>0;
    tower.beamPale.value=t>0?state.pale:0;
    for(const {node,x,z} of tower.beams){const thin=started?state.thin:1;node.scale.x=x*thin;node.scale.z=z*thin;}
-   tower.chamber.visible=!started;
+   tower.chamber.visible=!started;if(tower.shieldNode)tower.shieldNode.visible=!started;
    if(tower.pieces)tower.pieces.update(started?t:0,reducedMotion);
    if(started){if(tower.ray)tower.ray.visible=false;if(tower.body)tower.body.visible=false;}
    else if(t<=0&&tower.body)tower.body.visible=!tower.ray;
   }
  }
  /** Cut the pieces ahead of time, while Clu takes the data. */
- prepareFall(){for(const tower of this.towers)tower.pieces??=new McpFall(tower.root,tower.body);}
+ prepareFall(){for(const tower of this.towers)tower.pieces??=new MCP_ENDING.Pieces(tower.root,tower.body);}
  dispose(){for(const {root} of this.towers){root.removeFromParent();root.traverse(o=>{o.geometry?.dispose();});}this.towers=[];}
 }

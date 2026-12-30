@@ -1,18 +1,16 @@
-// The endless canyon's tanks: the models, lights, shells and break-up of Clu's game
-// (src/rendering), with the canyon's own cast shadows in place of those painted on its floor.
+// The endless canyon's tanks: the models, lights, shells, impacts, glow and break-up of Clu's
+// game (src/rendering), with the canyon's own cast shadows in place of those painted on its floor.
 import * as T from 'three';
 import {createTank,cloneEnemyTank} from '../rendering/models.js';
 import {createBossTank} from '../rendering/boss-tank.js';
 import {EnemyBolts} from '../rendering/clu-cannon-bolts.js';
+import {SurfaceImpacts} from '../rendering/surface-impacts.js';
+import {ImpactFragments} from '../rendering/impact-fragments.js';
+import {glowing} from '../rendering/glow-overlay.js';
+import {LaserDot} from '../rendering/laser-dot.js';
+import {TANKS,met} from './tanks.js';
 import {createGameLights} from '../rendering/game-lighting.js';
 
-const LOOK=Object.freeze({flash:0xffe2b0,burstSeconds:.35,halo:Object.freeze({color:0xff9a50,size:4.5,opacity:.5})});
-// Clu's game lets bright things glow (bloom); here a soft disc behind each shell does.
-function haloTexture(){
- const n=64,data=new Uint8Array(n*n*4);
- for(let y=0;y<n;y++)for(let x=0;x<n;x++){const v=Math.round(255*(1-Math.min(1,Math.hypot(x-n/2+.5,y-n/2+.5)/(n/2)))**2.5),i=(y*n+x)*4;data[i]=data[i+1]=data[i+2]=v;data[i+3]=255;}
- const t=new T.DataTexture(data,n,n);t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t;
-}
 function prepare(tank){
  const painted=[];
  tank.root.traverse(o=>{if(o.isMesh&&o.material.isShaderMaterial&&!o.material.depthTest)painted.push(o);else if(o.isMesh&&!o.material.isMeshBasicMaterial)o.castShadow=o.receiveShadow=true;});
@@ -21,11 +19,11 @@ function prepare(tank){
 }
 export async function loadTanks(){const [tank,superTank]=await Promise.all([createTank(),createBossTank()]);return {tank:prepare(tank),superTank:prepare(superTank)};}
 export class TankView{
- constructor(scene,models){
-  Object.assign(this,{scene,models,shown:new Map(),spare:{tank:[],superTank:[]},bursts:[],halos:[],shells:new EnemyBolts(scene)});
+ /** `craft`: the Recognizer's model, for shells to burst on. */
+ constructor(scene,models,craft){
+  Object.assign(this,{scene,models,craft,shown:new Map(),spare:{tank:[],superTank:[]},shells:new EnemyBolts(scene),impacts:new SurfaceImpacts(scene),fragments:new ImpactFragments(scene),dot:new LaserDot(scene)});
+  glowing(this.shells.mesh);glowing(this.fragments.mesh);glowing(this.dot.mesh);this.down=new T.Raycaster();
   scene.add(createGameLights({key:false}));
-  this.burst=new T.IcosahedronGeometry(1,0);
-  this.halo=new T.SpriteMaterial({map:haloTexture(),color:LOOK.halo.color,opacity:LOOK.halo.opacity,blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false});
   // The break-up brings a physics engine with it: fetched meanwhile, not waited for.
   void Promise.all([import('../rendering/breakup.js'),import('../simulation/debris-physics-js.js')]).then(([{Breakups},{JavascriptDebrisPhysics}])=>{
    this.physics=new JavascriptDebrisPhysics((x,s)=>this.under(x,s));this.breakups=new Breakups(scene,{nearbyWalls:()=>[]},this.physics);
@@ -35,7 +33,7 @@ export class TankView{
  // What a wreck comes to rest on: the bridge it stood on; the floor is always there.
  under(){return this.decks;}
  take(kind){
-  const v=this.spare[kind].pop()??cloneEnemyTank(this.models[kind]);v.kind=kind;v.root.visible=true;this.scene.add(v.root);return v;
+  const v=this.spare[kind].pop()??cloneEnemyTank(this.models[kind]);v.kind=kind;v.root.visible=true;glowing(v.flash);this.scene.add(v.root);return v;
  }
  pose(v,t,origin){
   v.root.position.set(t.x-origin.x,t.y,-(t.s-origin.s));v.root.rotation.set(0,t.yaw,0);
@@ -49,26 +47,48 @@ export class TankView{
     this.decks=around.near(e.x,e.s,1).flatMap(p=>p.solids).filter(b=>b.bridge&&Math.abs(b.y1-e.y)<.5).map(b=>deck(b,origin));
     const x=e.x-origin.x,s=e.s-origin.s;
     this.breakups.spawn(v,{subject:'enemyTank',x,y:e.y,s,yaw:e.tank.yaw,turretYaw:e.tank.turretYaw,vx:0,vs:0,hit:{x,y:e.y+2,z:-s}});
+    const burst=this.breakups.bursts.at(-1);if(burst)glowing(burst.flash);
     for(const {group} of this.breakups.bursts.at(-1)?.pieces??[]){const painted=[];group.traverse(o=>{if(o.name==='debris-ground-shadow')painted.push(o);else if(o.isMesh)o.castShadow=true;});for(const o of painted)o.removeFromParent();}
    }
    this.put(e.tank.id,v);return;
   }
-  const mesh=new T.Mesh(this.burst,new T.MeshBasicMaterial({color:LOOK.flash,transparent:true,fog:false,toneMapped:false}));mesh.userData={at:e,time:0,size:e.craft?2.6:1.5};this.scene.add(mesh);this.bursts.push(mesh);
+  // A shell's: on the Recognizer, where it meets the model; or on the canyon.
+  const at={type:'hit',x:e.x-origin.x,y:e.y,s:e.s-origin.s},from={x:e.from.x-origin.x,y:e.from.y,z:-(e.from.s-origin.s)};
+  if(!e.craft)this.impact({...at,normal:e.normal});
+  else if(!this.impact({...at,shotFrom:from},this.craft))this.impact({...at,normal:new T.Vector3(from.x-at.x,from.y-at.y,from.z+at.s)});
+  this.fragments.spawn(at);
+ }
+ impact(event,object){
+  if(!this.impacts.spawn(event,object))return false;
+  const {mesh,sparks}=this.impacts.effects.at(-1).effect;glowing(mesh);glowing(sparks);return true;
+ }
+ /** The Recognizer's end: the same blast as when one is shot down in Clu's game, before it, facing the camera. */
+ lost(craft,origin,camera){
+  const at=new T.Vector3(craft.x-origin.x,craft.y,-(craft.s-origin.s)),normal=camera.position.clone().sub(at).normalize();at.addScaledVector(normal,9);
+  this.impact({x:at.x,y:at.y,s:-at.z,normal});
+ }
+ /** Whether there is anything to draw on the glow layer. */
+ get glows(){return this.dot.visible||this.shells.mesh.count>0||this.impacts.effects.length>0||this.fragments.particles.length>0||!!this.breakups?.bursts.some(b=>b.flash.visible)||[...this.shown.values()].some(v=>v.flash.visible);}
+ /** With a tank near, a laser dot straight below the craft: on the floor, a bridge, or the tank itself. */
+ sight(craft,force,around,origin,camera){
+  this.dot.hide();if(craft.lost||craft.apart)return;
+  let near=false,over=null;
+  for(const [id,t] of force.tanks){const d=Math.hypot(t.x-craft.x,t.s-craft.s);if(d<TANKS.sight)near=true;if(d<TANKS.muzzle.reach+2&&t.y<craft.y)over=this.shown.get(id);}
+  if(!near)return;
+  const x=craft.x-origin.x,z=-(craft.s-origin.s),surface=met(around,craft,{x:craft.x,s:craft.s,y:-1});if(!surface)return;
+  let y=craft.y-(craft.y+1)*surface.t;
+  if(over){over.root.updateMatrixWorld(true);this.down.set(new T.Vector3(x,craft.y,z),new T.Vector3(0,-1,0));y=Math.max(y,this.down.intersectObject(over.root,true)[0]?.point.y??y);}
+  this.dot.show(x,y,z,camera);
  }
  put(id,v){this.scene.remove(v.root);this.shown.delete(id);this.spare[v.kind].push(v);}
  /** The scene's middle has moved: what is in flight there goes. */
- moved(){this.breakups?.clear();}
+ moved(){this.breakups?.clear();this.impacts.clear();this.fragments.clear();}
  update(force,origin,dt){
   for(const [id,v] of this.shown)if(!force.tanks.has(id))this.put(id,v);
   for(const [id,t] of force.tanks){let v=this.shown.get(id);if(!v)this.shown.set(id,v=this.take(t.boss?'superTank':'tank'));this.pose(v,t,origin);}
   this.shells.update(force.bolts,origin);
-  while(this.halos.length<force.bolts.length){const h=new T.Sprite(this.halo);h.scale.setScalar(LOOK.halo.size);this.scene.add(h);this.halos.push(h);}
-  this.halos.forEach((h,i)=>{const b=force.bolts[i];h.visible=!!b;if(b)h.position.set(b.x-origin.x,b.y,-(b.s-origin.s));});
   if(dt){this.physics?.update(dt);this.breakups?.update(dt);}
-  this.bursts=this.bursts.filter(mesh=>{
-   const u=mesh.userData;u.time+=dt;const k=u.time/LOOK.burstSeconds;if(k>=1){this.scene.remove(mesh);mesh.material.dispose();return false;}
-   mesh.position.set(u.at.x-origin.x,u.at.y,-(u.at.s-origin.s));mesh.scale.setScalar(u.size*(.4+k));mesh.rotation.set(k*2,k*3,0);mesh.material.opacity=1-k;return true;
-  });
+  this.impacts.update(dt);this.fragments.update(dt);
  }
 }
 // A bridge as the debris meets it: a wall as high as its top, its edges facing outward.

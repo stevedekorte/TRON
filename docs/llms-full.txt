@@ -3708,7 +3708,7 @@ User direction: recombine the canyon's parts into an effectively infinite canyon
 
 ## RECOGNIZER: J and L strafe — December 28
 
-- [x] In the canyons J and L slide the Recognizer left and right, 16 m/s, without turning it (they turned it harder before). Standing still it stays level; the faster it flies on, the more it leans the way it goes, up to about 14°, on top of its lean into turns (`strafe`, `lean` in `src/simulation/recognizer-dynamics.js`). Walls stop it; struck sideways at full strafe they do a little harm, as any knock over 8 m/s does.
+- [x] In the canyons J and L slide the Recognizer left and right, 16 m/s, without turning it (they turned it harder before). (Its lean while strafing was taken out on December 29: see below.) Standing still it stays level; the faster it flies on, the more it leans the way it goes, up to about 14°, on top of its lean into turns (`strafe`, `lean` in `src/simulation/recognizer-dynamics.js`). Walls stop it; struck sideways at full strafe they do a little harm, as any knock over 8 m/s does.
 - [x] The same in the Recognizer Clu steals: J and L, or the controller's right stick, strafe; nothing turns harder any more. Walls and vehicles stop each part of its motion by itself, and enemies who know it lead it by the way it moves.
 - Checks: `tests/unit/endless-canyon.test.js`, `tests/unit/recognizer-pilot.test.js`, `tests/browser/recognizer-menu.mjs`.
 
@@ -3754,6 +3754,37 @@ Asked for: more sleeping super tanks, lifts to parts of the map that nothing els
 ### The ground at the MCP tower's gate (December 28, 2026)
 
 From some hundred metres off, the dark disc under the tower came through the paving before the gate in ragged black patches: they are 6 cm apart, too little for the depth buffer. The layers are now drawn from the lowest up, and the lowest leaves no depth (`orderGroundLayers`, `src/rendering/mcp-tower.js`). Compared with the same views drawn with a much finer depth range, the patches on the paving are gone. Thin edge lines at the drum's lamps, and some specks on the chamber's floor seen through the gate from afar, still differ.
+
+### The MCP's end for now (December 28, 2026)
+
+Asked for: the film's end is set on its mesa, which doesn't fit where the tower stands in the game. Keep it for when the tower moves there; for now only show the tower's pieces flying apart, without the slow opening and wobble before.
+
+- `src/rendering/mcp-ending.js` chooses: `blast` (now) or `film`. The film's sequence (`mcp-fall.js`, `mcp-fall-stage.js`) is unchanged and kept; in development it plays at `/?ending=mcp-film`, the new one at `/?ending=mcp`.
+- `src/rendering/mcp-blast.js`: the beam goes pale, a cut to above the courtyard's wall, and 0.7 s later a white flash and all the pieces are thrown outwards, tumbling, while the beam turns blue. 9.6 s instead of 18.2. The same sound, started later so that its blast falls on the picture's.
+- The pieces first fell through the ground. Now they bounce, slide and come to rest on the courtyard floor, the plinth with its ramps, and what is left of the drum, and stop at the courtyard's wall (`src/rendering/debris.js`: simple rigid bodies in fixed steps, for show only, the same every time; the pieces don't push each other, so they can overlap where they lie). The camera tips down after them.
+- Waiting for the mesa, with the film's sequence: a sound for its sparks, and the canyon lighting up as the last shot.
+
+### RECOGNIZER draws tank fire as CLU does (December 29, 2026)
+
+Aim for later (from the user): the canyons of RECOGNIZER become one world with CLU's maze and the light cycles' arena. Until then, what both show comes from one place in the code.
+
+- Shells, their impacts (flash, double ring, sparks, fragments) and wrecks in the canyons are CLU's own: `EnemyBolts`, `SurfaceImpacts`, `Breakups`, and two parts taken out of `view.js` for both games to use, `src/rendering/impact-fragments.js` and `src/rendering/bloom.js`. The canyons' own burst and halo are gone. The Recognizer's end shows CLU's Recognizer blast.
+- `src/rendering/glow-overlay.js`: the canyons are drawn straight to the screen in flat colours that must not change, so only what glows gets CLU's bloom and tone mapping, laid over the picture, and only while there is something to glow. When the worlds are joined and share one renderer, it can go.
+- `met` in `src/canyon/tanks.js` says which way the surface faces that a shell strikes.
+- **Coming apart** (`src/canyon/shards.js`): the five fixed poses are gone. Each of the Recognizer's 15 blocks is now a rigid body (`src/rendering/debris.js`, shared with the MCP's ending): it keeps the speed of the crash, is turned by the walls, bridges and floor it meets, and is drawn back into place. With chance in each blow, no two look the same. Lost, the blocks fall to the floor; a new craft gathers from scattered ones. How long it lasts and the harm are as before. Test: `tests/unit/canyon-shards.test.js`.
+- With a tank within 130 m (`TANKS.sight`), a red laser dot (`src/rendering/laser-dot.js`) marks the spot straight below the Recognizer: on the floor, a bridge, or the tank it is over.
+- The opening, while the Recognizer is put together, has no engine or flying sounds; the parts drawing together and the music stay. Opened by its own address, the page now waits on the first frame (PRESS ANY KEY) until the browser allows sound; before, the opening played without its music, and the first key cut it short.
+- J and L strafe without turning or leaning, in both games (`src/simulation/recognizer-dynamics.js`). Turning with A and D still leans it.
+
+### Error and performance reports reviewed again (December 29, 2026)
+
+151 reports in all; two are new since the review of December 27, both a Windows player's graphics lost on the loading screen, at 99 and 96 s.
+
+- [x] **Freezes of 0.8–4.9 s as a race starts on Macs, "0 programs compiled"**, left open on December 27: reproduced by making every shader unique, so that neither Chrome nor macOS has it cached. macOS finishes compiling a shader at its first draw, for that picture's format, sample count and blending. The POV-Ray cycles were warmed up into another kind of picture than the game's, and their edge pass not at all. Both are now drawn in the right kind while loading (`src/rendering/pov-cycles.js`), and so is every other light-cycle shader, unseen (`drawUnseen` in `src/rendering/shader-warmup.js`). On an M5 Max with cold caches: 800, 350 and 433 ms before, nothing over 150 ms after. Loading takes about 3 s longer the first time, about 1 s with warm caches.
+- [x] **Graphics lost while loading on Windows**: 9 reports, 7 of them since the MCP's tower came into CLU (December 13), the last with no other shader compiled yet. Its ray-cast shader compiles with the first picture. On Direct3D, on software rendering and after a loss while loading, the tower's polygons are drawn instead (`src/rendering/graphics-kind.js`; `?tower=ray|polygons` to compare). That the tower is the cause is inferred: no Windows machine was available, and two reports are older than the tower.
+- [x] Reports of a failure while loading now name the loading step.
+- [x] RECOGNIZER and MCP now send error reports too, under the same rules (nothing with `?analytics=off`).
+- Not fixable here: browsers without WebGL 2.
 
 
 ---

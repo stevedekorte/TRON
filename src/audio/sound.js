@@ -512,7 +512,7 @@ export class Sound {
       const gain = this.context.createGain();
       gain.gain.value = MCP_FALL_SOUND.gain;
       gain.connect(this.master);
-      const source = this.source(this.mcpFallBuffer, gain);
+      const source = this.source(this.mcpFallBuffer, gain, false, event.from ?? 0);
       source.onended = () => { source.disconnect(); gain.disconnect(); this.sources.delete(source); };
       return;
     }

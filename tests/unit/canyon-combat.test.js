@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CRAFT,canyon,linksFrom,offsetLine} from '../../src/canyon/generate.js';
-import {Surroundings,createCraft,fly,strike,wound,spread,passed,HARM,FLIGHT} from '../../src/canyon/flight.js';
+import {Surroundings,createCraft,fly,strike,wound,gathering,passed,HARM,FLIGHT} from '../../src/canyon/flight.js';
 import {Chase,CAMERA} from '../../src/canyon/camera.js';
-import {TankForce,tanksOf,blocked,TANKS} from '../../src/canyon/tanks.js';
+import {TankForce,tanksOf,blocked,met,TANKS} from '../../src/canyon/tanks.js';
 import {seededRandom} from '../../src/game/random.js';
 const bridged=(seed,n=12)=>{const out=[];for(let i=-n;i<=n;i++)for(let j=-n;j<=n;j++)for(const [d,yes] of Object.entries(linksFrom(seed,i,j)))if(yes){const c=canyon(seed,i,j,d);if(c.solids.some(b=>b.bridge))out.push(c);}return out;};
 const middle=b=>({x:(b.points[0].x+b.points[2].x)/2,s:(b.points[0].s+b.points[2].s)/2});
@@ -26,8 +26,8 @@ test('every bridge joins the two ledges: its ends on their faces, its top level 
 test('hard blows break the craft up, it draws together, and after a few it is lost and begins again whole',()=>{
  const c=bridged(1982).find(high),b=c.solids.find(b=>b.bridge),around=new Surroundings(1982),e=facing(b,60,b.y1);
  around.update(e.x,e.s);e.speed=44;const kinds=[];let most=0,lowest=1;
- for(let i=0;i<60*6;i++){fly(around,e,{throttle:i<60?1:0},1/60);most=Math.max(most,spread(e));lowest=Math.min(lowest,e.health);kinds.push(...e.events.splice(0).map(v=>v.type));}
- assert.deepEqual(kinds.filter(k=>k!=='graze'),['break','gather']);assert.ok(most>.8);assert.equal(spread(e),0);assert.ok(lowest<.6&&lowest>.3,`${lowest}`);
+ for(let i=0;i<60*6;i++){fly(around,e,{throttle:i<60?1:0},1/60);if(e.apart)most=Math.max(most,gathering(e));lowest=Math.min(lowest,e.health);kinds.push(...e.events.splice(0).map(v=>v.type));}
+ assert.deepEqual(kinds.filter(k=>k!=='graze'),['break','gather']);assert.ok(most>.9);assert.equal(e.apart,null);assert.ok(lowest<.6&&lowest>.3,`${lowest}`);
  let blows=1;while(!e.lost){e.shield=0;strike(e,40,1);blows++;}
  assert.ok(blows>=2&&blows<=4);for(let i=0;i<60*8;i++)fly(around,e,{},1/60);
  assert.equal(e.health,1);assert.equal(e.lost,0);assert.equal(e.apart,null);assert.ok(e.events.some(v=>v.type==='again'));
@@ -79,4 +79,12 @@ test('the turbo draws on a reserve, as in Clu\'s game',()=>{
  const none={near:()=>[]},e=createCraft();let fastest=0;
  for(let i=0;i<60*12;i++){fly(none,e,{throttle:1,turbo:true},1/60);fastest=Math.max(fastest,e.speed);}
  assert.ok(fastest>FLIGHT.maxSpeed*2);assert.ok(e.speed<FLIGHT.maxSpeed*1.5,`${e.speed}: it runs out`);
+});
+test('a shell bursts on the face it meets: on the floor, a bridge\'s top and its side, facing where it came from',()=>{
+ const c=bridged(1982).find(high),b=c.solids.find(b=>b.bridge),around=new Surroundings(1982),m=middle(b);around.update(m.x,m.s,Infinity,400,800);
+ const down=met(around,{...m,y:b.y1+3},{...m,y:b.y1-.2});assert.deepEqual({...down.normal,z:0},{x:0,y:1,z:0});assert.ok(Math.abs(down.normal.z)<1e-9);
+ const floor=met(around,{...m,y:1},{...m,y:-1});assert.equal(floor.t,.5);assert.equal(floor.normal.y,1);
+ const e=facing(b,40,(b.y0+b.y1)/2),side=met(around,{x:e.x,s:e.s,y:e.y},{...m,y:e.y}),dx=m.x-e.x,dz=-(m.s-e.s);
+ assert.ok(side.normal.y===0&&Math.abs(Math.hypot(side.normal.x,side.normal.z)-1)<1e-9&&side.normal.x*dx+side.normal.z*dz<0);
+ assert.equal(blocked(around,{x:e.x,s:e.s,y:e.y},{...m,y:e.y}),side.t);
 });

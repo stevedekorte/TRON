@@ -16,6 +16,7 @@ export const TANKS=Object.freeze({
  size:Object.freeze({halfWidth:3.25,halfLength:4.6}),muzzle:Object.freeze({height:2.3,reach:7}),
  patrolSpeed:7,pursueSpeed:14,closeEnough:90,         // m/s; m from it there is no need to come nearer
  elevate:.8,most:1.1,                                 // rad/s; rad
+ sight:130,                                           // m from one, the Recognizer's laser dot shows on the floor below it
  sees:300,notice:.9,remembers:6,                      // m; s before it answers; s it watches where it lost it
  harm:.07,                                            // of the Recognizer's health, a shell
  crush:Object.freeze({above:3,repair:.12,superRepair:.25}),   // feet no more than this over its tracks, m; health regained
@@ -42,21 +43,23 @@ export function tanksOf(piece,seed){
  return out;
 }
 /** How far along a straight way (0–1) something solid is met, or null. */
-export function blocked(around,a,b){
- let first=null;const take=t=>{if(t>=0&&t<=1&&(first===null||t<first))first=t;},dx=b.x-a.x,ds=b.s-a.s,dy=b.y-a.y;
- if(b.y<0&&a.y>=0)take(a.y/(a.y-b.y));
+export const blocked=(around,a,b)=>met(around,a,b)?.t??null;
+/** What is met first on a straight way: {t: 0–1, normal: {x, y, z} of its face, towards a}, or null. */
+export function met(around,a,b){
+ let first=null;const take=(t,x,y,s)=>{if(t>=0&&t<=1&&(first===null||t<first.t)){const l=Math.hypot(x,y,s),side=x*dx+y*dy+s*ds>0?-l:l;first={t,normal:{x:x/side,y:y/side,z:-s/side}};}},dx=b.x-a.x,ds=b.s-a.s,dy=b.y-a.y;
+ if(b.y<0&&a.y>=0)take(a.y/(a.y-b.y),0,1,0);
  const cx=(a.x+b.x)/2,cs=(a.s+b.s)/2,r=Math.hypot(dx,ds)/2+1;
  for(const piece of around.near(cx,cs,r)){
   for(const f of piece.faces){
    const ex=f.bx-f.ax,es=f.bs-f.as,det=dx*es-ds*ex;if(Math.abs(det)<1e-9)continue;
    const t=((f.ax-a.x)*es-(f.as-a.s)*ex)/det,u=((f.ax-a.x)*ds-(f.as-a.s)*dx)/det;
-   if(t<0||t>1||u<0||u>1)continue;const y=a.y+dy*t;if(y>f.y0&&y<f.y1)take(t);
+   if(t<0||t>1||u<0||u>1)continue;const y=a.y+dy*t;if(y>f.y0&&y<f.y1)take(t,es,0,-ex);
   }
   // The tops and undersides of blocks and bridges.
   for(const b2 of piece.solids)for(const y of [b2.y0,b2.y1]){
    if(!y||(a.y-y)*(b.y-y)>=0)continue;const t=(y-a.y)/dy,x=a.x+dx*t,s=a.s+ds*t;let sign=0,inside=true;
    for(let i=0;i<4&&inside;i++){const p=b2.points[i],q=b2.points[(i+1)%4],k=Math.sign((q.x-p.x)*(s-p.s)-(q.s-p.s)*(x-p.x));if(k&&sign&&k!==sign)inside=false;sign||=k;}
-   if(inside)take(t);
+   if(inside)take(t,0,1,0);
   }
  }
  return first;
@@ -107,10 +110,10 @@ export class TankForce{
    this.bolts.push(...shells);if(shells.length)this.events.push({type:'fire',x:t.x,s:t.s,y:t.y,boss:t.boss});
   }
   this.bolts=this.bolts.filter(b=>{
-   const to={...b,x:b.x+b.vx*dt,s:b.s+b.vs*dt,y:b.y+b.vy*dt},wall=blocked(around,b,to),craft=e.lost?null:strikes(e,b,to);
+   const to={...b,x:b.x+b.vx*dt,s:b.s+b.vs*dt,y:b.y+b.vy*dt},surface=met(around,b,to),wall=surface?.t??null,craft=e.lost?null:strikes(e,b,to);
    const t=craft!==null&&(wall===null||craft<=wall)?craft:wall;
    if(t!==null){
-    const at={x:b.x+(to.x-b.x)*t,s:b.s+(to.s-b.s)*t,y:b.y+(to.y-b.y)*t};this.events.push({type:'hit',craft:t===craft,...at});
+    const at={x:b.x+(to.x-b.x)*t,s:b.s+(to.s-b.s)*t,y:b.y+(to.y-b.y)*t};this.events.push({type:'hit',craft:t===craft,...at,from:{x:b.x,s:b.s,y:b.y},normal:t===craft?null:surface.normal});
     if(t===craft)wound(e,TANKS.harm,Math.sign((at.x-e.x)*Math.cos(e.yaw)+(at.s-e.s)*Math.sin(e.yaw)));return false;
    }
    Object.assign(b,{x:to.x,s:to.s,y:to.y});b.life-=dt;return b.life>0;

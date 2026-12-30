@@ -1,4 +1,5 @@
 import {publicAssetUrl} from '../assets/public-url.js';
+import {installErrorReporter,setErrorContext} from '../analytics/error-reporter.js';
 window.mcpBooted=true;clearTimeout(window.mcpBootTimer);
 import {createPanelActivity} from './panel-activity.js';
 import {typeMcpAccess} from './terminal-intro.js';
@@ -12,6 +13,7 @@ const MCP_CLOSING_FADE=Object.freeze({minimumSeconds:.05,finishLeadSeconds:.05})
 const apiBase=(import.meta.env.VITE_MCP_API_BASE||import.meta.env.VITE_JEV_API_BASE||'').replace(/\/$/,'');
 let face,recognition,recognizing=false,micEnabled=false,busy=false,leaving=false,paused=false,request,epoch=0,restartTimer;
 const history=[];
+installErrorReporter();setErrorContext(()=>({game:'mcp',mode:introPlaying?'intro':'running'}));
 const panelActivity=createPanelActivity($('encom-panel'));
 const audioContext=new AudioContext({latencyHint:'playback'});
 let introPlaying=true,microphoneApproved=false,microphonePending=false,voiceReadyPromise;

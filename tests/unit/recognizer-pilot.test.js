@@ -116,7 +116,7 @@ test('leaving a Recognizer beside the tank does not take it straight back',()=>{
  assert.ok(run.pilot,'driving away and back takes it again');
 });
 
-test('J and L strafe the stolen Recognizer: level when still, leaning at speed; its heading stays',()=>{
+test('J and L strafe the stolen Recognizer: it neither turns nor leans, still or at speed',()=>{
  const flown=(input,speed)=>{
   const {run,e}=parkedRun();faceIt(run,e,5);run.cloakUntil=1e9;steps(run,{},.1);assert.equal(pilotedRecognizer(run),e);
   Object.assign(e,{y:120,fold:0,pilotSpeed:speed});const from={x:e.x,s:e.s,yaw:e.yaw};steps(run,input,1.5);
@@ -125,6 +125,6 @@ test('J and L strafe the stolen Recognizer: level when still, leaning at speed; 
  };
  const right=flown({strafe:1},0),left=flown({strafe:-1},0),fast=flown({strafe:1,throttle:1},45);
  assert.ok(right.right>12&&Math.abs(right.ahead)<1e-6);assert.ok(Math.abs(left.right+right.right)<1e-6);assert.ok(Math.abs(right.e.roll)<1e-9);
- assert.ok(fast.right>12&&fast.ahead>60);assert.ok(fast.e.roll<-.1);
+ assert.ok(fast.right>12&&fast.ahead>60);assert.ok(Math.abs(fast.e.roll)<1e-9);
  assert.ok(Math.abs(Math.hypot(right.e.vx,right.e.vs)-right.e.pilotSlide)<1e-9);
 });

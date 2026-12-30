@@ -18,7 +18,7 @@ export const FLIGHT=Object.freeze({
 // health is gone, or at once from a blow at turbo speed.
 export const HARM=Object.freeze({
  graze:8,least:.15,full:45,most:.55,fatal:70,
- apart:Object.freeze({burst:.45,hang:1.6,seconds:3,longer:.9}),   // flies apart, floats, is whole again, s; floats up to so much longer
+ apart:Object.freeze({hang:1.6,seconds:3,longer:.9}),   // its blocks (shards.js) begin to draw together, and it is whole again, s; up to so much later
  shielded:.9,                                       // after a blow nothing more is taken, s
  control:.45,                                       // of its thrust and steering while apart
  lost:Object.freeze({seconds:3.4,reform:3}),        // after the last blow; then a new one gathers itself
@@ -96,13 +96,15 @@ function settle(around,e){
  return push;
 }
 /** A blow of `speed` m/s into something on `side` (-1 left, 1 right). */
+/** How it is moving over the ground, m/s. */
+const velocityOf=e=>({x:-Math.sin(e.yaw)*e.speed+Math.cos(e.yaw)*e.slide,s:Math.cos(e.yaw)*e.speed+Math.sin(e.yaw)*e.slide});
 export function strike(e,speed,side=0){
  if(e.lost||speed<2)return;
  if(speed<HARM.graze||e.shield>0){if(!e.shield){e.events.push({type:'graze',strength:speed/HARM.graze,side});e.shield=.4;}return;}
  e.hits++;e.hit=1;e.shield=HARM.shielded;
  const t=Math.min(1,(speed-HARM.graze)/(HARM.full-HARM.graze));
  e.health=speed>=HARM.fatal?0:Math.max(0,e.health-HARM.least-t*(HARM.most-HARM.least));if(e.health<.02)e.health=0;
- e.apart={time:0,strength:.55+.45*t,side,seed:e.hits*7+Math.floor(e.flown*10)%997,float:Math.floor(e.flown*3)%10/10};
+ e.apart={time:0,strength:.55+.45*t,side,velocity:velocityOf(e),seed:e.hits*7+Math.floor(e.flown*10)%997,float:Math.floor(e.flown*3)%10/10};
  if(e.health>0){e.events.push({type:'break',strength:.5+.5*t,side});return;}
  e.lost=HARM.lost.seconds;e.events.push({type:'lost',strength:1,side});
 }
@@ -111,16 +113,14 @@ export function wound(e,harm,side=0){
  if(e.lost||e.apart?.gather)return;
  e.health=Math.max(0,e.health-harm);if(e.health<.02)e.health=0;e.hit=Math.max(e.hit,.6);
  if(e.health){e.events.push({type:'shot',strength:harm,side});return;}
- e.apart={time:0,strength:1,side,seed:e.hits+1};e.lost=HARM.lost.seconds;e.events.push({type:'lost',strength:1,side});
+ e.apart={time:0,strength:1,side,velocity:velocityOf(e),seed:e.hits+1};e.lost=HARM.lost.seconds;e.events.push({type:'lost',strength:1,side});
 }
 export const repair=(e,part)=>{e.health=Math.min(1,e.health+part);};
-/** How far apart its blocks are: 0 whole, 1 at the most. */
-export function spread(e){
- if(!e.apart)return 0;
- const {burst,hang:least,seconds:whole,longer}=HARM.apart,more=longer*(e.apart.float??0),hang=least+more,seconds=whole+more,t=e.apart.time,ease=v=>v*v*(3-2*v);
- if(e.apart.gather)return 1-ease(Math.min(1,t/HARM.lost.reform));
- if(e.lost)return 1;
- return e.apart.strength*(t<burst?1-(1-t/burst)**3:t<hang?1:1-ease(Math.min(1,(t-hang)/(seconds-hang))));
+/** How far its blocks are on their way back into place: 0 to 1, whole. */
+export function gathering(e){
+ if(!e.apart)return 1;if(e.lost)return 0;
+ const {hang,seconds,longer}=HARM.apart,more=longer*(e.apart.float??0),t=e.apart.time;
+ return e.apart.gather?Math.min(1,t/HARM.lost.reform):Math.max(0,Math.min(1,(t-hang-more)/(seconds-hang)));
 }
 // The time of a blow running on: apart, together again; or lost, and a new craft in the last chamber.
 function mend(around,e,dt){
@@ -162,7 +162,7 @@ export function fly(around,e,input,dt){
  e.turn=flight.rudder(e.turn,input,dt,control);e.yaw-=e.turn*flight.turnRate*dt;
  e.slide=flight.strafe(e.slide,input,dt,control);
  const before=e.speed;e.speed=flight.speed(before,input,dt,{boosting,control});
- e.acceleration=(e.speed-before)/dt;Object.assign(e,flight.lean(e,{rudder:e.turn,speed:e.speed,acceleration:e.acceleration,slide:e.slide},dt));
+ e.acceleration=(e.speed-before)/dt;Object.assign(e,flight.lean(e,{rudder:e.turn,speed:e.speed,acceleration:e.acceleration},dt));
  const steps=Math.max(1,Math.ceil(Math.hypot(e.speed,e.slide)*dt/F.stepMeters));
  for(let i=0;i<steps;i++){
   const x=e.x,s=e.s,fx=-Math.sin(e.yaw),fs=Math.cos(e.yaw),d=e.speed*dt/steps,a=e.slide*dt/steps;   // (fs, -fx) is to its right

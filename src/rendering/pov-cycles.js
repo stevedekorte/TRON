@@ -1,3 +1,4 @@
+import {warmupTarget,graphicsIdle} from './shader-warmup.js';
 import {cycleAircraftShadowGLSL,createCycleAircraftShadowUniforms,updateCycleAircraftShadowUniforms} from './cycle-aircraft-shadows.js';
 import {arenaCycleShadows} from './arena-wall-shadows.js';
 import {humanStripeGLSL} from './cycle-human-stripe.js';
@@ -232,10 +233,12 @@ export class PovCycles {
    this.root.add(mesh);return mesh;
   });
  }
- async warm(renderer,camera){
+ /** `samples`: of the game's picture. The first draw must be into the same kind of picture:
+  *  macOS compiles the shader anew for another format or sample count, seconds long, in the race. */
+ async warm(renderer,camera,samples=0){
   const scene=new T.Scene(),material=this.proxies[0].material,mesh=new T.Mesh(this.geometry,material);
   mesh.frustumCulled=false;scene.add(mesh);
-  const target=new T.WebGLRenderTarget(16,16),previous=renderer.getRenderTarget();
+  const target=warmupTarget(samples),previous=renderer.getRenderTarget();
   const transparent=material.transparent,depthWrite=material.depthWrite;
   try{
    // The first formation uses a transparent pipeline; warming only the opaque
@@ -245,6 +248,8 @@ export class PovCycles {
     await renderer.compileAsync(scene,camera);
     // Exercise uploads and the first draw offscreen before declaring readiness.
     renderer.setRenderTarget(target);renderer.render(scene,camera);renderer.setRenderTarget(previous);
+    this.edges.render(renderer,scene,camera);   // into its own kind of picture
+    await graphicsIdle(renderer);
    }
   }finally{
    renderer.setRenderTarget(previous);target.dispose();

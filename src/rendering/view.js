@@ -31,10 +31,12 @@ import { RecognizerShadows } from './recognizer-shadows.js';
 import { TankShadows } from './tank-shadows.js';
 import { DataBeams } from './data-beams.js';
 import { BitGuide } from './bit-guide.js';
-import { McpFall, fallState } from './mcp-fall.js';
+import { MCP_ENDING } from './mcp-ending.js';
 import { FALL_LAYER } from './mcp-fall-stage.js';
 import { mcpBeam, mcpFell } from '../simulation/mcp-shield.js';
 import { McpTowers } from './mcp-tower.js';
+import { tracesTower } from './graphics-kind.js';
+import { startGently } from '../app/graphics-crash.js';
 import { PowerUps } from './power-ups.js';
 import { deadEndSites, DEAD_ENDS, effectActive, radarActive } from '../simulation/dead-ends.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
@@ -54,7 +56,8 @@ import { createMuzzleFlash } from './muzzle-flash.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { AntialiasedScenePass } from './antialiased-scene-pass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {createBloomPass} from './bloom.js';
+import {ImpactFragments} from './impact-fragments.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import {createFilmFinishPass} from './film-finish.js';
@@ -122,7 +125,7 @@ export class View {
     const {PovCycles}=await import('./pov-cycles.js');
     if(this.renderDisposed||request!==this.cycleRendererRequest)return this.cycleRendererMode;
     const candidate=new PovCycles(this.arena.userData.cycleRace,{aircraftShadows:()=>this.recognizerShadows});
-    try{await candidate.warm(this.renderer,this.camera);}
+    try{await candidate.warm(this.renderer,this.camera,this.scenePass.target.samples);}
     catch(error){
       candidate.dispose();
       // Stay on the normal meshes; the label tells a remote tester what happened.
@@ -215,7 +218,7 @@ export class View {
     await yieldToBrowser();
     this.dataBeams = new DataBeams(this.scene, map);
     // The MCP's tower in the big maze's courtyard; the game plays on without it if it fails to load.
-    this.mcpTowers = await McpTowers.create(this.scene, map).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
+    this.mcpTowers = await McpTowers.create(this.scene, map, { trace: tracesTower({ renderer: gpuName(this.renderer.getContext()), userAgent: navigator.userAgent, gentle: startGently() }) }).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
     this.canyonEscape = await CanyonEscape.create(this.scene, map).catch((error) => { console.error('Canyon escape', error); return new CanyonEscape(); });
     this.highRoad = createHighRoad(this.scene, map);
     this.powerUps = new PowerUps(this.scene);
@@ -305,16 +308,7 @@ export class View {
     await yieldToBrowser();
     this.enemyBolts=new EnemyBolts(this.scene);this.shots=this.enemyBolts.mesh;
     this.cluCannonBolts=new CluCannonBolts(this.scene);
-    this.debris = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(0xf67556).multiplyScalar(1.6) }),
-      140,
-    );
-    this.debris.frustumCulled = false;
-    this.debris.count = 0;
-    this.scene.add(this.debris);
-    this.particles = [];
-    this.matrixObject = new THREE.Object3D();
+    this.fragments = new ImpactFragments(this.scene);
     await yieldToBrowser();
     this.adaptiveAA=new AdaptiveAA(supportedSamples(this.renderer.getContext()));
     if(lowPowerDevice())this.adaptiveAA.limit(LOW_POWER);
@@ -342,7 +336,7 @@ export class View {
     fadeOutlinesWithDistance(this.enemyOutline);
     this.superTankOutline = colorMarkedOutlines(this.enemyOutline, RADAR_LOOK.superTankColor);
     this.composer.addPass(this.enemyOutline);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), config.bloom, 0.5, 0.85);
+    this.bloom = createBloomPass();
     this.composer.addPass(this.bloom);
     this.smaa = new SMAAPass();
     this.composer.addPass(this.smaa);
@@ -399,7 +393,7 @@ export class View {
     this.breakups.clear();
     this.surfaceImpacts.clear();
     this.wallDamage.clear();
-    this.particles.length = 0;
+    this.fragments.clear();
   }
 
   event(event) {
@@ -430,20 +424,7 @@ export class View {
         return;
       }
     }
-    const count = event.type === 'destroyed' ? 80 : 12;
-    for (let i = 0; i < count && this.particles.length < 140; i++) {
-      this.particles.push({
-        x: event.x,
-        y: event.y,
-        z: -event.s,
-        vx: Math.sin(i * 5.7) * (event.type === 'destroyed' ? 20 : 8),
-        vy: 5 + (i % 9) * 1.8,
-        vz: Math.cos(i * 8.3) * 18,
-        age: 0,
-        life: 1 + (i % 7) * 0.23,
-        scale: event.type === 'destroyed' ? 0.8 + (i % 4) * 0.5 : 0.25,
-      });
-    }
+    this.fragments.spawn(event);
   }
 
   render(run, previous, alpha, dt, mode) {
@@ -515,12 +496,12 @@ export class View {
     if (!falling) this.fallTime = 0;
     else if (['running', 'entering'].includes(mode)) this.fallTime += dt;
     const cutaway = falling && !vrMode.active && !this.cameraRig.freeCamera.active &&
-      McpFall.aim(this.camera, this.fallTime, new THREE.Vector3(run.mcpShield.x, 0, -run.mcpShield.s), run.mcpShield.yaw, this.cameraRig.reducedMotion);
+      MCP_ENDING.Pieces.aim(this.camera, this.fallTime, new THREE.Vector3(run.mcpShield.x, 0, -run.mcpShield.s), run.mcpShield.yaw, this.cameraRig.reducedMotion);
     if (this.wasCutaway && !cutaway) this.cameraRig.freshCamera = true;
-    // The fall has a stage of its own, without the maze (mcp-fall-stage.js).
+    // The film's fall has a stage of its own, without the maze (mcp-fall-stage.js).
     if (cutaway !== !!this.wasCutaway) {
-      if (cutaway) { this.camera.layers.set(FALL_LAYER); this.scene.traverse(o => { if (o.isLight) o.layers.enable(FALL_LAYER); }); this.horizon.mesh.layers.enable(FALL_LAYER); }
-      else { this.camera.layers.set(0); this.camera.updateProjectionMatrix(); }
+      if (cutaway && MCP_ENDING.ownStage) { this.camera.layers.set(FALL_LAYER); this.scene.traverse(o => { if (o.isLight) o.layers.enable(FALL_LAYER); }); this.horizon.mesh.layers.enable(FALL_LAYER); }
+      else if (!cutaway) { this.camera.layers.set(0); this.camera.updateProjectionMatrix(); }
     }
     this.wasCutaway = cutaway;
     this.cluCannonBolts.update(run.projectiles,this.camera);
@@ -539,7 +520,7 @@ export class View {
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
     this.mcpTowers.update(this.camera,true,run.mcpShield,run.time,mcpBeam(run));
     this.mcpTowers.fall(this.fallTime,this.cameraRig.reducedMotion);
-    this.horizon.burn(falling ? fallState(this.fallTime) : null);
+    this.horizon.burn(falling && MCP_ENDING.ownStage ? MCP_ENDING.state(this.fallTime) : null);
     this.powerUps.update(run, dt, !preview && run.playerVehicle !== 'cycle' && ['running', 'entering', 'paused'].includes(mode), radarActive(run) ? this.camera.position : null);
     this.bitGuide.update(run, previous, alpha, mode === 'paused' ? 0 : dt, !preview && ['running', 'entering', 'paused'].includes(mode), this.cameraRig.camera);
     this.updateGunnerTargets(run,gunner);
@@ -731,8 +712,8 @@ export class View {
           const ground = enemy.kind === 'ground',
             side = part.startsWith('left') ? -1 : 1;
           const localX = side * (ground ? 3 : (14 - (enemy.fold || 0) * 13) * RECOGNIZER_SCALE);
-          for (let i = 0; i < 2 && this.particles.length < 140; i++)
-            this.particles.push({
+          for (let i = 0; i < 2; i++)
+            this.fragments.add({
               x: enemy.x + Math.cos(enemy.yaw) * localX,
               y: ground ? 1 + (enemy.groundY ?? 0) : enemy.y - 12 * RECOGNIZER_SCALE,
               z: -enemy.s - Math.sin(enemy.yaw) * localX,
@@ -746,21 +727,7 @@ export class View {
         }
       }
 
-    this.particles = this.particles.filter((p) => p.age < p.life);
-    this.debris.count = this.particles.length;
-    this.particles.forEach((p, i) => {
-      p.age += particleDt;
-      p.x += p.vx * particleDt;
-      p.y += p.vy * particleDt;
-      p.z += p.vz * particleDt;
-      p.vy -= particleDt * 14;
-      this.matrixObject.position.set(p.x, Math.max(0.1, p.y), p.z);
-      this.matrixObject.rotation.set(p.age * 3, i + p.age, p.age * 2);
-      this.matrixObject.scale.setScalar(p.scale * Math.max(0.02, 1 - p.age / p.life));
-      this.matrixObject.updateMatrix();
-      this.debris.setMatrixAt(i, this.matrixObject.matrix);
-    });
-    this.debris.instanceMatrix.needsUpdate = true;
+    this.fragments.update(particleDt);
   }
 
   /** The rider's own cycle seen from inside: outline, faint shell, no stripe. */

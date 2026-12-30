@@ -1,6 +1,8 @@
 import {beginBootStage,printBootLine} from '../loading/boot-terminal.js';
 /** Startup-only instrumentation. Reports are plain text so Safari can copy them. */
 export class LoadingTimings {
+  /** The step begun last, for error reports. */
+  stage='';
   constructor() {
     this.rows=[];
     this.record('Navigation to app startup (document, modules, initial paint)',0,performance.now(),false);
@@ -20,12 +22,12 @@ export class LoadingTimings {
   }
   sync(label,work) {
     const start=performance.now();
-    beginBootStage(label);
+    beginBootStage(label);this.stage=label;
     try{return work();}finally{this.record(label,start);}
   }
   async async(label,work) {
     const start=performance.now();
-    beginBootStage(label);
+    beginBootStage(label);this.stage=label;
     try{return await work();}finally{this.record(label,start);}
   }
   checkpoint(label) { this.record(label,0,performance.now(),false); }

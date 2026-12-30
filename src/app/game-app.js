@@ -1,5 +1,5 @@
 import {mcpFell} from '../simulation/mcp-shield.js';
-import {MCP_FALL} from '../rendering/mcp-fall.js';
+import {MCP_ENDING} from '../rendering/mcp-ending.js';
 import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
 import { vrMode } from '../xr/vr-mode.js';
@@ -205,7 +205,7 @@ export async function createGameApp() {
   setErrorContext(()=>{
     const quality=view?.adaptiveAA?.quality;
     return {game:selectedGame,mode,gpu:describeGpu(view?.renderer),
-      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',vrMode.active?'vr':'',view?`cycles:${view.cycleRendererMode}`:'',mode==='loading'&&view?`shaders:${menuWarmup.stats.compiled}${menuWarmup.stats.stopped?` (${menuWarmup.stats.stopped})`:''}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:''].filter(Boolean).join(' ')};
+      detail:[run?.playerVehicle,multiplayer?'multiplayer':'',vrMode.active?'vr':'',view?`cycles:${view.cycleRendererMode}`:'',mode==='loading'&&view?`shaders:${menuWarmup.stats.compiled}${menuWarmup.stats.stopped?` (${menuWarmup.stats.stopped})`:''}`:'',quality?`aa:${quality.samples}x${quality.ratio}`:'',mode==='loading'?`step:${loadingTimings.stage}`:''].filter(Boolean).join(' ')};
   });
   let arenaLoad=null,solarLoad=null,solarPlaySeconds=0;
   function loadSolarInBackground(){
@@ -1112,8 +1112,8 @@ export async function createGameApp() {
     if (!['running', 'entering'].includes(mode)) return;
     if(deathElapsed===0){
       const fell=mcpFell(run);
-      deathHoldSeconds=fell?MCP_FALL.seconds:livingCluKiller(run)?CLU_DEATH_CAMERA.holdSeconds:DEATH_TERMINAL.holdSeconds;
-      if(fell)sound.effect('mcpFall',{x:run.mcpShield.x,s:run.mcpShield.s});
+      deathHoldSeconds=fell?MCP_ENDING.seconds:livingCluKiller(run)?CLU_DEATH_CAMERA.holdSeconds:DEATH_TERMINAL.holdSeconds;
+      if(fell)sound.effect('mcpFall',{x:run.mcpShield.x,s:run.mcpShield.s,from:MCP_ENDING.soundFrom});
       document.body.classList.toggle('mcp-fall',fell);
     }
     deathElapsed += dt;
@@ -1422,7 +1422,7 @@ export async function createGameApp() {
       if(new URLSearchParams(location.search).get('mcpLaunch')==='cycles'){
         const cover=document.createElement('div');Object.assign(cover.style,{position:'fixed',inset:'0',background:'#010207',zIndex:1100});document.body.append(cover);
         selectGame('cycles');void start(cover).then(()=>homeTransition.finish()).finally(()=>cover.remove());
-      }else if(import.meta.env.DEV&&new URLSearchParams(location.search).get('ending')==='mcp'){
+      }else if(import.meta.env.DEV&&new URLSearchParams(location.search).get('ending')?.startsWith('mcp')){
         // Straight to the MCP's fall, as if Clu had just taken its data.
         // Not after start(): that waits for sound, which the browser may hold back until a click.
         selectGame('space');void start().catch(error=>{if(!disposed)fail(error.message);});void window.__tron.showMcpFall();

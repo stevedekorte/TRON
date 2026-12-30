@@ -62,11 +62,11 @@ test('walls stop a craft flown straight at them at full speed, and bridges one t
  assert.ok(under.y<=bridge.y0-CRAFT.halfHeight+.01);
 });
 
-test('J and L strafe: level when standing still, leaning the way it goes at speed, and it stops with the key',()=>{
+test('J and L strafe: neither turning nor leaning, still or at speed, and it stops with the key',()=>{
  const around={near:()=>[]},flown=(input,more)=>{const e=Object.assign(createCraft(),more);for(let i=0;i<120;i++)fly(around,e,input,1/60);return e;};
- const right=flown({strafe:1}),left=flown({strafe:-1}),fast=flown({strafe:1,throttle:1},{speed:45}),slow=flown({strafe:1},{speed:10}),turning=flown({steer:1,throttle:1},{speed:45});
+ const right=flown({strafe:1}),left=flown({strafe:-1}),fast=flown({strafe:1,throttle:1},{speed:45}),turning=flown({steer:1,throttle:1},{speed:45});
  assert.ok(right.x>20&&Math.abs(right.s)<1e-9&&Math.abs(left.x+right.x)<1e-9);assert.equal(right.yaw,0);assert.equal(Math.abs(right.roll),0);
- assert.ok(fast.x>20&&fast.s>80&&fast.yaw===0);assert.ok(fast.roll<-.15&&fast.roll>turning.roll,'a little, to the right');assert.ok(slow.roll<0&&slow.roll>-.06);
+ assert.ok(fast.x>20&&fast.s>80&&fast.yaw===0);assert.equal(Math.abs(fast.roll),0);assert.ok(turning.roll<-.15,'into turns it still leans');
  for(let i=0;i<180;i++)fly(around,right,{},1/60);assert.equal(right.slide,0);
 });
 test('strafing into a wall stops it or lets it slip along slowly, and leaning on the wall does no more harm',()=>{

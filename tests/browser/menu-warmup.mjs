@@ -3,7 +3,7 @@
 // at most the two per-race cycle materials.
 import {chromium,firefox} from '@playwright/test';
 import assert from 'node:assert/strict';
-const base=process.env.TRON_URL||'http://localhost:5173/';
+const base=(process.env.TRON_URL||'http://127.0.0.1:5173/')+'?warmup=menu';   // only this path waits for an idle menu; boot is the default
 const browser=process.env.TRON_BROWSER==='firefox'?await firefox.launch({headless:true}):await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio']});
 try{
  const page=await browser.newPage({viewport:{width:1280,height:720}}),errors=[];
