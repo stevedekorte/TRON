@@ -164,7 +164,7 @@ export function reactToGroundHit(e,projectile,now){
 function backAway(e,pose){
  if(!e.memory||!e.canSee){e.backing=false;e.standOff=0;return null;}
  const {x,s}=e.memory,up=(e.memory.craft!=null?e.memory.y:(e.memory.level??groundAt(worldFor(e),x,s))+2.3)-pose.y,distance=Math.hypot(e.x-x,e.s-s);
- e.standOff=aimingDistance(up)+TANK_CREW.roomMeters;   // it comes no nearer than this
+ e.standOff=aimingDistance(up,Math.hypot(pose.x-e.x,pose.s-e.s))+TANK_CREW.roomMeters;   // it comes no nearer than this
  e.backing=distance<e.standOff-(e.backing?0:TANK_CREW.roomMeters);const need=e.standOff;if(!e.backing)return null;
  const away=Math.atan2(e.x-x,e.s-s);
  for(const turn of [0,.4,-.4,.8,-.8,1.2,-1.2])for(const d of [need-distance+12,14]){

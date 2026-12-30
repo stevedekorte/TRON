@@ -22,6 +22,7 @@ export const TANKS=Object.freeze({
  ring:Object.freeze({reach:1.3,step:.13,clear:6}),    // a chamber's tank drives round it: rad to each side; a corner every so many; m from its blocks
  sight:130,                                           // m from one, the Recognizer's laser dot shows on the floor below it
  sees:300,notice:.9,remembers:6,                      // m; s before it answers; s it watches where it lost it
+ aimAbove:3.2,                                        // m over the craft's middle, which is the gap between its legs: its body
  harm:.07,                                            // of the Recognizer's health, a shell
  crush:Object.freeze({above:3,repair:.12,superRepair:.25}),   // feet no more than this over its tracks, m; health regained
 });
@@ -121,7 +122,8 @@ function raisedMuzzles(t){
  return muzzlesOf(t).map(m=>({...m,x:m.x+Math.sin(m.yaw)*back,s:m.s-Math.cos(m.yaw)*back,y:t.y+m.y+Math.sin(t.pitch)*reach}));
 }
 export class TankForce{
- constructor(seed){Object.assign(this,{seed,tanks:new Map(),bolts:[],events:[],crushed:new Set(),known:new Set()});}
+ /** `hull`: the craft's own faces, for shells to meet (hull.js); without them, its box. */
+ constructor(seed,hull=null){Object.assign(this,{seed,hull,tanks:new Map(),bolts:[],events:[],crushed:new Set(),known:new Set()});}
  /** Follows the pieces that exist. */
  sync(around){
   for(const id of this.known)if(!around.pieces.has(id)){this.known.delete(id);for(const [k,t] of this.tanks)if(t.piece===id)this.tanks.delete(k);}
@@ -131,6 +133,7 @@ export class TankForce{
   }
  }
  step(around,e,dt){
+  this.hull?.follow(e);
   if(this.known.size!==around.pieces.size||[...around.pieces.keys()].some(id=>!this.known.has(id)))this.sync(around);
   for(const t of this.tanks.values()){
    if(t.falling)continue;   // with a part of its bridge (rubble.js)
@@ -144,7 +147,7 @@ export class TankForce{
    if(t.seen<TANKS.notice)continue;
    // Where a shell fired now would meet it, if it flies on as it does.
    const muzzles=raisedMuzzles(t),mean=k=>muzzles.reduce((sum,m)=>sum+m[k],0)/muzzles.length,pose={x:mean('x'),s:mean('s'),y:mean('y'),yaw:t.yaw+t.turretYaw};
-   const meets=intercept(pose,e,{x:-Math.sin(e.yaw)*e.speed,s:Math.cos(e.yaw)*e.speed,y:e.apart?0:e.vy});if(!meets)continue;
+   const meets=intercept(pose,{x:e.x,s:e.s,y:e.y+TANKS.aimAbove},{x:-Math.sin(e.yaw)*e.speed,s:Math.cos(e.yaw)*e.speed,y:e.apart?0:e.vy});if(!meets)continue;
    const aim=misjudged(t,e,meets);
    const pitch=Math.max(-.1,Math.min(TANK_CREW.maxPitch,Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))));
    stabilizeTurret(t,headingTo(pose,aim),TANK_CREW.turretRate,dt);raise(t,pitch,dt);
@@ -153,7 +156,7 @@ export class TankForce{
    this.bolts.push(...shells);if(shells.length)this.events.push({type:'fire',x:t.x,s:t.s,y:t.y,boss:t.boss});
   }
   this.bolts=this.bolts.filter(b=>{
-   const to={...b,x:b.x+b.vx*dt,s:b.s+b.vs*dt,y:b.y+b.vy*dt},surface=met(around,b,to),wall=surface?.t??null,craft=e.lost?null:strikes(e,b,to);
+   const to={...b,x:b.x+b.vx*dt,s:b.s+b.vs*dt,y:b.y+b.vy*dt},surface=met(around,b,to),wall=surface?.t??null,craft=e.lost?null:this.hull?this.hull.struck(b,to):strikes(e,b,to);
    const t=craft!==null&&(wall===null||craft<=wall)?craft:wall;
    if(t!==null){
     const at={x:b.x+(to.x-b.x)*t,s:b.s+(to.s-b.s)*t,y:b.y+(to.y-b.y)*t};this.events.push({type:'hit',craft:t===craft,...at,from:{x:b.x,s:b.s,y:b.y},normal:t===craft?null:surface.normal});
@@ -172,7 +175,7 @@ export class TankForce{
   if(t.run){
    // `on`: how far along its run it is, and wants to be. It turns at each corner on the way.
    const end=runLength(t.run),on=t.on??=alongRun(t.run,t).on;
-   const standOff=aimingDistance(e.y-t.y-TANKS.muzzle.height)+TANK_CREW.roomMeters;
+   const standOff=aimingDistance(e.y+TANKS.aimAbove-t.y-TANKS.muzzle.height,TANKS.muzzle.reach)+TANK_CREW.roomMeters;
    let goal=t.last&&!t.stands&&!(sees&&distance<Math.max(TANKS.closeEnough,standOff))?alongRun(t.run,t.last).on:t.last||t.stands?null:t.towards*end;
    // Too high above it to aim at: away, to the end of its run that is farther off.
    if(sees&&distance<standOff-(t.backing?0:TANK_CREW.roomMeters)){

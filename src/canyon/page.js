@@ -10,6 +10,7 @@ import {loadCraft,poseCraft,stageCraft} from './craft.js';
 import {CanyonShadows} from './shadow.js';
 import {CanyonSound} from './sound.js';
 import {Shards} from './shards.js';
+import {Hull} from './hull.js';
 import {Rubble} from './rubble.js';
 import {RubbleView} from './rubble-view.js';
 import {CanyonMusic} from './music.js';
@@ -36,7 +37,7 @@ setErrorContext(()=>({game:'recognizer',mode:frames?'running':'loading',gpu:desc
 renderer.domElement.addEventListener('webglcontextlost',()=>reportError('context-lost','WebGL context lost'));
 
 const craftModel=await loadCraft(craftUrl),model=craftModel.root;scene.add(model);
-const shards=new Shards(craftModel.parts),rubble=new Rubble(),rubbleView=new RubbleView(scene);
+const shards=new Shards(craftModel.parts),hull=new Hull(craftModel,shards),rubble=new Rubble(),rubbleView=new RubbleView(scene);
 const shadows=new CanyonShadows(renderer,scene),sound=new CanyonSound(),music=new CanyonMusic(sound),tankView=new TankView(scene,await loadTanks(),model),glow=new GlowOverlay(renderer);
 
 // From the menu it stands in a frame there; ESC then goes back.
@@ -61,7 +62,7 @@ let runs=0;
 function start(value,withOpening=true){
  runs++;shards.reset();rubble.clear();
  for(const m of meshes.values()){scene.remove(m);disposePiece(m);}meshes.clear();
- seed=value>>>0;around=new Surroundings(seed);craft=createCraft(startOf(seed));force=new TankForce(seed);pilot=null;auto=false;origin={x:craft.x,s:craft.s};previous={...craft};chase=new Chase(craft.yaw);stompQueued=false;trail=[];
+ seed=value>>>0;around=new Surroundings(seed);craft=createCraft(startOf(seed));force=new TankForce(seed,hull);pilot=null;auto=false;origin={x:craft.x,s:craft.s};previous={...craft};chase=new Chase(craft.yaw);stompQueued=false;trail=[];
  load(Infinity);if(!embedded)history.replaceState(null,'',`?seed=${seed}`);
  opening=withOpening?{time:0}:null;if(opening){const c=around.pieces.get('C:0,0');Object.assign(craft,{x:c.x,s:c.s,y:0});previous={...craft};}
 }

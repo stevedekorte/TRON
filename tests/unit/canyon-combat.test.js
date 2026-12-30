@@ -57,11 +57,11 @@ test('passing beside or under something is noticed once, and on its side',()=>{
 test('tanks: none by the start, always the same; they fire only at what they see, lead it, and are crushed from above',()=>{
  const all=bridged(1982);let count=0;for(const c of all){const t=tanksOf(c,1982);assert.deepEqual(t,tanksOf(c,1982));count+=t.length;}assert.ok(count>all.length*.3);
  const c=all.find(c=>high(c)&&tanksOf(c,1982).some(t=>t.y>0)),t=tanksOf(c,1982).find(t=>t.y>0),b=c.solids.find(b=>b.bridge&&Math.hypot(middle(b).x-t.x,middle(b).s-t.s)<25);
- const around=new Surroundings(1982),e=facing(b,75,b.y1+9),force=new TankForce(1982,seededRandom(1));around.update(e.x,e.s,Infinity,400,800);
- for(let i=0;i<60*8;i++)force.step(around,e,1/60);
+ const around=new Surroundings(1982),e=facing(b,75,b.y1+9),force=new TankForce(1982);around.update(e.x,e.s,Infinity,400,800);
+ for(let i=0;i<60*30;i++)force.step(around,e,1/60);
  assert.ok(force.events.some(v=>v.type==='fire')&&e.health<1,'it shoots, and hits what keeps still');
  // Below the bridge, the tank on it sees nothing.
- const under=facing(b,1,9),blind=new TankForce(1982,seededRandom(1));blind.sync(around);for(const [id] of blind.tanks)if(!id.startsWith(c.id+'#')||blind.tanks.get(id).y===0)blind.tanks.delete(id);
+ const under=facing(b,1,9),blind=new TankForce(1982);blind.sync(around);for(const [id] of blind.tanks)if(!id.startsWith(c.id+'#')||blind.tanks.get(id).y===0)blind.tanks.delete(id);
  assert.notEqual(blocked(around,{x:t.x,s:t.s,y:t.y+TANKS.muzzle.height},{x:middle(b).x,s:middle(b).s,y:9}),null);
  const own=[...blind.tanks.values()].find(v=>v.id===t.id);assert.ok(own);
  Object.assign(under,{x:own.x,s:own.s,y:own.y+CRAFT.halfHeight+1,health:.5});blind.step(around,under,1/60);

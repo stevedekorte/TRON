@@ -29,8 +29,8 @@ export function steerTank(t,heading,distance,{maxSpeed,turnRate=TANK_CREW.turnRa
  t.yaw+=clamp(angleDelta(t.yaw,heading),-turnRate*dt,turnRate*dt);
  return Math.min(maxSpeed,distance*.8)*Math.max(0,Math.cos(angleDelta(t.yaw,heading)))**4;
 }
-/** How far from something `up` metres above its muzzle a tank must be to aim at it. */
-export const aimingDistance=up=>up/Math.tan(TANK_CREW.maxPitch);
+/** How far from something `up` metres above its muzzle a tank must be to aim at it, when the muzzle is `reach` m ahead of its middle. */
+export const aimingDistance=(up,reach=0)=>Math.max(0,up)/Math.tan(TANK_CREW.maxPitch)+reach;
 /** Speeds up or brakes towards a speed. */
 export function throttleTank(t,speed,dt){t.speed+=clamp(speed-t.speed,-TANK_CREW.braking*dt,TANK_CREW.acceleration*dt);}
 /**
