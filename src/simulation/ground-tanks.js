@@ -13,7 +13,7 @@ import {worldFor,DEFAULT_WORLD,attachWorld} from '../levels/scenario.js';
 import {hearingGoal} from './hearing.js';
 import {tacticalEnabled,chooseManeuver} from './tactical.js';
 import {patrolChoices} from './patrol-decisions.js';
-import {TANK_CREW,steerTank,throttleTank,fireTank} from './tank-gunner.js';
+import {aimingDistance,TANK_CREW,steerTank,throttleTank,fireTank} from './tank-gunner.js';
 import {trackMobility} from './part-damage.js';
 import {stabilizeTurret} from './turret.js';
 import {raiseAlert} from './alertness.js';
@@ -160,6 +160,19 @@ export function reactToGroundHit(e,projectile,now){
  }
  e.nextRoute=0;
 }
+/** Where to go when what it sees is too high above it to aim at: away from it, or as nearly so as there is room; null when it needn't, or can't. */
+function backAway(e,pose){
+ if(!e.memory||!e.canSee){e.backing=false;e.standOff=0;return null;}
+ const {x,s}=e.memory,up=(e.memory.craft!=null?e.memory.y:(e.memory.level??groundAt(worldFor(e),x,s))+2.3)-pose.y,distance=Math.hypot(e.x-x,e.s-s);
+ e.standOff=aimingDistance(up)+TANK_CREW.roomMeters;   // it comes no nearer than this
+ e.backing=distance<e.standOff-(e.backing?0:TANK_CREW.roomMeters);const need=e.standOff;if(!e.backing)return null;
+ const away=Math.atan2(e.x-x,e.s-s);
+ for(const turn of [0,.4,-.4,.8,-.8,1.2,-1.2])for(const d of [need-distance+12,14]){
+  const p={x:e.x+Math.sin(away+turn)*d,s:e.s+Math.cos(away+turn)*d};
+  if(Math.hypot(p.x-x,p.s-s)>distance+3&&clear(e,p)&&!overDrop(worldFor(e),p.x,p.s,groundAt(worldFor(e),e.x,e.s)))return p;
+ }
+ return null;
+}
 export function updateGroundTanks(run,dt,moveTank,cannonPose){
  const config=configFor(run);
  const {freePosition}=worldFor(run);
@@ -198,6 +211,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   const tactical=tacticalEnabled(run)&&!escorting&&!trip?chooseManeuver(e,run.time,[...run.recognizers,...active],enemyPlanningBudget(run)):null;
   if(tactical)goal=tactical.goal;
   const withdrawing=tactical&&['retreat','regroup'].includes(tactical.kind);
+  const backing=!trip&&!escorting&&!withdrawing?backAway(e,cannonPose(e)):null;if(backing)goal=backing;
   goal=high?trip.goal??{x:e.x,s:e.s}:outsideCircle(keepOut,goal,e);
   e.goal=goal;
   const ready=planner.take(e);
@@ -233,7 +247,7 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
    const maxSpeed=config.maxSpeed*(escorting?ESCORT_NAVIGATION.catchupSpeedMultiplier:1);
    targetSpeed=steerTank(e,desired,Math.hypot(dx,ds),{maxSpeed,turnRate:ESCORT.turnRate*mobility.turn},dt);
    if(!clear(e,goal)&&Math.abs(angleDelta(e.yaw,desired))>.2)targetSpeed=0;
-   if(!withdrawing&&e.canSee&&Math.hypot(e.x-e.memory.x,e.s-e.memory.s)<100)targetSpeed=0;
+   if(!withdrawing&&!backing&&e.canSee&&Math.hypot(e.x-e.memory.x,e.s-e.memory.s)<Math.max(100,e.standOff??0))targetSpeed=0;
   }
   if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<12&&level(e,o)&&(-Math.sin(e.yaw)*(o.x-e.x)+Math.cos(e.yaw)*(o.s-e.s))>0))targetSpeed=0;
   targetSpeed*=mobility.speed*(e.boss?BOSS_TANK.speedMultiplier:1);

@@ -46,7 +46,8 @@ test('a witnessed attack turns the witnesses and, by radio, those near them; an 
 test('tanks shoot it down, and Clu with it',()=>{
  const {run,craft}=scene(['ground',0,160],['ground',40,170]);
  hostileAct(run,craft);
- const events=steps(run,{},40);
+ // They first back away to where their barrels reach so high, and miss more from there.
+ const events=[];for(let i=0;i<18&&craft.state!=='destroyed';i++)events.push(...steps(run,{},10));
  assert.ok(events.some(e=>e.type==='hit'&&e.id===craft.id&&e.source==='cannon'));
  assert.equal(craft.state,'destroyed');assert.ok(run.crushed);
 });

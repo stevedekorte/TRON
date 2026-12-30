@@ -3857,3 +3857,13 @@ Asked for. In both games (`src/simulation/enemy-fire.js`, `MISJUDGE`): a crew le
 Measured in RECOGNIZER's own code, the automatic pilot flying 32 minutes over eight seeds: 85% of shells hit before, 54% with twice the scatter, 43% with four times.
 
 The screen no longer shows the canyon's number and the count of crushed tanks, also asked for.
+
+### Tanks can't aim steeply, and back away from what is too high (December 30)
+
+A tank's barrel rises no more than 25° (`TANK_CREW.maxPitch`; before, 63° in RECOGNIZER and no limit in Clu's game). When what it sees is too high above it to aim at, it backs away until it can aim, with 8 m to spare, then stands and fires. A target 22 m above the muzzle must be 47 m away; one 80 m above, 172 m. So close above a tank is a safe place, for a while.
+
+- Clu's game: it backs straight away, or at an angle where walls or drops are in the way. If there is no room it stays, and can't fire. Clu's own barrel is unchanged (45°).
+- RECOGNIZER: tanks keep to their ways along ledges and bridges and go to the end that is farther off. Chamber tanks, which stood still, now have a way round their chamber and use it only for this.
+- Automatic pilot over 32 minutes and eight seeds: 37% of shells hit (43% before, 85% before the aim was loosened).
+
+Tests: `tests/unit/tank-elevation.test.js`. The stolen Recognizer's test in `disguise.test.js` allows the tanks more time, as they now fire from farther away.

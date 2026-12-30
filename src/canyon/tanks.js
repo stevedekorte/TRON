@@ -6,7 +6,7 @@
 import {CANYON,CRAFT,offsetLine} from './generate.js';
 import {seededRandom} from '../game/random.js';
 import {misjudged} from '../simulation/enemy-fire.js';
-import {TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation/tank-gunner.js';
+import {aimingDistance,TANK_CREW,muzzlesOf,steerTank,throttleTank,fireTank} from '../simulation/tank-gunner.js';
 import {stabilizeTurret} from '../simulation/turret.js';
 import {intercept} from '../simulation/intercept.js';
 import {wound,repair} from './flight.js';
@@ -18,19 +18,27 @@ export const TANKS=Object.freeze({
  size:Object.freeze({halfWidth:3.25,halfLength:4.6,height:2.6}),muzzle:Object.freeze({height:2.3,reach:7}),
  road:Object.freeze({from:[14,26],end:8}),              // how far along the ledges it drives, to each side of its bridge; it keeps so far from their bends, m
  patrolSpeed:7,pursueSpeed:14,closeEnough:90,         // m/s; m from it there is no need to come nearer
- elevate:.8,most:1.1,                                 // rad/s; rad
+ elevate:.8,                                          // rad/s
+ ring:Object.freeze({reach:1.3,step:.13,clear:6}),    // a chamber's tank drives round it: rad to each side; a corner every so many; m from its blocks
  sight:130,                                           // m from one, the Recognizer's laser dot shows on the floor below it
  sees:300,notice:.9,remembers:6,                      // m; s before it answers; s it watches where it lost it
  harm:.07,                                            // of the Recognizer's health, a shell
  crush:Object.freeze({above:3,repair:.12,superRepair:.25}),   // feet no more than this over its tracks, m; health regained
 });
-/** The tanks that belong to a piece, always the same: [{x, s, y, yaw, run: [point, …] | null, boss}]. `run`: the way it drives up and down. */
+/** The way round a chamber from where its tank stands, both ways, as far as nothing is in it. */
+function ringRun(piece,a,d){
+ const {reach,step,clear}=TANKS.ring,at=u=>({x:piece.x+Math.cos(a+u)*d,s:piece.s+Math.sin(a+u)*d});
+ const free=({x,s})=>!piece.solids.some(b=>b.points.some((p,i)=>{const q=b.points[(i+1)%b.points.length],dx=q.x-p.x,ds=q.s-p.s,k=Math.max(0,Math.min(1,((x-p.x)*dx+(s-p.s)*ds)/(dx*dx+ds*ds)));return Math.hypot(p.x+dx*k-x,p.s+ds*k-s)<clear;})||inside(b.points,x,s));
+ const way=side=>{const out=[];for(let u=step;u<=reach;u+=step){const p=at(side*u);if(!free(p))break;out.push(p);}return out;};
+ const run=[...way(-1).reverse(),at(0),...way(1)];return run.length>1?run:null;
+}
+/** The tanks that belong to a piece, always the same: [{x, s, y, yaw, run: [point, …] | null, boss}]. `run`: the way it drives up and down; one that `stands` only when it has to. */
 export function tanksOf(piece,seed){
  const home=piece.type==='chamber'?[[piece.i,piece.j]]:[[piece.i,piece.j],piece.to];
  if(home.some(([i,j])=>i===0&&j===0))return [];
  let h=seed>>>0;for(const c of piece.id)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;
  const r=seededRandom(h);r();const out=[],add=t=>out.push({boss:false,...t,id:`${piece.id}#${out.length}`,weaponSeed:(h+out.length*7919)>>>0});
- if(piece.type==='chamber'){if(piece.kind!=='wreck'&&piece.kind!=='pit'&&r()<TANKS.inChamber){const a=r()*6.283,d=piece.radius*.72;add({x:piece.x+Math.cos(a)*d,s:piece.s+Math.sin(a)*d,y:0,yaw:r()*6.283,run:null,boss:r()<TANKS.superTank.chamber});}return out;}
+ if(piece.type==='chamber'){if(piece.kind!=='wreck'&&piece.kind!=='pit'&&r()<TANKS.inChamber){const a=r()*6.283,d=piece.radius*.72;add({x:piece.x+Math.cos(a)*d,s:piece.s+Math.sin(a)*d,y:0,yaw:r()*6.283,run:ringRun(piece,a,d),stands:true,boss:r()<TANKS.superTank.chamber});}return out;}
  for(const b of piece.solids){
   if(!b.bridge||r()>=TANKS.onBridge||!piece.ledge.road)continue;   // only where the ledges have room for it
   const [p0,p1,q1,q0]=b.points,p={x:(p0.x+p1.x)/2,s:(p0.s+p1.s)/2},q={x:(q0.x+q1.x)/2,s:(q0.s+q1.s)/2},at=t=>({x:p.x+(q.x-p.x)*t,s:p.s+(q.s-p.s)*t}),t=.3+.4*r();
@@ -131,14 +139,14 @@ export class TankForce{
    t.cooldown=Math.max(0,t.cooldown-dt);t.recoil=Math.max(0,t.recoil-dt*4);
    const sees=!e.lost&&distance<TANKS.sees&&blocked(around,{x:t.x,s:t.s,y:t.y+TANKS.muzzle.height},{x:e.x,s:e.s,y:e.y})===null;
    t.seen=sees?t.seen+dt:0;if(sees)t.last={x:e.x,s:e.s,left:TANKS.remembers};else if(t.last&&(t.last.left-=dt)<=0)t.last=null;
-   this.drive(t,distance,sees,dt);
+   this.drive(t,distance,sees,dt,e);
    if(!sees){stabilizeTurret(t,t.last?headingTo(t,t.last):t.yaw,TANK_CREW.turretRate*(t.last?1:.5),dt);if(!t.last)raise(t,0,dt);continue;}
    if(t.seen<TANKS.notice)continue;
    // Where a shell fired now would meet it, if it flies on as it does.
    const muzzles=raisedMuzzles(t),mean=k=>muzzles.reduce((sum,m)=>sum+m[k],0)/muzzles.length,pose={x:mean('x'),s:mean('s'),y:mean('y'),yaw:t.yaw+t.turretYaw};
    const meets=intercept(pose,e,{x:-Math.sin(e.yaw)*e.speed,s:Math.cos(e.yaw)*e.speed,y:e.apart?0:e.vy});if(!meets)continue;
    const aim=misjudged(t,e,meets);
-   const pitch=Math.max(-.1,Math.min(TANKS.most,Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))));
+   const pitch=Math.max(-.1,Math.min(TANK_CREW.maxPitch,Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))));
    stabilizeTurret(t,headingTo(pose,aim),TANK_CREW.turretRate,dt);raise(t,pitch,dt);
    if(Math.abs(pitch-t.pitch)>TANK_CREW.aimWithin)continue;
    const shells=fireTank(t,{pose,muzzles,aim,craft:true,trackedSeconds:t.seen-TANKS.notice,clear:(from,to)=>blocked(around,from,to)===null});
@@ -159,12 +167,17 @@ export class TankForce{
   this.tanks.delete(t.id);this.crushed.add(t.id);if(!e.lost)repair(e,t.boss?TANKS.crush.superRepair:TANKS.crush.repair);this.events.push({type:'crush',tank:t,x:t.x,s:t.s,y:t.y});
  }
  /** Up and down its run on patrol; as near as the run goes to what it is after. */
- drive(t,distance,sees,dt){
+ drive(t,distance,sees,dt,e){
   let want=0;
   if(t.run){
    // `on`: how far along its run it is, and wants to be. It turns at each corner on the way.
    const end=runLength(t.run),on=t.on??=alongRun(t.run,t).on;
-   let goal=t.last&&!(sees&&distance<TANKS.closeEnough)?alongRun(t.run,t.last).on:t.last?null:t.towards*end;
+   const standOff=aimingDistance(e.y-t.y-TANKS.muzzle.height)+TANK_CREW.roomMeters;
+   let goal=t.last&&!t.stands&&!(sees&&distance<Math.max(TANKS.closeEnough,standOff))?alongRun(t.run,t.last).on:t.last||t.stands?null:t.towards*end;
+   // Too high above it to aim at: away, to the end of its run that is farther off.
+   if(sees&&distance<standOff-(t.backing?0:TANK_CREW.roomMeters)){
+    t.backing=true;const [a,z]=[t.run[0],t.run.at(-1)].map(p=>Math.hypot(p.x-e.x,p.s-e.s));goal=z>a?end:0;
+   }else t.backing=false;
    if(goal!==null&&!t.last&&Math.abs(goal-on)<1.5){t.towards=1-t.towards;goal=t.towards*end;}
    if(goal!==null&&Math.abs(goal-on)>1.5){
     let d=0,next=goal;for(let i=1;i<t.run.length-1;i++){d+=Math.hypot(t.run[i].x-t.run[i-1].x,t.run[i].s-t.run[i-1].s);if((d-on)*(goal-on)>0&&Math.abs(d-on)>.3&&Math.abs(d-on)<Math.abs(next-on))next=d;}

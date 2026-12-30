@@ -11,6 +11,8 @@ export const TANK_CREW=Object.freeze({
  turnRate:.8,turretRate:1.3,          // rad/s
  braking:18,acceleration:8,           // m/s²
  fireRange:340,aimWithin:.035,        // m; rad off the aim before it fires
+ maxPitch:25*Math.PI/180,              // the steepest a barrel can be raised; at anything higher a crew can't fire, and backs away
+ roomMeters:8,                        // it backs so much farther than it must
  blockedSeconds:.25,shotSeconds:2.5,  // waits so long when something is in the way; a shell's life
  trackSeconds:.3,                     // fires only at what it has seen within this
 });
@@ -27,16 +29,19 @@ export function steerTank(t,heading,distance,{maxSpeed,turnRate=TANK_CREW.turnRa
  t.yaw+=clamp(angleDelta(t.yaw,heading),-turnRate*dt,turnRate*dt);
  return Math.min(maxSpeed,distance*.8)*Math.max(0,Math.cos(angleDelta(t.yaw,heading)))**4;
 }
+/** How far from something `up` metres above its muzzle a tank must be to aim at it. */
+export const aimingDistance=up=>up/Math.tan(TANK_CREW.maxPitch);
 /** Speeds up or brakes towards a speed. */
 export function throttleTank(t,speed,dt){t.speed+=clamp(speed-t.speed,-TANK_CREW.braking*dt,TANK_CREW.acceleration*dt);}
 /**
- * Fires if it can: loaded, in range, on the aim, and nothing in the way. `pose`: the gun's
+ * Fires if it can: loaded, in range, not too steep, on the aim, and nothing in the way. `pose`: the gun's
  * middle; `muzzles`; `aim`: {x, s, y} where shell and target meet; `clear(from, to)`; `craft`: at a Recognizer.
  * Returns the shells, [{x, s, y, yaw, vx, vs, vy, life}], or [].
  */
 export function fireTank(t,{pose,muzzles,aim,trackedSeconds,clear,craft=false}){
  const C=TANK_CREW;
  if(t.cooldown>0||Math.hypot(aim.x-t.x,aim.s-t.s)>C.fireRange)return [];
+ if(Math.atan2(aim.y-pose.y,Math.hypot(aim.x-pose.x,aim.s-pose.s))>C.maxPitch)return [];
  if(Math.abs(angleDelta(pose.yaw,-Math.atan2(aim.x-pose.x,aim.s-pose.s)))>C.aimWithin||!clear(pose,aim))return [];
  const shots=muzzles.map(m=>({m,shot:enemyShot(t,m,aim,aimSpreadMultiplier(trackedSeconds)*(craft?MISJUDGE.craftSpread:1))}));
  if(shots.some(({m,shot})=>!clear(m,shot.target))){t.cooldown=C.blockedSeconds;return [];}
