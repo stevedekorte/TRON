@@ -7,7 +7,7 @@ import {tagRecognizerBlocks} from '../rendering/recognizer-blocks.js';
 import {shadedMaterial,SHADOW} from './shadow.js';
 
 const SCALE=24.740407;                              // to 18.38 m wide, 15 m tall
-const TONE=[.0195,.044,.107],LINE=new T.Color(.075,.28,.95);
+const TONE=[.0195,.044,.107],LINE=new T.Color(0x5480f7);
 // In the opening, as sampled from the film (0:54:29–0:54:45): slate where the light falls, else nearly black; a block's
 // lines are grey until it has joined the rest.
 const STAGE=Object.freeze({lit:new T.Color(0x34506c),dark:new T.Color(0x05070b),loose:new T.Color(0x55657f),joined:new T.Color(0x2c58e0),rise:.55});

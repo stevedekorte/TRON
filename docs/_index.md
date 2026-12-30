@@ -3823,3 +3823,7 @@ Asked for: as the Recognizer comes together, the light and colours of a film fra
 
 - The first chamber has colours of its own (`PIT` in `src/canyon/mesh.js`), sampled from the stills. Its round wall runs smoothly from slate to black just right of the craft (`openingLight`), the floor is dark.
 - The craft is lit from the same side: slate faces, others nearly black (`STAGE` in `src/canyon/craft.js`). A block's lines are grey until it joins the rest, then blue. As the camera goes round behind it, it takes on its colours for the flight. The camera is unchanged; the film's is lower.
+
+### RECOGNIZER's normal canyons in the film's light (December 30, 2026)
+
+Asked for: the light and colours of the chase still (`references/film/_new`, 2.26.41 PM). Sampled from it: lit walls from teal to indigo (about #1a2640) along each panel, the others #060606, an evenly lit floor (#3c537b), dim periwinkle lines, and darkness some 500 m on (`TINTS`, `CANYON_LOOK` in `src/canyon/mesh.js`). The light is now all but overhead (`SHADOW.light`): the craft's shadow is right under it, and no wall's lies across the floor.

@@ -10,19 +10,21 @@ import {seededRandom} from '../game/random.js';
 import {openingLight} from './opening.js';
 
 const LIGHT=new T.Vector3(-.62,.5,.6).normalize();   // sets the walls' tones: lower than the light that casts the shadows, for more contrast
-export const CANYON_LOOK=Object.freeze({fogColor:0x010207,fogDensity:.00125,sky:0x010207,line:0x6f9fd0,lineOpacity:.5});
-// Two tints, teal to indigo, that places lie between: [floor, top, lit, dark].
-const TINTS=[[0x44607a,0x54789a,0x294656,0x070a10],[0x3a4a78,0x4a62a0,0x20386a,0x06081a]].map(t=>t.map(c=>new T.Color(c)));
+export const CANYON_LOOK=Object.freeze({fogColor:0x010207,fogDensity:.0026,sky:0x010207,line:0x6474a8,lineOpacity:.5});
+// Two tints, teal to indigo, that places lie between: [floor, top, lit, dark]. Sampled from the film's canyon
+// (the still of 2.26.41 PM in references/film/_new), as are the lines, and how soon it is dark in the distance.
+const TINTS=[[0x3e5674,0x466484,0x1b2c3e,0x060709],[0x3c537b,0x446090,0x1d2a49,0x06060a]].map(t=>t.map(c=>new T.Color(c)));
 // The cliffs' own, as sampled from the film (0:46:16–0:46:50): slate ledges, walls and floor nearly black, a dim grid.
 // Lines are drawn half clear (`lineOpacity`), so these are twice as bright as they show.
 const CLIFFS=Object.freeze({tones:[0x020204,0x1a2635,0x0a0d13,0x040407].map(c=>new T.Color(c)),line:new T.Color(0x3a3f50),grid:new T.Color(0x70748a)});
 // The first chamber's, where the craft is drawn together: sampled from the film's (0:54:29–0:54:45), and lit as there.
 const PIT=Object.freeze({tones:[0x121a26,0x2f4455,0x1c3048,0x06080d].map(c=>new T.Color(c)),line:new T.Color(0x5f7296)});
 const LINE=new T.Color(CANYON_LOOK.line);
+const RUN=.45;                                       // how far towards teal and indigo a lit wall's two ends go, of the way between them
 const BANK=26;                                       // of the land behind a crest, m
 
 class Builder{
- constructor(origin,tint,look=null){this.o=origin;this.slabs=new Map();this.positions=[];this.normals=[];this.normal=[0,1,0];this.colors=[];this.lines=[];this.inks=[];this.ink=look?.line??LINE;this.light=look?.light??null;this.tones=look?.tones??TINTS[0].map((c,i)=>c.clone().lerp(TINTS[1][i],tint));this.c=new T.Color();}
+ constructor(origin,tint,look=null){this.o=origin;this.slabs=new Map();this.positions=[];this.normals=[];this.normal=[0,1,0];this.colors=[];this.lines=[];this.inks=[];this.ink=look?.line??LINE;this.light=look?.light??null;this.tones=look?.tones??TINTS[0].map((c,i)=>c.clone().lerp(TINTS[1][i],tint));this.ends=look?null:[-RUN,RUN].map(d=>TINTS[0][2].clone().lerp(TINTS[1][2],T.MathUtils.clamp(tint+d,0,1)));this.c=new T.Color();}
  p({x,s},y){return [x-this.o.x,y,-(s-this.o.s)];}
  tone(nx,ny,nz){
   this.normal=[nx,ny,nz];
@@ -41,14 +43,19 @@ class Builder{
  /** An upright face from a to b whose outward normal is on the side of `towards` ({x, s} direction). */
  wall(a,b,y0,y1,towards){
   let nx=b.s-a.s,ns=a.x-b.x;const l=Math.hypot(nx,ns);if(l<1e-6)return;if(nx*towards.x+ns*towards.s<0){nx=-nx;ns=-ns;}
-  this.quad(this.p(a,y0),this.p(b,y0),this.p(b,y1),this.p(a,y1),this.tone(nx/l,0,-ns/l));
+  if(!this.ends){this.quad(this.p(a,y0),this.p(b,y0),this.p(b,y1),this.p(a,y1),this.tone(nx/l,0,-ns/l));return;}
+  // From teal at one end to indigo at the other, as the film's panels.
+  const mid=this.tones[2],[p,q]=this.ends.map(c=>{this.tones[2]=c;return this.tone(nx/l,0,-ns/l).clone();});this.tones[2]=mid;
+  this.blend([this.p(a,y0),this.p(b,y0),this.p(b,y1),this.p(a,y1)],p,q);
  }
  /** A stretch of a round wall about `c`, its tone running on from one stretch to the next. `inward`: seen from the middle. */
  round(a,b,y0,y1,c,inward=true){
   if(!this.light){const m={x:c.x-(a.x+b.x)/2,s:c.s-(a.s+b.s)/2};this.wall(a,b,y0,y1,inward?m:{x:-m.x,s:-m.s});return;}
   const k=inward?-1:1,[p,q]=[a,b].map(v=>{const l=Math.hypot(v.x-c.x,v.s-c.s)*k;return this.tone((v.x-c.x)/l,0,-(v.s-c.s)/l).clone();}),v=[this.p(a,y0),this.p(b,y0),this.p(b,y1),this.p(a,y1)];
-  for(const [i,o] of [[0,p],[1,q],[2,q],[0,p],[2,q],[3,p]]){this.positions.push(...v[i]);this.normals.push(...this.normal);this.colors.push(o.r,o.g,o.b);}
+  this.blend(v,p,q);
  }
+ /** An upright face, `p` at its first and last corner, `q` at the others. */
+ blend(v,p,q){for(const [i,o] of [[0,p],[1,q],[2,q],[0,p],[2,q],[3,p]]){this.positions.push(...v[i]);this.normals.push(...this.normal);this.colors.push(o.r,o.g,o.b);}}
  block({points,y0,y1}){
   const c=middleOf(points);
   points.forEach((a,i)=>{const b=points[(i+1)%points.length];this.wall(a,b,y0,y1,{x:(a.x+b.x)/2-c.x,s:(a.s+b.s)/2-c.s});this.edge(a,y1,b,y1);if(y0)this.edge(a,y0,b,y0);this.edge(a,y0,a,y1);});

@@ -4,7 +4,7 @@
 import * as T from 'three';
 
 export const SHADOW=Object.freeze({
- light:Object.freeze([-.3,.905,.3]),               // towards the light: high, so that a canyon's floor is never all in shade
+ light:Object.freeze([-.02,1,.02]),                // towards the light: all but overhead, as in the film: a craft's shadow is right under it, and no wall's lies on the floor
  depth:.14,craftDepth:.3,                          // what a shadow leaves of a face's tone
  near:Object.freeze({reach:190,size:4096,ahead:70,bias:-.0004,normalBias:.12}),
  far:Object.freeze({reach:1050,size:4096,every:80,bias:-.0008,normalBias:.9}),
