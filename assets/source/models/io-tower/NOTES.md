@@ -16,3 +16,9 @@ The finale's (1:28:28) is painted and somewhat different; left out at the user's
 One shape and a camera to each shot were fitted to 26 corners in the first three: most within 1–2% of the tower's height. The shelf is least certain: 0.49 to 0.6 of the height between shots (0.52 used). The side painting shows the shell reaching farther back than the canyon shot allows; the rendered shot was followed.
 
 Guesses: the back, never seen; the base, always hidden or dark; the size, 130 m tall, as the film gives only proportions.
+
+## Beside the film, ray cast
+
+`io-tower.html` on the development server (not part of the site) shows each still beside the tower from the same fitted camera, or one laid over the other. The tower there is not this mesh but the same measurements as exact shapes (`src/experiments/io-tower-model.js`) in the ray caster that draws the MCP's tower, so its curves are smooth.
+
+What it shows to be off: the film's front edges are straight where the model's bow, so the shell's sides are probably flat near the front and round only at the back; in the canyon shot the film's shelf is higher and thinner, and the tower's foot lower; in the side painting the shell reaches farther back; the arena shot fits least well (up to about 7% of the height).

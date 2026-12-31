@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>I/O tower: film and model</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;gap:12px;padding:14px;background:#0b0d12;color:#b9c6e2;font:14px system-ui}
+header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center}h1{font-size:15px;margin:0 8px 0 0;font-weight:600}button{font:inherit;color:inherit;background:#182033;border:1px solid #2b3a5c;border-radius:6px;padding:5px 11px;cursor:pointer}button[aria-pressed=true]{background:#33508c;color:#fff}
+nav{display:flex;gap:6px}main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px;align-items:center}
+.frame{flex:1;min-height:0;width:100%;position:relative}.frame>*{position:absolute;inset:0;margin:auto;display:block}figcaption{color:#8494b8}#view{cursor:grab;touch-action:none}#over{pointer-events:none;opacity:0}label{display:flex;gap:8px;align-items:center}
+</style>
+<header><h1>I/O tower</h1><nav id="shots"></nav><button id="back">Film’s view</button><label>Lay the model over the film <input id="mix" type="range" min="0" max="1" step=".01" value="0"></label></header>
+<main><figure><div class="frame"><img id="still" alt="The film"><canvas id="over"></canvas></div><figcaption id="what"></figcaption></figure>
+<figure><div class="frame"><canvas id="view"></canvas></div><figcaption>The model, ray cast. Drag to turn, scroll to move nearer.</figcaption></figure></main>
+<script type="module" src="./src/experiments/io-tower.js"></script></html>
