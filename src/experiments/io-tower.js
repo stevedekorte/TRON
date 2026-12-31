@@ -29,7 +29,7 @@ void main(){
  vec3 rd=normalize(ahead*focal+right*(p.x-centre.x)+up*(centre.y-p.y));
  Hit h=towerHit(eye,rd);float face=0.;
  if(h.material!=0){
-  vec3 q=eye+rd*h.t,n=h.n;bool onShelf=abs(q.y-${n(shelf-.011)})<.0125&&q.z<${n(IO_TOWER.shelfEdge+.002)};
+  vec3 q=eye+rd*h.t,n=h.n;bool onShelf=abs(q.y-${n(shelf-IO_TOWER.shelfThick/2)})<${n(IO_TOWER.shelfThick/2+.0015)}&&q.z<${n(IO_TOWER.shelfEdge+.002)};
   // 1 inside, 2 the fin's sides, 3 the slanting front, 4 outside, 5 tops, 6 undersides, 7 the shelf's edge; .5 more to the right of the fin.
   if(n.y>.99)face=onShelf?5.2:5.;else if(n.y<-.99)face=onShelf?6.2:6.;
   else if(n.y<-.1)face=3.;

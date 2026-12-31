@@ -21,4 +21,6 @@ Guesses: the back, never seen; the base, always hidden or dark; the size, 130 m 
 
 `io-tower.html` on the development server (not part of the site) shows each still beside the tower from the same fitted camera, or one laid over the other. The tower there is not this mesh but the same measurements as exact shapes (`src/experiments/io-tower-model.js`) in the ray caster that draws the MCP's tower, so its curves are smooth.
 
-What it shows to be off: the film's front edges are straight where the model's bow, so the shell's sides are probably flat near the front and round only at the back; in the canyon shot the film's shelf is higher and thinner, and the tower's foot lower; in the side painting the shell reaches farther back; the arena shot fits least well (up to about 7% of the height).
+The shelf is a plate so thin (0.6% of the height) that its edge is one line and its ends are points, as in the canyon and arena shots; the side painting's is thicker, with round ends. At first it was 2.2%.
+
+What it shows to be off: the film's front edges are straight where the model's bow, so the shell's sides are probably flat near the front and round only at the back; in the canyon shot the film's shelf is higher, and the tower's foot lower; in the side painting the shell reaches farther back; the arena shot fits least well (up to about 7% of the height).

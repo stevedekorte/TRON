@@ -9,7 +9,7 @@ export const IO_TOWER=Object.freeze({
  across:1.089,deep:1.229,         // the trough: half an ellipse in plan
  front:.384,lean:.504,            // the front edges: how far out at the ground, and how much farther at the top
  fin:.055,wall:.085,              // half the fin's thickness; the shell's
- shelf:.52,shelfEdge:.446,shelfThick:.022,
+ shelf:.52,shelfEdge:.446,shelfThick:.006,   // so thin that it ends in points, as in the canyon and arena shots
  beam:Object.freeze({off:.018,radius:.009}),   // along the fin's front edge, and on
 });
 const {across,deep,front,lean,fin,wall,shelf,shelfEdge,shelfThick}=IO_TOWER;
