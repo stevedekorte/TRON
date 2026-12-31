@@ -28,10 +28,10 @@ try{
    if(window.cameraWallSampling)requestAnimationFrame(sample);
   }sample();
  });
- await page.keyboard.down('KeyK');await page.waitForTimeout(1800);await page.keyboard.up('KeyK');
+ await page.keyboard.down('KeyI');await page.waitForTimeout(1800);await page.keyboard.up('KeyI');
  const tankBeforeDrive=await page.evaluate(()=>({x:__tron.state.x,s:__tron.state.s}));
  await page.keyboard.down('KeyW');
- await page.keyboard.down('KeyI');await page.waitForTimeout(2100);await page.keyboard.up('KeyI');
+ await page.keyboard.down('KeyK');await page.waitForTimeout(2100);await page.keyboard.up('KeyK');
  await page.waitForTimeout(1500);await page.keyboard.up('KeyW');
  const follow=await page.evaluate(()=>({x:__tron.state.x,s:__tron.state.s,camera:__tron.state.camera}));
  assert(Math.hypot(follow.x-tankBeforeDrive.x,follow.s-tankBeforeDrive.s)>30,'drive away from the wall while zoom returns');

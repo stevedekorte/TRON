@@ -134,7 +134,7 @@ export class TankForce{
  }
  step(around,e,dt){
   if(this.known.size!==around.pieces.size||[...around.pieces.keys()].some(id=>!this.known.has(id)))this.sync(around);
-  keepOver(around,e,()=>this.under(e),dt);
+  keepOver(around,e,()=>this.under(e),dt,e.stomp?.moving?[...this.tanks.values()].filter(t=>!t.falling).map(t=>({x:t.x,s:t.s,vx:-Math.sin(t.yaw)*(t.speed||0),vs:Math.cos(t.yaw)*(t.speed||0),height:e.y-CRAFT.halfHeight-t.y})):[]);
   this.hull?.follow(e);
   for(const t of this.tanks.values()){
    if(t.falling)continue;   // with a part of its bridge (rubble.js)

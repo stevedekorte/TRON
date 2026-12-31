@@ -10,7 +10,7 @@
 //   turn left / right    turn
 //   turret left / right  strafe (J / L)
 //   aim up / aim down    climb / descend (I / K)
-//   fire                 stomp: fold the legs and drop, crushing enemy tanks underneath
+//   fire                 stomp: fold the legs and drop, crushing enemy tanks underneath; in flight it flies on
 //   leave (E)            Clu goes back to his tank; the Recognizer is left parked where it is
 //
 // It is solid: running into a wall at speed damages it, and running into another
@@ -111,14 +111,25 @@ function tryMove(e,p){
  return false;
 }
 
+// A stomp in flight: only its height is the stomp's; flyRecognizer moves it on.
+function stompOn(run,e,dt){
+ const tanks=run.enemyTanks.filter(t=>!t.teleport&&t.state!=='destroyed'&&t.state!=='materializing').map(t=>({x:t.x,s:t.s,vx:t.vx||0,vs:t.vs||0,height:e.y-CRUSH.soleHeight-groundUnder(t)}));
+ const aside=FLIGHT.home(e,{x:e.vx,s:e.vs},tanks,dt,stompRate(e));if(aside)tryMove(e,{x:e.x+aside.x,s:e.s+aside.s});
+ const floor=floorUnder(e),end=drop(e,floor,dt);
+ if(e.stomp?.phase==='hold'&&e.y<floor)tryMove(e,{y:floor});
+ if(!end)return;
+ e.pilotSpeed*=FLIGHT.stomp.moving.keep;e.pilotSlide*=FLIGHT.stomp.moving.keep;
+ if(end==='landed')impact(run,e);
+}
+const drop=(e,floor,dt)=>FLIGHT.stomping(e,dt,by=>{
+ // Over a wall the drop ends on its top, harmlessly.
+ if(!tryMove(e,{y:Math.max(floor,e.y-by)}))return 'stopped';
+ return e.y<=floor+1e-6?'landed':null;
+},stompRate(e));
 function stomp(run,e,dt){
  const floor=floorUnder(e);e.vx=e.vs=0;e.pilotSpeed=0;e.pilotSlide=0;e.pilotTurn=0;
  const at=FLIGHT.follow(e,()=>under(run,e),dt);if(at)tryMove(e,at);
- const end=FLIGHT.stomping(e,dt,by=>{
-  // Over a wall the drop ends on its top, harmlessly.
-  if(!tryMove(e,{y:Math.max(floor,e.y-by)}))return 'stopped';
-  return e.y<=floor+1e-6?'landed':null;
- },stompRate(e));
+ const end=drop(e,floor,dt);
  if(end==='landed')impact(run,e);
 }
 
@@ -146,7 +157,7 @@ function impact(run,e){
 function crash(run,e,into){
  const touching=run.time-(e.wallContactAt??-Infinity)<WALL_CRASH.recontactSeconds;
  e.wallContactAt=run.time;
- if(touching||into<WALL_CRASH.minSpeed)return;
+ if(touching||into<WALL_CRASH.minSpeed||['drop','hold'].includes(e.stomp?.phase))return;   // coming down it is braced
  run.impact=Math.min(1,into/PILOT.maxSpeed);
  damageVehicle(run,e,WALL_CRASH.damageAtMaxSpeed*(into/PILOT.maxSpeed)**2,{x:e.x,y:e.y,s:e.s},{source:'wall'});
 }
@@ -179,21 +190,23 @@ export function flyRecognizer(run,input,dt){
  const fire=!!input.fire,firePressed=(input.firePressed??(fire&&!run.stompWasDown));run.stompWasDown=fire;
  if(leavePressed&&!e.stomp){leaveRecognizer(run);return;}
  e.pilotFrom={x:e.x,s:e.s,y:e.y,yaw:e.yaw};   // where a collision this step puts it back
- if(!e.stomp&&firePressed)e.stomp={phase:'fold'};
- if(e.stomp){stomp(run,e,dt);return;}
+ if(!e.stomp&&firePressed)FLIGHT.beginStomp(e,input,Math.hypot(e.pilotSpeed||0,e.pilotSlide||0));
+ if(e.stomp&&!e.stomp.moving){stomp(run,e,dt);return;}
+ const control=FLIGHT.stompControl(e);
  const world=worldFor(e);
  // Turn and thrust.
  const boosting=run.turboRemaining>0,before=e.pilotSpeed||0;
- e.pilotTurn=FLIGHT.rudder(e.pilotTurn||0,input,dt);
+ e.pilotTurn=FLIGHT.rudder(e.pilotTurn||0,input,dt,control);
  if(!tryMove(e,{yaw:e.yaw-e.pilotTurn*FLIGHT.turnRate*dt}))e.pilotTurn=0;
- e.pilotSpeed=FLIGHT.speed(before,input,dt,{boosting});e.pilotAcceleration=(e.pilotSpeed-before)/dt;
- e.pilotSlide=FLIGHT.strafe(e.pilotSlide||0,input,dt);
+ e.pilotSpeed=FLIGHT.speed(before,input,dt,{boosting,control});e.pilotAcceleration=(e.pilotSpeed-before)/dt;
+ e.pilotSlide=FLIGHT.strafe(e.pilotSlide||0,input,dt,control);
  // Ahead and sideways apart, so that a wall beside it doesn't stop its flight.
  const fx=-Math.sin(e.yaw),fs=Math.cos(e.yaw);
  travel(run,e,fx*e.pilotSpeed*dt,fs*e.pilotSpeed*dt,dt,'pilotSpeed');
  if(e.state!=='destroyed'&&e.pilotSlide)travel(run,e,fs*e.pilotSlide*dt,-fx*e.pilotSlide*dt,dt,'pilotSlide');
  if(e.state==='destroyed')return;
  e.vx=fx*e.pilotSpeed+fs*e.pilotSlide;e.vs=fs*e.pilotSpeed-fx*e.pilotSlide;
+ if(e.stomp){stompOn(run,e,dt);return;}
  // Climb and descend.
  const floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
  e.vy=FLIGHT.climb(e.vy,input,dt,stompRate(e));

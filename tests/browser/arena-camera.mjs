@@ -29,7 +29,7 @@ try{
   if(!key)await page.screenshot({path:'test-results/maze-arena/arena-camera/arena-camera-close-wall.png'});
   if(key)await page.keyboard.up(key);
  }
- await page.keyboard.down('KeyK');await page.waitForFunction(()=>__tron.state.camera.y>20,null,{timeout:20000});await page.keyboard.up('KeyK');
+ await page.keyboard.down('KeyI');await page.waitForFunction(()=>__tron.state.camera.y>20,null,{timeout:20000});await page.keyboard.up('KeyI');
  const followPitch=await page.evaluate(async()=>{
   const {Vector3,Quaternion}=await import('/node_modules/three/build/three.module.js');
   const c=__tron.state.camera,d=new Vector3(0,0,-1).applyQuaternion(new Quaternion().fromArray(c.rotation));

@@ -80,7 +80,7 @@ export class Materialization{
   this.solid.rezCut.value=this.opacity>0?1e6:from;
   for(const original of this.materials){
    const fading=this.opacity<1&&!original.live;
-   const m=original.material,transparent=fading||this.seeThrough||original.transparent;   // craft-fade.js
+   const m=original.material,transparent=fading||this.seeThrough&&!m.isShaderMaterial||original.transparent;   // craft-fade.js. Not its ground shadow: see-through things are drawn last, and it is over whatever was drawn before it
    if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true;}
    m.depthWrite=fading?false:original.depthWrite;
    m.blending=fading?T.NormalBlending:original.blending;

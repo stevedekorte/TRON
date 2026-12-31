@@ -25,11 +25,11 @@ try{
   const initialZoom=await zoom();
   for(const key of ['KeyK','KeyI']){await page.keyboard.down(key);await page.waitForTimeout(200);await page.keyboard.up(key);assert.deepEqual(await zoom(),initialZoom);}
   await page.keyboard.press('KeyV');
-  await page.keyboard.down('KeyK');await page.waitForTimeout(250);await page.keyboard.up('KeyK');
+  await page.keyboard.down('KeyI');await page.waitForTimeout(250);await page.keyboard.up('KeyI');
   const farther=await zoom();assert(farther.aerial>initialZoom.aerial);assert.equal(farther.follow,initialZoom.follow);
-  await page.keyboard.down('KeyI');await page.waitForTimeout(150);await page.keyboard.up('KeyI');assert((await zoom()).aerial<farther.aerial);
+  await page.keyboard.down('KeyK');await page.waitForTimeout(150);await page.keyboard.up('KeyK');assert((await zoom()).aerial<farther.aerial);
   await page.keyboard.press('KeyV');const returned=await zoom();
-  await page.keyboard.down('KeyK');await page.waitForTimeout(200);await page.keyboard.up('KeyK');assert.deepEqual(await zoom(),returned);
+  await page.keyboard.down('KeyI');await page.waitForTimeout(200);await page.keyboard.up('KeyI');assert.deepEqual(await zoom(),returned);
   await page.screenshot({path:'test-results/jev-autoplay/autoplay/clu-autoplay-disabled.png'});
   assert.deepEqual(errors,[]);console.log('Clu autoplay unavailable through keys and button; autoplay and statistics UI hidden; no player API calls.');
  }else{

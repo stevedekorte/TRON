@@ -89,9 +89,9 @@ try{
  assert.equal(await page.evaluate(()=>__tron.state.playerVehicle),'cycle');
  assert((await page.evaluate(()=>__tron.state.camera.y))<20);
  await page.waitForFunction(()=>__tron.state.cycleRace.phase==='racing');
- await page.keyboard.down('KeyK');await page.waitForTimeout(400);await page.keyboard.up('KeyK');
- assert((await page.evaluate(()=>__tron.state.camera.y))>7,'K raises the cycle camera toward aerial view');
- await page.keyboard.down('KeyI');await page.waitForTimeout(500);await page.keyboard.up('KeyI');
+ await page.keyboard.down('KeyI');await page.waitForTimeout(400);await page.keyboard.up('KeyI');
+ assert((await page.evaluate(()=>__tron.state.camera.y))>7,'I raises the cycle camera toward aerial view');
+ await page.keyboard.down('KeyK');await page.waitForTimeout(500);await page.keyboard.up('KeyK');
  await page.waitForTimeout(400);
  assert((await page.evaluate(()=>__tron.state.camera.y))<5,'I returns to the normal cycle camera');
  const timing=await page.evaluate(()=>({race:__tron.state.cycleRace.time,wall:performance.now()}));

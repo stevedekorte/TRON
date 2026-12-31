@@ -159,29 +159,40 @@ function mend(around,e,dt){
  if(e.apart.time>=(e.apart.gather?HARM.lost.reform:HARM.apart.seconds+more))e.apart=null;
 }
 /** Its legs fold over the tank `under()` it as it began: it keeps with it, as far as the walls let it. */
-export function keepOver(around,e,under,dt){const at=flight.follow(e,under,dt);if(at){Object.assign(e,at);settle(around,e);}}
+export function keepOver(around,e,under,dt,tanks=[]){
+ const aside=flight.home(e,velocityOf(e),tanks,dt);if(aside){e.x+=aside.x;e.s+=aside.s;settle(around,e);return;}
+ const at=flight.follow(e,under,dt);if(at){Object.assign(e,at);settle(around,e);}
+}
+/** Where its feet would come down, if it stomped now: {x, s}. Hardly moving, straight below it. */
+export function landing(around,e){
+ if(!e.stomp?.moving&&(e.stomp||Math.hypot(e.speed,e.slide)<flight.stomp.moving.fromSpeed))return {x:e.x,s:e.s};
+ if(e.stomp?.phase==='hold')return {x:e.x,s:e.s};
+ const time=flight.landsIn(e,e.y-clearHeights(around,e,0).low),v=velocityOf(e);return {x:e.x+v.x*time,s:e.s+v.s*time};
+}
 /** Straight down, feet together, onto whatever is underneath. */
 function stomp(around,e,dt){
- e.speed=e.slide=e.turn=e.acceleration=0;Object.assign(e,flight.lean(e,{rudder:0,speed:0,acceleration:0},dt));
- const end=flight.stomping(e,dt,by=>{
+ if(!e.stomp.moving)e.speed=e.slide=e.turn=e.acceleration=0;if(!e.stomp.moving)Object.assign(e,flight.lean(e,{rudder:0,speed:0,acceleration:0},dt));
+ const moving=e.stomp.moving,end=flight.stomping(e,dt,by=>{
   const floor=clearHeights(around,e,0).low;e.y=Math.max(floor,e.y-by);settle(around,e);return e.y<=floor+1e-6?'landed':null;
  });
- if(end){e.landed=true;e.hit=Math.max(e.hit,.45);e.events.push({type:'stomp'});}
+ if(e.stomp?.phase==='hold')e.y=Math.max(e.y,clearHeights(around,e,0).low);
+ if(end){if(moving){e.speed*=flight.stomp.moving.keep;e.slide*=flight.stomp.moving.keep;}e.landed=true;e.hit=Math.max(e.hit,.45);e.events.push({type:'stomp'});}
 }
 /** One step: `input` {throttle, steer, strafe, lift: -1..1, turbo, stomp}. What happens is added to `e.events`. */
 export function fly(around,e,input,dt){
  mend(around,e,dt);
  e.hit=Math.max(0,e.hit-dt*2);
  if(e.lost){Object.assign(e,{speed:0,slide:0,vy:0,turn:0,acceleration:0,stomp:null,fold:0,landed:false});stopTurbo(e);return;}
- const F=FLIGHT,control=e.apart?HARM.control:1,throttle=input.throttle||0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const F=FLIGHT,throttle=input.throttle||0,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
  // The turbo's reserve is as in Clu's game.
  const wanted=!!input.turbo&&throttle>0&&!e.apart&&!e.stomp;
  rechargeTurbo(e,dt);if(!wanted)stopTurbo(e);else if(!e.turboHeld)startTurbo(e);   // once empty, it takes a new press
  e.turboHeld=wanted;
  const boosting=e.turboRemaining>0;useTurbo(e,dt);
- if(input.stomp&&!e.stomp&&!e.apart)e.stomp={phase:'fold'};
- if(e.stomp){stomp(around,e,dt);return;}
- e.fold=Math.max(0,e.fold-dt/flight.stomp.unfoldSeconds);
+ if(input.stomp&&!e.stomp&&!e.apart)flight.beginStomp(e,input,Math.hypot(e.speed,e.slide));
+ if(e.stomp&&!e.stomp.moving){stomp(around,e,dt);return;}
+ const control=e.apart?HARM.control:flight.stompControl(e),braced=['drop','hold'].includes(e.stomp?.phase);   // coming down, walls only slow it
+ if(!e.stomp)e.fold=Math.max(0,e.fold-dt/flight.stomp.unfoldSeconds);
  e.turn=flight.rudder(e.turn,input,dt,control);e.yaw-=e.turn*flight.turnRate*dt;
  e.slide=flight.strafe(e.slide,input,dt,control);
  const before=e.speed;e.speed=flight.speed(before,input,dt,{boosting,control});
@@ -198,7 +209,7 @@ export function fly(around,e,input,dt){
    const across=-(fs*push.nx-fx*push.ns),into=-(fx*push.nx+fs*push.ns)*Math.sign(e.speed||1),beside=across*Math.sign(e.slide);
    const speed=into*Math.abs(e.speed)+beside*Math.abs(e.slide);
    if(speed>0){
-    strike(e,speed,Math.sign(across*(1-Math.max(0,into))));if(e.lost)return;
+    if(!braced)strike(e,speed,Math.sign(across*(1-Math.max(0,into))));if(e.lost)return;
     // Head on it stops, and is thrown back a little; along the wall it slides on.
     const back=speed>HARM.graze?F.rebound:0;
     if(into>0)e.speed=e.speed*(1-into*into)-Math.sign(e.speed)*into*into*back;
@@ -207,12 +218,15 @@ export function fly(around,e,input,dt){
   }
   e.flown+=Math.hypot(e.x-x,e.s-s);
  }
+ if(e.stomp?.moving&&e.apart)e.stomp=null;   // broken off by a blow
+ if(e.stomp&&(e.stomp.phase!=='fold')){stomp(around,e,dt);return;}
  e.vy=flight.climb(e.vy,input,dt);
  // From where it has stomped it rises to its lowest flight again.
  const heights=clearHeights(around,e),{high}=heights;let {low}=heights;
  if(e.y>=low)e.landed=false;else if(e.landed)low=Math.min(low,e.y+flight.climbRate*.5*dt);
  const y=clamp(e.y+e.vy*dt,Math.min(low,Math.max(e.y,low)),Math.max(high,low));
  if(y!==e.y+e.vy*dt)e.vy=0;e.y=y;
+ if(e.stomp)stomp(around,e,dt);   // the legs fold as it flies
 }
 
 /** An automatic pilot: explores, turning into canyons it hasn't flown when it can. */

@@ -38,7 +38,7 @@ export function swungPosition(e){
 
 // How much of the swing there is room for, 0 to 1.
 function freedom(e){
- if(e.attack||e.stomp||e.dormant)return 0;
+ if(e.attack||(e.stomp&&!e.stomp.moving)||e.dormant)return 0;
  const world=worldFor(e);
  const soles=e.y-AIR_HULL.bottom;
  // Above the walls there is always room; lower down, only well clear of them.

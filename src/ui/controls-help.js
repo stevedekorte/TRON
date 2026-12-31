@@ -29,7 +29,7 @@ const padText=buttons=>buttons.filter(b=>b!==null).map(padLabel).join(' OR ');
 // The panel's keyboard and controller lines follow the player's bindings (CONTROLS).
 export function controlsHelpGroups({cycle,road=false,multiplayer=false,board=false,mobile=false,touch=false,buttons=false,bindings=DEFAULT_BINDINGS}){
   const set=cycle?(road?'road':'arena'):'tank',e=bindings[set],l=(ids,label,options)=>line(e,ids,label,options);
-  const camera=()=>[l(['firstPerson'],'FIRST PERSON'),l(['glanceLeft','glanceRight'],'GLANCE'),l(['halfGlanceLeft','halfGlanceRight'],'HALF GLANCE'),l(['zoomIn','zoomOut'],'ZOOM'),l(['aerial'],'AERIAL')];
+  const camera=()=>[l(['firstPerson'],'FIRST PERSON'),l(['glanceLeft','glanceRight'],'GLANCE'),l(['halfGlanceLeft','halfGlanceRight'],'HALF GLANCE'),l(['zoomOut','zoomIn'],'ZOOM OUT, IN'),l(['aerial'],'AERIAL')];
   const groups=cycle?[
     ['DRIVING',...(road?[l(['accelerate'],'ACCELERATE + TURBO'),l(['boost'],'HOLD TURBO'),l(['steerLeft','steerRight'],'STEER'),l(['brake'],'BRAKE / REVERSE')]:[l(['left','right'],'TURN'),l(['sidestepLeft','sidestepRight'],'SIDESTEP LEFT/RIGHT',{prefix:'HOLD '}),l(['turbo'],'TURBO'),l(['slow'],'BRAKE')])],
     ['CAMERA',...camera()],
@@ -38,7 +38,7 @@ export function controlsHelpGroups({cycle,road=false,multiplayer=false,board=fal
   ]:[
     ['DRIVING',l(['forward','left','reverse','right'],'DRIVE'),l(['turbo'],'HOLD TURBO')],
     ['WEAPONS',l(['turretLeft','turretRight'],'TURRET'),l(['center'],'CENTER + LEVEL',{chord:['turretLeft','turretRight']}),l(['fire'],'FIRE'),l(['aimUp','aimDown'],'GUNNER AIM')],
-    ['CAMERA',l(['gunner'],'GUNNER VIEW'),l(['gunnerZoom'],'GUNNER ZOOM'),l(['aerial'],'AERIAL'),l(['aimUp','aimDown'],'AERIAL ZOOM')],
+    ['CAMERA',l(['gunner'],'GUNNER VIEW'),l(['gunnerZoom'],'GUNNER ZOOM'),l(['aerial'],'AERIAL'),l(['aimUp','aimDown'],'AERIAL ZOOM OUT, IN')],
     ['BIT',l(['askBit'],'HOLD, ASK A YES OR NO QUESTION, LET GO')],
     ['WHEN CLOAKED','TOUCH / TAKE A GROUNDED RECOGNIZER, SLEEPING TANK OR SUPER TANK','ENTER / TAKE A SLEEPING TANK YOU LAND A RECOGNIZER BESIDE',l(['leaveCraft'],'LEAVE RECOGNIZER')],
     ['FLYING A RECOGNIZER',l(['forward','left','reverse','right'],'FLY'),l(['turretLeft','turretRight'],'STRAFE'),l(['aimUp','aimDown'],'CLIMB, DESCEND'),l(['fire'],'STOMP')],

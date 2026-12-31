@@ -29,8 +29,8 @@ const CYCLE_CAMERA=[
   action('glanceRight','GLANCE RIGHT',['KeyL']),
   action('halfGlanceLeft','HALF GLANCE LEFT',['KeyU']),
   action('halfGlanceRight','HALF GLANCE RIGHT',['KeyO']),
-  action('zoomIn','CAMERA CLOSER',['KeyI']),
-  action('zoomOut','CAMERA FARTHER',['KeyK']),
+  action('zoomOut','CAMERA FARTHER',['KeyI']),
+  action('zoomIn','CAMERA CLOSER',['KeyK']),
   action('aerial','AERIAL CAMERA',['KeyV'],[10],'press'),
   action('restart','RESTART',['Enter','NumpadEnter'],[],'press'),
 ];

@@ -19,7 +19,16 @@ export const RECOGNIZER_FLIGHT=Object.freeze({
  climbRate:18,climbResponse:4,                                       // m/s; 1/s
  lean:Object.freeze({roll:.34,pitch:.16,response:2.6}),              // rad, into turns and with thrust; 1/s: no rocking. Strafing leaves it level
  // While its legs fold it keeps over the tank it was over when it began, and drops on as it then moves, at up to `followSpeed`, m/s: as the film's glides on.
- stomp:Object.freeze({foldSeconds:LEG_FOLD.seconds,dropAcceleration:85,holdSeconds:.5,unfoldSeconds:.5,followSpeed:25}),
+ stomp:Object.freeze({foldSeconds:LEG_FOLD.seconds,dropAcceleration:85,holdSeconds:.5,unfoldSeconds:.5,followSpeed:25,
+  // Begun in flight it doesn't stop: it flies on as the legs fold and it drops, and on again from the ground.
+  moving:Object.freeze({
+   fromSpeed:6,        // m/s: slower than this, and with no thrust, it is done standing, as above
+   dropControl:.35,    // of its thrust and steering while it drops
+   homeWithin:14,      // m: a tank it would miss by less than this it is drawn to
+   homeSpeed:16,       // m/s: how fast, at most
+   keep:.8,            // of its speed, after the blow
+   holdSeconds:.12,    // on the ground
+  })}),
 });
 export class RecognizerFlight{
  constructor(settings={}){const {lean,stomp,...rest}=RECOGNIZER_FLIGHT;Object.assign(this,rest,{leaning:lean,stomp},settings);Object.freeze(this);}
@@ -51,11 +60,35 @@ export class RecognizerFlight{
  }
  /** Where a craft whose legs fold is after a step, {x, s}, to keep over the tank found `under()` it as it began; null: where it was. It drops with the speed it then has. */
  follow(craft,under,dt){
-  const st=craft.stomp;if(st?.phase==='drop'&&st.glide)return {x:craft.x+st.glide.x*dt,s:craft.s+st.glide.s*dt};if(st?.phase!=='fold')return null;
+  const st=craft.stomp;if(st?.moving)return null;if(st?.phase==='drop'&&st.glide)return {x:craft.x+st.glide.x*dt,s:craft.s+st.glide.s*dt};if(st?.phase!=='fold')return null;
   if(st.over===undefined){const tank=under();st.over=tank?{tank,dx:craft.x-tank.x,ds:craft.s-tank.s}:null;}
   if(!st.over)return null;
   const {tank,dx,ds}=st.over,x=tank.x+dx-craft.x,s=tank.s+ds-craft.s,l=Math.hypot(x,s),k=Math.min(1,this.stomp.followSpeed*dt/(l||1));
   st.glide={x:x*k/dt,s:s*k/dt};return {x:craft.x+x*k,s:craft.s+s*k};
+ }
+ /** A stomp begins, standing or in flight. */
+ beginStomp(craft,input,speed){craft.stomp={phase:'fold',moving:speed>=this.stomp.moving.fromSpeed||!!input.throttle||!!input.strafe};}
+ /** Its thrust and steering in a stomp in flight, as a share of normal. */
+ stompControl(craft){return craft.stomp?.phase==='drop'?this.stomp.moving.dropControl:1;}
+ /** How long until it lands `height` m below, if it stomps now or is stomping, s. */
+ landsIn(craft,height,quick=1){
+  const S=this.stomp,falling=craft.stomp?.phase==='drop',v=falling?Math.max(0,-craft.vy):0;
+  return (falling?0:(1-(craft.fold||0))*S.foldSeconds/quick)+(Math.sqrt(v*v+2*S.dropAcceleration*Math.max(0,height))-v)/S.dropAcceleration;
+ }
+ /**
+  * How far a stomp in flight is drawn aside in this step, {x, s}, to come down on a tank it would
+  * nearly hit; or null. `velocity`: its own, {x, s}; `tanks`: [{x, s, vx, vs, height (below its soles)}].
+  */
+ home(craft,velocity,tanks,dt,quick=1){
+  const st=craft.stomp,M=this.stomp.moving;if(!st?.moving||st.phase==='hold')return null;
+  let best=null;
+  for(const t of tanks){
+   if(t.height<0)continue;
+   const time=Math.max(dt,this.landsIn(craft,t.height,quick)),x=t.x+t.vx*time-craft.x-velocity.x*time,s=t.s+t.vs*time-craft.s-velocity.s*time,miss=Math.hypot(x,s);
+   if(miss<=M.homeWithin&&(!best||miss<best.miss))best={x,s,miss,time};
+  }
+  if(!best||!best.miss)return null;
+  const k=Math.min(1/best.time,M.homeSpeed/best.miss)*dt;return {x:best.x*k,s:best.s*k};
  }
  /**
   * One step of a stomp: the legs fold, it drops, it stays a moment. `craft`: {stomp, fold, vy};
@@ -64,13 +97,13 @@ export class RecognizerFlight{
   */
  stomping(craft,dt,drop,quick=1){
   const S=this.stomp,st=craft.stomp;
-  if(st.phase==='fold'){craft.fold=Math.min(1,(craft.fold||0)+dt*quick/S.foldSeconds);if(craft.fold>=1)st.phase='drop';return null;}
+  if(st.phase==='fold'){craft.fold=Math.min(1,(craft.fold||0)+dt*quick/S.foldSeconds);if(craft.fold>=1){st.phase='drop';craft.vy=Math.min(0,craft.vy);}return null;}
   if(st.phase==='drop'){
    const before=craft.vy;craft.vy-=S.dropAcceleration*dt;
    const end=drop(-(before+craft.vy)*.5*dt);if(!end)return null;
    st.phase='hold';st.time=0;craft.vy=0;return end;
   }
-  st.time+=dt;if(st.time>=S.holdSeconds/quick)craft.stomp=null;
+  st.time+=dt;if(st.time>=(st.moving?S.moving:S).holdSeconds/quick)craft.stomp=null;
   return null;
  }
 }

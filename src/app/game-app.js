@@ -1233,8 +1233,8 @@ export async function createGameApp() {
     }
 
     if((mode==='running'||mode==='entering'&&openingTransition)&&!run.gunner&&view.cameraRig.cycleOpening===null&&!view.cameraRig.freeCamera.active&&(run.playerVehicle==='cycle'||view.cameraRig.aerial)){
-      // Right stick up/down raises/lowers the cycle camera like K/I (proportional to deflection).
-      const direction=(Number(keys.has('KeyK'))-Number(keys.has('KeyI')))||(run.playerVehicle==='cycle'?inputController.gamepadAxes.aimPitch||0:0);
+      // I raises the camera and takes it farther, K brings it closer. The right stick up/down does so for the cycle's (proportional to deflection).
+      const direction=(Number(keys.has('KeyI'))-Number(keys.has('KeyK')))||(run.playerVehicle==='cycle'?inputController.gamepadAxes.aimPitch||0:0);
       const rig=view.cameraRig,field=rig.aerial?'aerialZoom':'followZoom',limits=rig.aerial?AERIAL_ZOOM:FOLLOW_ZOOM;
       rig[field]=Math.max(limits.minScale,Math.min(limits.maxScale,rig[field]*Math.exp(direction*dt*limits.keyboardExponentPerSecond)));
     }

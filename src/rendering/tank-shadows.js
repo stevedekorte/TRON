@@ -5,7 +5,7 @@ import {RecognizerShadows} from './recognizer-shadows.js';
 export const TANK_SHADOWS=Object.freeze({
  maxCrafts:3,             // the nearest to the camera
  radius:10,distance:14,   // m: the light's view of a tank. It ends about 14 m below the tank, so nothing falls through a bridge
- size:512,darkness:.9,filterEdges:true,
+ size:2048,darkness:.9,filterEdges:true,   // a centimetre a texel: Clu's own is seen from close by, and a coarser one has steps
 });
 const silhouettes=root=>{const found=[];root.traverse(o=>{if(o.name==='tank-ground-shadow')found.push(o);});return found;};
 

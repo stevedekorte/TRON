@@ -7,8 +7,9 @@ import {EnemyBolts} from '../rendering/clu-cannon-bolts.js';
 import {SurfaceImpacts} from '../rendering/surface-impacts.js';
 import {ImpactFragments} from '../rendering/impact-fragments.js';
 import {glowing} from '../rendering/glow-overlay.js';
+import {landing} from './flight.js';
 import {LaserDot} from '../rendering/laser-dot.js';
-import {TANKS,met} from './tanks.js';
+import {TANKS,blocked,met} from './tanks.js';
 import {createGameLights} from '../rendering/game-lighting.js';
 
 function prepare(tank){
@@ -69,13 +70,14 @@ export class TankView{
  }
  /** Whether there is anything to draw on the glow layer. */
  get glows(){return this.dot.visible||this.shells.mesh.count>0||this.impacts.effects.length>0||this.fragments.particles.length>0||!!this.breakups?.bursts.some(b=>b.flash.visible)||[...this.shown.values()].some(v=>v.flash.visible);}
- /** With a tank near, a laser dot straight below the craft: on the floor, a bridge, or the tank itself. */
+ /** With a tank near, a laser dot where a stomp begun now would land (straight below it, if it hardly moves): on the floor, a bridge, or the tank itself. */
  sight(craft,force,around,origin,camera){
   this.dot.hide();if(craft.lost||craft.apart)return;
-  let near=false,over=null;
-  for(const [id,t] of force.tanks){const d=Math.hypot(t.x-craft.x,t.s-craft.s);if(d<TANKS.sight)near=true;if(d<TANKS.muzzle.reach+2&&t.y<craft.y)over=this.shown.get(id);}
+  let near=false,over=null;const at=landing(around,craft),wall=blocked(around,craft,{...at,y:craft.y});
+  if(wall!==null){at.x=craft.x+(at.x-craft.x)*wall;at.s=craft.s+(at.s-craft.s)*wall;}   // no farther than a wall in its way
+  for(const [id,t] of force.tanks){const d=Math.hypot(t.x-craft.x,t.s-craft.s);if(d<TANKS.sight)near=true;if(Math.hypot(t.x-at.x,t.s-at.s)<TANKS.muzzle.reach+2&&t.y<craft.y)over=this.shown.get(id);}
   if(!near)return;
-  const x=craft.x-origin.x,z=-(craft.s-origin.s),surface=met(around,craft,{x:craft.x,s:craft.s,y:-1});if(!surface)return;
+  const x=at.x-origin.x,z=-(at.s-origin.s),surface=met(around,{...at,y:craft.y},{...at,y:-1});if(!surface)return;
   let y=craft.y-(craft.y+1)*surface.t;
   if(over){over.root.updateMatrixWorld(true);this.down.set(new T.Vector3(x,craft.y,z),new T.Vector3(0,-1,0));y=Math.max(y,this.down.intersectObject(over.root,true)[0]?.point.y??y);}
   this.dot.show(x,y,z,camera);
