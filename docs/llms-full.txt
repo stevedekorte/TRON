@@ -6360,13 +6360,13 @@ The user's ideas (December 30, 2026):
 - **The sails set the speed.** Put them up to go faster, take them down to slow.
 - **Obstacles along the beam**, passed by choosing the speed.
 - **Sark's carrier** behind: outrun it, or be swallowed by it.
+- **Switching beams**, as when Flynn turns the beam in the film: to shake off the carrier, or get round an obstacle. Agreed (December 30, 2026); the details are to be worked out later.
 
 Suggestions to go with them, not decided:
 
 - Sails take a moment to open and fold, and the sailer gains and loses speed slowly, so one has to look ahead.
 - Obstacles that move with a rhythm one can read: gates that open and close, craft crossing the beam. Slowing for them lets the carrier gain, which ties the two together.
 - Open sails are also wider: some gaps can only be passed with them folded, coasting.
-- A second choice besides speed: changing to another beam where two meet, as when Flynn turns the beam in the film. It could shake off the carrier, or lead round an obstacle.
 - The carrier comes in stretches, not all the time, with quiet ones between for the view.
 - Being swallowed need not be the end: it could lead on to the carrier's inside, or just back to the last junction.
 
