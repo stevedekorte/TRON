@@ -11,6 +11,8 @@ Fitted to the canyon shot (0:57:38), the clearest and computer-rendered:
 1. The camera, from the canyon's own uprights and long edges in the full frame: focal length 2540 pixels of 3840 (74 degrees across), tilted up 7.8 degrees; every edge within 1 pixel.
 2. The tower's lines, traced in the still (19 of them, some 850 points), and 12 measurements of the tower with its place and turn fitted to them: each line within about 1 pixel of 3840 (root mean square), the worst single point 4. Searches from random starts all ended at the same shape. Leaving the plan free to be an ellipse, the back to lean and the back wall to be thicker made it no better.
 
+The beam runs parallel to the fin's front, at the user's request. In the canyon shot the film's own is slightly steeper: the two lie up to 24 pixels of the still's 1500 apart low down.
+
 Unknown: the foot, hidden behind the canyon. At least 1.11 trough radii of height show; 1.2 used. The back's outside, never seen. The size: 170 m tall, a guess, as the film gives only proportions.
 
 ## The other shots

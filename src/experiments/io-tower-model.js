@@ -13,7 +13,7 @@ export const IO_TOWER=Object.freeze({
  front:.7227,lean:.4369,           // the shell's front edges at the top: how far out, and how much farther a unit higher
  finFront:.7066,finLean:.5176,     // the fin's
  shelfDown:.3479,shelfEdge:.4482,shelfThick:.007,   // below the top; its straight edge; so thin that it ends in points
- beam:Object.freeze({front:.7225,lean:.4503,radius:.0085}),   // at the top, in the middle, along the fin's front
+ beam:Object.freeze({front:.7226,lean:.5176,radius:.0085}),   // just before the fin's front edge and parallel to it
 });
 const {height:H,flare,wall,fin,front,lean,finFront,finLean,shelfDown,shelfEdge,shelfThick}=IO_TOWER;
 /** How wide the trough is at a height, and how far its middle is from its back. */
