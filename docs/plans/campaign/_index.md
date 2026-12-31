@@ -35,6 +35,25 @@ RECOGNIZER's canyons go on for ever, so there is nothing to lead to yet. A sugge
 - The solar sailer could wait near it.
 - The canyons would stay generated, different each game, with the tower always a certain distance from the start and a way there always open. Flying on for ever could remain as a choice.
 
+## The solar sailer's ride
+
+The user's ideas (December 30, 2026):
+
+- **The sails set the speed.** Put them up to go faster, take them down to slow.
+- **Obstacles along the beam**, passed by choosing the speed.
+- **Sark's carrier** behind: outrun it, or be swallowed by it.
+
+Suggestions to go with them, not decided:
+
+- Sails take a moment to open and fold, and the sailer gains and loses speed slowly, so one has to look ahead.
+- Obstacles that move with a rhythm one can read: gates that open and close, craft crossing the beam. Slowing for them lets the carrier gain, which ties the two together.
+- Open sails are also wider: some gaps can only be passed with them folded, coasting.
+- A second choice besides speed: changing to another beam where two meet, as when Flynn turns the beam in the film. It could shake off the carrier, or lead round an obstacle.
+- The carrier comes in stretches, not all the time, with quiet ones between for the view.
+- Being swallowed need not be the end: it could lead on to the carrier's inside, or just back to the last junction.
+
+There is already a model of the carrier (`assets/runtime/models/tron_1982_carrier.glb`) and of its shuttle, and pictures and clips of it in `references/film`.
+
 ## What there is, and what is missing
 
 | Part | There is | Missing |
@@ -45,7 +64,7 @@ RECOGNIZER's canyons go on for ever, so there is nothing to lead to yet. A sugge
 | Capturing a Recognizer | Clu's game | |
 | The canyons | RECOGNIZER | An end, Bit, and a way in from the maze |
 | Bit as a guide | Clu's game (`src/simulation/bit-guide.js`), on the ground and up on the walls | Leading a flying Recognizer through canyons |
-| Solar sailer | A model and its beam, already passing overhead as scenery (`src/rendering/solar-sailer.js`); pictures in `references/film/images/Solar Sailor` | Flying it: the controls, the beam, the race |
+| Solar sailer | A model and its beam, already passing overhead as scenery (`src/rendering/solar-sailer.js`); pictures in `references/film/images/Solar Sailor` | Flying it: the sails, the beam, obstacles, Sark's carrier |
 | The MCP | The tower, its shield plates and its explosion, in Clu's game | The playa, and the fight |
 
 Related plans: [canyons, the arena exit and ground below the Grid](../canyons/index.html) (joining the places on one map) and [the MCP finale](../mcp-finale/index.html) (the fight as it is now).
