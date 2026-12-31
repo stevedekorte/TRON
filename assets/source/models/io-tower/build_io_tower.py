@@ -48,11 +48,27 @@ def material(name,color,emit=0):
     k=bpy.data.materials.new(name);k.use_nodes=True;b=k.node_tree.nodes['Principled BSDF'];b.inputs['Base Color'].default_value=(*color,1);b.inputs['Roughness'].default_value=1
     if emit:b.inputs['Emission Color'].default_value=(*color,1);b.inputs['Emission Strength'].default_value=emit
     return k
-tower.data.materials.clear();tower.data.materials.append(material('Tower',(.10,.16,.24)))
+# Flat colours that need no light, measured in the arena still (0:42:29), as in src/experiments/io-tower.js.
+def flat(name,hexa):
+    k=material(name,(0,0,0));b=k.node_tree.nodes['Principled BSDF'];c=[int(hexa[i:i+2],16)/255 for i in (0,2,4)]
+    b.inputs['Emission Color'].default_value=(*[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in c],1);b.inputs['Emission Strength'].default_value=1
+    b.inputs['Specular IOR Level'].default_value=0;return k
+tower.data.materials.clear()
+for name,c in (('Inside','5d777e'),('Fin','32454f'),('Dark','171717'),('Under','161a1c'),('ShelfEdge','5a6974')):tower.data.materials.append(flat(name,c))
+def face(f):
+    x,y,z=f.center.x/H,f.center.z/H,-f.center.y/H;nx,ny,nz=f.normal.x,f.normal.z,-f.normal.y
+    if ny>.99:return 0
+    if ny<-.99:return 3
+    if ny<-.3 and nz>.8:return 2                                    # the slanting fronts
+    if abs(nx)>.999 and abs(x)<FIN+.001:return 1
+    if nz>.999 and SHELF-SHELF_T-.001<y<SHELF+.001:return 4
+    return 0 if nx*x+nz*(z-R(y))<0 else 2                           # the trough, or the shell's outside
+for f in tower.data.polygons:f.material_index=face(f)
+print('FACES',[sum(f.material_index==i for f in tower.data.polygons) for i in range(5)])
 me=bpy.data.meshes.new('IOTowerEdges');me.from_pydata([v for l in lines for v in l],[(2*i,2*i+1) for i in range(len(lines))],[]);edges=bpy.data.objects.new('IOTowerEdges',me);scene.collection.objects.link(edges)
 # The beam: from the foot of the fin's front edge, along it, and on.
 a=Vector(P(0,0,BEAM-BEAM_LEAN*TOP));b=Vector(P(0,6,BEAM+BEAM_LEAN*(6-TOP)));d=b-a
-bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=.0085*H,depth=d.length,location=(a+b)/2,rotation=d.to_track_quat('Z','Y').to_euler());beam=bpy.context.object;beam.name='IOBeam';beam.data.materials.append(material('Beam',(.12,.45,1),6))
+bpy.ops.mesh.primitive_cylinder_add(vertices=16,radius=.0085*H,depth=d.length,location=(a+b)/2,rotation=d.to_track_quat('Z','Y').to_euler());beam=bpy.context.object;beam.name='IOBeam';beam.data.materials.append(flat('Beam','ff2524'))
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.export_scene.gltf(filepath=os.path.join(HERE,'io_tower.glb'),export_format='GLB',use_selection=True,export_yup=True,export_apply=True)
 print('GLB',os.path.getsize(os.path.join(HERE,'io_tower.glb')))
@@ -62,7 +78,7 @@ if '--' not in sys.argv:sys.exit()
 cu=bpy.data.curves.new('ink','CURVE');cu.dimensions='3D';cu.bevel_depth=.0016*H
 for p,q in lines:
     s=cu.splines.new('POLY');s.points.add(1);s.points[0].co=(*p,1);s.points[1].co=(*q,1)
-ink=bpy.data.objects.new('ink',cu);cu.materials.append(material('Ink',(.35,.42,.75),1));scene.collection.objects.link(ink);edges.hide_render=True
+ink=bpy.data.objects.new('ink',cu);cu.materials.append(flat('Ink','32454f'));scene.collection.objects.link(ink);edges.hide_render=True
 w=bpy.data.worlds.new('w');scene.world=w;w.use_nodes=True;w.node_tree.nodes['Background'].inputs[0].default_value=(.02,.02,.03,1)
 sun=bpy.data.objects.new('sun',bpy.data.lights.new('sun','SUN'));scene.collection.objects.link(sun);sun.data.energy=4;sun.data.use_shadow=False
 for e in ('BLENDER_EEVEE_NEXT','BLENDER_EEVEE'):

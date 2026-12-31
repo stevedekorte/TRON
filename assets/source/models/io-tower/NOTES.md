@@ -15,6 +15,10 @@ The beam runs parallel to the fin's front, at the user's request. In the canyon 
 
 Unknown: the foot, hidden behind the canyon. At least 1.11 trough radii of height show; 1.2 used. The back's outside, never seen. The size: 170 m tall, a guess, as the film gives only proportions.
 
+## Colors
+
+Measured in the still of 0:42:29, at the user's request. The values are sRGB, as a browser shows the still: its file carries a BT.709 profile, and its raw numbers are lighter in the darks. There every face is one flat color, without outlines: the trough `#5d777e`, the fin's side `#32454f`, the slanting fronts and the outside `#171717` (the sky's own color, so they vanish into it), under the shelf `#161a1c`, the shelf's edge `#5a6974`, the beam `#ff2524`. The tops are not seen there; given the trough's color. In the mesh they are emissive, so they need no light.
+
 ## The other shots
 
 | Time | View | |
