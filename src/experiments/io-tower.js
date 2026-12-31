@@ -72,7 +72,8 @@ class Picture{
   this.first=full(this.u,trace);this.second=full(this.p,paint);this.camera=new T.Camera();
  }
  draw(shot,turn){
-  const box=this.canvas.parentElement.getBoundingClientRect(),[W,H]=shot.size,k=Math.min(box.width/W,box.height/H),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),dpr=Math.min(2,devicePixelRatio);
+  const box=this.canvas.parentElement.getBoundingClientRect();if(!box.width)return;   // not shown
+  const [W,H]=shot.size,k=Math.min(box.width/W,box.height/H),w=Math.max(2,Math.round(W*k)),h=Math.max(2,Math.round(H*k)),dpr=Math.min(2,devicePixelRatio);
   this.renderer.setPixelRatio(dpr);this.renderer.setSize(w,h);const real=this.renderer.getDrawingBufferSize(new T.Vector2());this.rays.setSize(real.x*2,real.y*2);
   const [yaw,lf,cx,cy,cz]=shot.cam,c=Math.cos(yaw),s=Math.sin(yaw),d=Math.exp(cz),R=new T.Vector3(c,0,-s),F=new T.Vector3(-s,0,-c),U=new T.Vector3(0,1,0),eye=new T.Vector3().addScaledVector(R,-cx).addScaledVector(F,-d).addScaledVector(U,cy);
   if(turn.yaw||turn.pitch||turn.near!==1){
@@ -87,14 +88,17 @@ class Picture{
 const view=new Picture($('view'),1),over=new Picture($('over'),0),film={yaw:0,pitch:0,near:1};
 let shot=SHOTS[0],turn={...film},due=true;
 function fit(){const img=$('still'),box=img.parentElement.getBoundingClientRect(),[W,H]=shot.size,k=Math.min(box.width/W,box.height/H);img.style.width=`${Math.round(W*k)}px`;img.style.height=`${Math.round(H*k)}px`;due=true;}
-function show(next){shot=next;turn={...film};$('still').src=shot.url;$('what').textContent=`The film: ${shot.what}`;[...$('shots').children].forEach((b,i)=>b.setAttribute('aria-pressed',SHOTS[i]===shot));fit();over.draw(shot,film);}
+function show(next){shot=next;turn={...film};$('still').src=shot.url;$('what').textContent=`The film, ${shot.what}, with the model ray cast over it. Drag to turn the model, scroll to move nearer.`;[...$('shots').children].forEach((b,i)=>b.setAttribute('aria-pressed',SHOTS[i]===shot));fit();}
 for(const s of SHOTS){const b=document.createElement('button');b.textContent=s.name;b.onclick=()=>show(s);$('shots').append(b);}
-$('back').onclick=()=>{turn={...film};due=true;};$('mix').oninput=e=>{$('over').style.opacity=e.target.value;};
-let held=null;const canvas=$('view');
+$('back').onclick=()=>{turn={...film};due=true;};$('mix').oninput=e=>{$('over').style.opacity=$('much').value=e.target.value;};
+$('both').onclick=()=>{$('both').setAttribute('aria-pressed',document.body.classList.toggle('both'));fit();};
+let held=null;
+for(const canvas of [$('view'),$('over')]){
 canvas.addEventListener('pointerdown',e=>{held=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);});
 canvas.addEventListener('pointermove',e=>{if(!held)return;turn.yaw-=(e.clientX-held[0])*.006;turn.pitch=Math.max(-1.4,Math.min(.6,turn.pitch-(e.clientY-held[1])*.006));held=[e.clientX,e.clientY];due=true;});
 for(const k of ['pointerup','pointercancel'])canvas.addEventListener(k,()=>{held=null;});
 canvas.addEventListener('wheel',e=>{e.preventDefault();turn.near=Math.max(.3,Math.min(4,turn.near*Math.exp(-e.deltaY*.0015)));due=true;},{passive:false});
-addEventListener('resize',()=>{fit();over.draw(shot,film);});
+}
+addEventListener('resize',fit);
 show(SHOTS[0]);
-(function frame(){if(due){due=false;view.draw(shot,turn);}requestAnimationFrame(frame);})();
+(function frame(){if(due){due=false;view.draw(shot,turn);over.draw(shot,turn);}requestAnimationFrame(frame);})();

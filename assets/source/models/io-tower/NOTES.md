@@ -19,7 +19,7 @@ Guesses: the back, never seen; the base, always hidden or dark; the size, 130 m 
 
 ## Beside the film, ray cast
 
-`io-tower.html` on the development server (not part of the site) shows each still beside the tower from the same fitted camera, or one laid over the other. The tower there is not this mesh but the same measurements as exact shapes (`src/experiments/io-tower-model.js`) in the ray caster that draws the MCP's tower, so its curves are smooth.
+`io-tower.html` on the development server (not part of the site) lays the tower, half transparent, over each still from the same fitted camera, or shows it beside as well. The tower there is not this mesh but the same measurements as exact shapes (`src/experiments/io-tower-model.js`) in the ray caster that draws the MCP's tower, so its curves are smooth.
 
 The shelf is a plate so thin (0.6% of the height) that its edge is one line and its ends are points, as in the canyon and arena shots; the side painting's is thicker, with round ends. At first it was 2.2%.
 
