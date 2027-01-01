@@ -22,6 +22,7 @@ import {clamp,angleDelta,config} from '../game/config.js';
 import {groundAt,groundUnder} from '../levels/ground.js';
 import {OUTING,startOutings,outingGoal,footing,followSurface} from './tank-outings.js';
 import {overDrop} from './falls.js';
+import {tanksNear,steerClear,speedLimit,backOut,keepApart} from './tank-traffic.js';
 import {ringKeepOut,entersCircle,outsideCircle} from './tower-clearance.js';
 // A ground tank's sensors, above the ground under it (e.y; the plinth raises it).
 const SENSOR_HEIGHT=3.8;
@@ -238,18 +239,21 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   const mobility=trackMobility(e);
   const destination=high?trip.goal:clear(e,goal)?goal:e.path[0];
   let targetSpeed=0;
+  const near=tanksNear(e,active),from={x:e.x,s:e.s,yaw:e.yaw},free=(heading,meters)=>clear(e,{x:e.x-Math.sin(heading)*meters,s:e.s+Math.cos(heading)*meters});
   if(high&&destination){
    const dx=destination.x-e.x,ds=destination.s-e.s;
    targetSpeed=steerTank(e,-Math.atan2(dx,ds),Math.hypot(dx,ds),{maxSpeed:OUTING.speed,turnRate:ESCORT.turnRate*mobility.turn},dt);
    if(e.canSee&&['roam','return'].includes(e.outing.phase))targetSpeed=0;   // it stands and fires
   }else if(destination){
-   const dx=destination.x-e.x,ds=destination.s-e.s,desired=reacting?e.threatYaw:-Math.atan2(dx,ds);
+   const dx=destination.x-e.x,ds=destination.s-e.s,straight=reacting?e.threatYaw:-Math.atan2(dx,ds);
+   const desired=reacting?straight:steerClear(e,near,straight,Math.hypot(dx,ds),e.speed,free,run.time);
    const maxSpeed=config.maxSpeed*(escorting?ESCORT_NAVIGATION.catchupSpeedMultiplier:1);
    targetSpeed=steerTank(e,desired,Math.hypot(dx,ds),{maxSpeed,turnRate:ESCORT.turnRate*mobility.turn},dt);
    if(!clear(e,goal)&&Math.abs(angleDelta(e.yaw,desired))>.2)targetSpeed=0;
    if(!withdrawing&&!backing&&e.canSee&&Math.hypot(e.x-e.memory.x,e.s-e.memory.s)<Math.max(100,e.standOff??0))targetSpeed=0;
   }
-  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<12&&level(e,o)&&(-Math.sin(e.yaw)*(o.x-e.x)+Math.cos(e.yaw)*(o.s-e.s))>0))targetSpeed=0;
+  const back=high?null:backOut(e,near,targetSpeed,free,run.time,dt);
+  targetSpeed=back??Math.min(targetSpeed,speedLimit(e,near));
   targetSpeed*=mobility.speed*(e.boss?BOSS_TANK.speedMultiplier:1);
   throttleTank(e,targetSpeed,dt);
   const x=e.x,s=e.s,moveX=-Math.sin(e.yaw)*e.speed*dt,moveS=Math.cos(e.yaw)*e.speed*dt;
@@ -259,7 +263,8 @@ export function updateGroundTanks(run,dt,moveTank,cannonPose){
   if(high){if(footing(e,x+moveX*reach*.75,s+moveS*reach*.75))moveTank(e,moveX,moveS);else e.speed=0;}
   else if(clear(e,{x:x+moveX,s:s+moveS})&&!overDrop(worldFor(e),x+moveX*reach,s+moveS*reach,groundAt(worldFor(e),x,s)))moveTank(e,moveX,moveS);
   else {e.speed=0;e.nextRoute=Math.min(e.nextRoute,run.time+.25);}
-  if(active.some(o=>o!==e&&Math.hypot(o.x-e.x,o.s-e.s)<config.tankRadius*2&&level(e,o))||!run.crushed&&!run.teleport&&(high?level(e,run):!run.raised)&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
+  keepApart(e,near,from);
+  if(!run.crushed&&!run.teleport&&(high?level(e,run):!run.raised)&&Math.hypot(run.x-e.x,run.s-e.s)<config.tankRadius*2){e.x=x;e.s=s;e.speed=0;}
   e.vx=(e.x-x)/dt;e.vs=(e.s-s)/dt;
   if(high&&e.outing){followSurface(run,e);if(e.state==='destroyed')continue;}
   e.y=SENSOR_HEIGHT+groundUnder(e);
