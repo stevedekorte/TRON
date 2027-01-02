@@ -3885,3 +3885,11 @@ Measured frame by frame on the Recognizer that comes down on Clu (0:06:45–0:06
 The longer fold would let a tank drive out from under the player's Recognizer. So while its legs fold it keeps over a tank that was below when the stomp began, at up to 25 m/s, and drops on at the speed it then has; walls still stop it. Stomps from 22 m above 89 alert canyon tanks: 99% crush (97% before this change). With no tank below it stays where it is, as before.
 
 Tests: `tests/unit/leg-fold.test.js`. `tests/browser/attack.mjs` times out waiting for an enemy's stomp, as it already did before this change.
+
+## Cloak, shadows, lift lines and stutter in a fight — January 1, 2027
+
+- [x] **A cloaked Clu is not seen at all**, by Recognizers, tanks or the carrier's searchlights. Before, they saw him within their near range, which for a Recognizer above the walls was 60 m and more; the searchlights ignored the cloak. He can still be heard, and one that saw him before he was cloaked still searches where that was.
+- [x] **A Recognizer's shadow no longer falls through a wall** onto the floor behind it: its shadow map on the floor was drawn without the walls' mask, an exception meant for the carrier. The mask also left out a tenth of the walls, at the maze's far ends; it now covers them all.
+- [x] **Lines through wall tops by the lifts**, from high above: the wall shadows' depth offset by slope is gone (`WALL_SHADOW_DEPTH`).
+- [x] **Stutter when many shots are fired**: only the wall faces that were hit are cut anew (`src/rendering/patched-geometry.js`), and a tank's shards are cut over several frames (`Breakups.work`).
+- [x] Alan's message says to fly over the walls and find the canyon to the west (39 s).

@@ -12,7 +12,8 @@ test('wall damage creates a real recessed cavity and removes crossing seam secti
  const {slabs,seams,damage,hit}=fixture();assert(damage.hit(hit));damage.update(0);
  const ray=new T.Raycaster(new T.Vector3(10,10,5),new T.Vector3(0,0,-1));slabs.updateMatrixWorld();
  const intersections=ray.intersectObject(slabs);assert(intersections.length);assert(intersections[0].point.z<-.5);
- assert.equal(seams.geometry.attributes.position.count,4);assert.equal(damage.cavities.length,1);assert.equal(damage.fragments.length,C.fragmentsPerHit);
+ const q=seams.geometry,spans=[];for(let i=0;i<q.drawRange.count;i+=2)if(q.attributes.position.getX(i)!==q.attributes.position.getX(i+1))spans.push([q.attributes.position.getX(i),q.attributes.position.getX(i+1)]);
+ assert.equal(spans.length,2);assert.equal(spans[0][0],0);assert.equal(spans[1][1],20);assert(spans[0][1]<10&&spans[1][0]>10);assert.equal(damage.cavities.length,1);assert.equal(damage.fragments.length,C.fragmentsPerHit);
  const radius=damage.cavities[0].radius;damage.hit({...hit,x:10.2});damage.update(0);assert.equal(damage.cavities.length,1);assert(damage.cavities[0].radius>radius);
  damage.dispose();
 });

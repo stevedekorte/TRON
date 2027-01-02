@@ -18,7 +18,7 @@
 //   rapidFire  tetrahedron  Clu stores two more shots (filled at once) for the rest of the run;
 //                           each stored shot still takes CLU_WEAPON.reserveRecharge to refill
 //   radar      octahedron   shows every enemy and power-up through walls for 4 minutes
-//   cloak      icosahedron  enemies see Clu only within the near range until Clu fires
+//   cloak      icosahedron  no enemy sees Clu, however near, until Clu fires (they can still hear him)
 //
 // A power-up belongs to the vehicle that touches it, not to Clu: his tank's are kept in the
 // run's fields, a Recognizer's on the Recognizer. A Recognizer he flies (recognizer-pilot.js)

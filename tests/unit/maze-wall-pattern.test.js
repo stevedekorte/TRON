@@ -56,7 +56,7 @@ test('molding retains facade self-shade through impact clipping and reset, witho
   for(let i=patch.start;i<patch.start+6;i++)assert.equal(original.attributes.shadowSelfShadeNormal.getZ(i),1);
   verify(original,true);
   assert(damage.hit({subject:'surface',x:-36,y:8.1,s:-12,normal:{x:0,y:0,z:1}}));damage.update(0);
-  verify(f.world.slabs.geometry,true);const receiver=f.world.slabs.userData.damageReceiver;verify(receiver.geometry);
+  verify(f.world.slabs.geometry,true);const receiver=[...f.world.slabs.userData.damageReceivers.values()][0];verify(receiver.geometry);
   const shadow=createStaticWallShadowGeometry(receiver,original,{selfShade:true});
   const source=new Set(shadow.attributes.sourceTriangle.array),n=receiver.geometry.attributes.shadowSelfShadeNormal;
   for(let i=0;i<n.count;i+=3)if(n.getZ(i)>.9)assert(source.has(i/3),'clipped molding must remain in the shadow union');

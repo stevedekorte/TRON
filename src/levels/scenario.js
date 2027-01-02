@@ -1,3 +1,4 @@
+import {canyonMouthFeatures} from './canyon-mouth.js';
 import { createMazeWorld } from './maze-world.js';
 import * as authored from './authored-maze.js';
 import {blueprintSource} from './blueprint-source.js';
@@ -27,6 +28,8 @@ export function scenarioSpec({
   centralLabyrinth = false,
   outerMazes = true,
   canyon = CANYON_ENABLED,
+  ioTower = false,
+  story = false,
   ...settings
 } = {}) {
   if (!['authored', 'blueprint'].includes(layout)) throw new Error(`Unknown maze: ${layout}`);
@@ -41,6 +44,8 @@ export function scenarioSpec({
     centralLabyrinth:!!centralLabyrinth,
     outerMazes:!centralLabyrinth||!!outerMazes,
     canyon:!!canyon,
+    ...(ioTower?{ioTower:true}:{}),
+    ...(story?{story:true}:{}),
   });
 }
 
@@ -48,8 +53,10 @@ export function createScenario(options = {}) {
   const spec = scenarioSpec(options);
   const base = spec.layout === 'blueprint' ? blueprintSource(spec.outerMazes) : authored;
   // Alone, as in Clu's game, the labyrinth has lifts in its walls (high-road.js).
-  const central=!spec.centralLabyrinth?null:spec.outerMazes?labyrinth:{...labyrinth,...labyrinth.withNotches(highRoad.LIFTS)};
-  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,central,spec.outerMazes,spec.centralLabyrinth?instances=>[...(spec.canyon?canyonFeatures(instances):[]),...arenaWalls.arenaFeatures(arenaWalls,instances),...highRoad.highRoadFeatures(instances)]:[]);
+  // Clu's game has the I/O tower in the labyrinth's middle (src/simulation/io-tower.js), where the MCP's tower stood.
+  const ioTower=spec.ioTower&&!spec.outerMazes;
+  const central=!spec.centralLabyrinth?null:spec.outerMazes?labyrinth:{...labyrinth,...labyrinth.withNotches(highRoad.LIFTS,ioTower),...(ioTower?{MCP_TOWER:null,GROUND:null,BEAM_POSITION:null}:{})};
+  const geometry = createMazeWorld(base, spec.layoutSeed, spec.siteCount,central,spec.outerMazes,spec.centralLabyrinth?instances=>[...(spec.canyon?canyonFeatures(instances):[]),...arenaWalls.arenaFeatures(arenaWalls,instances),...highRoad.highRoadFeatures(instances),...(ioTower?canyonMouthFeatures(instances):[])]:[]);
   const FLOOR_HALF = base.FLOOR_HALF || [base.HALF, base.HALF];
   const MAZE_LENGTH = Math.max(
     2 * FLOOR_HALF[0] * Math.hypot(base.BASIS.a, base.BASIS.c),
@@ -71,7 +78,7 @@ export function createScenario(options = {}) {
     ...base,
     ...geometry,
     spec,
-    revision: `${spec.layout}:${spec.layoutSeed}:${spec.siteCount}:${spec.centralLabyrinth}:${spec.outerMazes}`,
+    revision: `${spec.layout}:${spec.layoutSeed}:${spec.siteCount}:${spec.centralLabyrinth}:${spec.outerMazes}${spec.ioTower?':io':''}`,
     MAZE_KIND: spec.layout,
     FLOOR_HALF,
     MAZE_LENGTH,

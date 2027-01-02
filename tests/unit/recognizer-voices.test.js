@@ -12,5 +12,5 @@ test('a parked Recognizer makes no sound; one that wakes does',()=>{
 test('behind walls a wandering one fades away; one after Clu is heard from afar',()=>{
  const wandering={state:'wander',fold:0},hunting={state:'investigate',fold:0};
  assert.equal(engineHeard(wandering,40,false),.4);assert.ok(engineHeard(wandering,130,false)<.25);assert.equal(engineHeard(wandering,220,false),0);
- assert.equal(engineHeard(wandering,500,true),1);assert.equal(engineHeard(hunting,500,false),.4);assert.equal(engineHeard(hunting,950,true),0);
+ assert.equal(engineHeard(wandering,100,true),1);assert.equal(engineHeard(wandering,500,true),0);assert.equal(engineHeard(hunting,500,true),1);assert.equal(engineHeard(hunting,500,false),.4);assert.equal(engineHeard(hunting,950,true),0);
 });

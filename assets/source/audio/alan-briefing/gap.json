@@ -1,0 +1,20 @@
+{
+ "script": "There's a gap. Your disc will fit. Put it in right there…",
+ "request": {
+  "model": "seed_audio",
+  "referenceAudios": [
+   "test-results/team-voices/alan-voice/alan-voice-reference.mp3"
+  ],
+  "promptText": "Generate only a single male voice speaking the following exact line: \"There's a gap. Your disc will fit. Put it in, right there...\" Match the voice identity, timbre and accent of the man in @Audio1. Explaining a drawing to a friend, focused and precise. \"Right there\" is pointed and a little slower, the voice staying up, as the sentence is not finished. Natural human speech, composed, sincere and intelligent; not theatrical, not shouting, no exaggerated bass. Take about four seconds. Start speaking immediately and finish promptly. Voice only, dry recording, no music, background noises or extra words. Do not repeat the words from the reference recording.",
+  "speechRate": 0,
+  "outputFormat": "mp3"
+ },
+ "task": {
+  "id": "a69a69ec-ee7d-4782-aaec-c0b87c36a523",
+  "estimatedCost": {
+   "credits": 5
+  }
+ },
+ "source": "Runway seed_audio, voice reference: user-supplied TRON (1982) film dialogue (AlanVoice.wav)",
+ "useConstraints": "Generated using a TRON (1982) film voice reference; underlying rights remain with respective owners."
+}

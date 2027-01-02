@@ -107,3 +107,14 @@ test('the ring moves in darts, as in the film: it waits, whirls round fast, stop
  assert.ok(whirl.peak>11,`peak ${whirl.peak}`);assert.ok(whirl.turned>2*Math.PI-30*deg-1e-6,`turned ${whirl.turned}`);assert.ok(whirl.seconds<1.5,`${whirl.seconds} s`);
  assert.ok(shield.plates[plateAt(shield,20*deg)]?.alive);
 });
+
+test('both of Clu\'s tanks break plates with a level shot: his own and a super tank he has taken',()=>{
+ const world=cluWorld();
+ for(const boss of [false,true])for(const meters of [22,35]){
+  const run=createRun(1,world),h=run.mcpShield;run.recognizers=[];run.enemyTanks=[];
+  Object.assign(run,{x:h.x,s:h.s-meters,yaw:0,turretYaw:0,speed:0,boss});
+  step(run,{},1/60);step(run,{fire:true,firePressed:true},1/60);
+  for(let i=0;i<60;i++)step(run,{},1/60);
+  assert(h.plates.some(p=>!p.alive),`${boss?'super tank':'own tank'} from ${meters} m`);
+ }
+});

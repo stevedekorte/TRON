@@ -15252,6 +15252,29 @@
       "unresolvedProvenance": false
     },
     {
+      "id": "asset-d0a7d0c41124981c",
+      "category": "models",
+      "path": "assets/runtime/models/io_tower.glb",
+      "sourcePath": "assets/source/models/io-tower/io_tower.glb",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "unresolved",
+      "author": null,
+      "sourceUrl": null,
+      "license": "Unresolved; do not infer redistribution permission from presence in this catalog.",
+      "provenanceRecords": [
+        "assets/source/models/io-tower/NOTES.md"
+      ],
+      "transformations": "Copied unchanged.",
+      "conversionCommands": [
+        "cp assets/source/models/io-tower/io_tower.glb assets/runtime/models/io_tower.glb"
+      ],
+      "bytes": 48000,
+      "sha256": "5ea4f34c02ade3b7fa8023ba747de6dd99d942049fc3f17133e4ddc8fe79c155",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
       "id": "asset-1e22f73643374b6b",
       "category": "models",
       "path": "assets/runtime/models/recognizer_canyon_look.glb",
@@ -15825,6 +15848,118 @@
       ],
       "bytes": 2133,
       "sha256": "2bd26e71036869efb0035c6b65d5caf9f032d48b69817e99662b67a96e055c99",
+      "deploymentPolicy": "runtime",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-f3166bb1c0a548eb",
+      "category": "audio",
+      "path": "assets/source/audio/alan-briefing/journey.mp3",
+      "sourcePath": "assets/source/audio/alan-briefing/journey.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": null,
+      "creditId": "film",
+      "author": "Generated with Runway seed_audio from a user-supplied TRON (1982) dialogue reference",
+      "sourceUrl": null,
+      "license": "Generated using a film voice reference; underlying rights remain with respective owners.",
+      "provenanceRecords": [
+        "docs/plans/campaign/_index.md",
+        "assets/source/audio/alan-briefing/generate.mjs"
+      ],
+      "transformations": "None: as generated; request and task in the JSON beside it.",
+      "conversionCommands": [],
+      "bytes": 193559,
+      "sha256": "6c96b8dacfa20cf91da79019691f67d2956d68f90346fe02e770a92432c6968f",
+      "deploymentPolicy": "source-only",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-57c73ec990db9cb3",
+      "category": "audio",
+      "path": "assets/source/audio/alan-briefing/shield.mp3",
+      "sourcePath": "assets/source/audio/alan-briefing/shield.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": null,
+      "creditId": "film",
+      "author": "Generated with Runway seed_audio from a user-supplied TRON (1982) dialogue reference",
+      "sourceUrl": null,
+      "license": "Generated using a film voice reference; underlying rights remain with respective owners.",
+      "provenanceRecords": [
+        "docs/plans/campaign/_index.md",
+        "assets/source/audio/alan-briefing/generate.mjs"
+      ],
+      "transformations": "None: as generated; request and task in the JSON beside it.",
+      "conversionCommands": [],
+      "bytes": 81546,
+      "sha256": "adbe2bdcb7c3f07552482d994a344cb35a6e3a049d29f7436156f9be01b8deb9",
+      "deploymentPolicy": "source-only",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-507c3484f4367638",
+      "category": "audio",
+      "path": "assets/source/audio/alan-briefing/gap.mp3",
+      "sourcePath": "assets/source/audio/alan-briefing/gap.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": null,
+      "creditId": "film",
+      "author": "Generated with Runway seed_audio from a user-supplied TRON (1982) dialogue reference",
+      "sourceUrl": null,
+      "license": "Generated using a film voice reference; underlying rights remain with respective owners.",
+      "provenanceRecords": [
+        "docs/plans/campaign/_index.md",
+        "assets/source/audio/alan-briefing/generate.mjs"
+      ],
+      "transformations": "None: as generated; request and task in the JSON beside it.",
+      "conversionCommands": [],
+      "bytes": 65663,
+      "sha256": "b3820a18e30679436eb437d64ab0e4c7d5a0949adc0895c14d7a408f380915f5",
+      "deploymentPolicy": "source-only",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-94251ae60e0c746c",
+      "category": "audio",
+      "path": "assets/source/audio/alan-briefing/finished.mp3",
+      "sourcePath": "assets/source/audio/alan-briefing/finished.mp3",
+      "legacyPaths": [],
+      "runtimeUrl": null,
+      "creditId": "film",
+      "author": "Generated with Runway seed_audio from a user-supplied TRON (1982) dialogue reference",
+      "sourceUrl": null,
+      "license": "Generated using a film voice reference; underlying rights remain with respective owners.",
+      "provenanceRecords": [
+        "docs/plans/campaign/_index.md",
+        "assets/source/audio/alan-briefing/generate.mjs"
+      ],
+      "transformations": "None: as generated; request and task in the JSON beside it.",
+      "conversionCommands": [],
+      "bytes": 57304,
+      "sha256": "5fbea648a988e2f80e9210a12617ff8c95b03bdfc2cb414b95be18053b9498bf",
+      "deploymentPolicy": "source-only",
+      "unresolvedProvenance": true
+    },
+    {
+      "id": "asset-5a01bfdb7345c1d7",
+      "category": "audio",
+      "path": "assets/runtime/audio/alan-briefing.mp3",
+      "sourcePath": "assets/source/audio/alan-briefing",
+      "legacyPaths": [],
+      "runtimeUrl": "Vite content-hashed asset URL",
+      "creditId": "film",
+      "author": "Generated with Runway seed_audio from a user-supplied TRON (1982) dialogue reference",
+      "sourceUrl": null,
+      "license": "Generated using a film voice reference; underlying rights remain with respective owners.",
+      "provenanceRecords": [
+        "docs/plans/campaign/_index.md",
+        "assets/source/audio/alan-briefing/generate.mjs"
+      ],
+      "transformations": "The lines placed in time with the pictures; 140-7000 Hz, gentle compression, short distant echoes, 38.7 s. No time stretching.",
+      "conversionCommands": [
+        "sh assets/source/audio/alan-briefing/mix.sh"
+      ],
+      "bytes": 572229,
+      "sha256": "28f2e393aa67c5849aeff7e2c70fe65982617594d8f3c8d80d19f003c3c08a3c",
       "deploymentPolicy": "runtime",
       "unresolvedProvenance": true
     }

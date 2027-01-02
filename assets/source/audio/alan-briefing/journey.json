@@ -1,0 +1,20 @@
+{
+ "script": "Clu, this is Alan-1. We don't have much time. Find the broken Recognizer, somewhere in the maze, and bring it back to life. Fly it out through the canyons. Then follow the beam, all the way to the MCP.",
+ "request": {
+  "model": "seed_audio",
+  "referenceAudios": [
+   "test-results/team-voices/alan-voice/alan-voice-reference.mp3"
+  ],
+  "promptText": "Generate only a single male voice speaking the following exact line: \"Clue, this is Alan One. We don't have much time. Find the broken Recognizer, somewhere in the maze, and bring it back to life. Fly it out through the canyons. Then follow the beam, all the way to the M.C.P.\" Match the voice identity, timbre and accent of the man in @Audio1. The opening of a secret message: quiet, close and urgent, but clear. Natural short pauses between the sentences. Natural human speech, composed, sincere and intelligent; not theatrical, not shouting, no exaggerated bass. Take about twelve seconds. Start speaking immediately and finish promptly. Voice only, dry recording, no music, background noises or extra words. Do not repeat the words from the reference recording.",
+  "speechRate": 0,
+  "outputFormat": "mp3"
+ },
+ "task": {
+  "id": "28169087-2c11-4458-841f-f68333bae1f9",
+  "estimatedCost": {
+   "credits": 5
+  }
+ },
+ "source": "Runway seed_audio, voice reference: user-supplied TRON (1982) film dialogue (AlanVoice.wav)",
+ "useConstraints": "Generated using a TRON (1982) film voice reference; underlying rights remain with respective owners."
+}

@@ -12,6 +12,8 @@ import {updateReinforcements} from './reinforcements.js';
 import {createCarrierSearch,updateCarrierSearch} from './carrier-search.js';
 import {createDataBeams,beginDataTransfer,collectData} from './data-beams.js';
 import {createMcpShield,updateMcpShield,shellMeetsShield} from './mcp-shield.js';
+import {createIoTower,updateIoTower} from './io-tower.js';
+import {createWreck,updateWreck,wreckRising} from './wreck.js';
 import {applyPartDamage} from './part-damage.js';
 import {enemyHitPart,recordEnemyHit} from './hit-parts.js';
 import {randomSeed,seededRandom} from '../game/random.js';
@@ -47,7 +49,7 @@ function* prepareRun(seed,world,settings) {
   const {SPAWN}=world;
   const random=seededRandom(seed);
   const run={...SPAWN,seed,groundY:0,raised:false,inspection:false,teleportPads:createTeleportPads(world.MAZE_INSTANCES,world.WALL_HEIGHT),teleport:null,teleportArrival:null,teleportRevision:0,pursuitSeconds:0,reinforcementsSpawned:0,cruiseThrottle:false,gunner:false,mouseAim:null,turretLocked:false,gunnerLeveling:false,gunnerYawMotion:0,gunnerPitchMotion:0,gunnerZoom:GUNNER.minZoom,aimPitch:0,turretYaw:0,turretHeading:null,turretCentering:false,turboRemaining:0,turboCooldown:0,speed:0,steer:0,time:0,impact:0,status:'running',
-    barrelJam:null,nextWallRamAt:-Infinity,carrierHealth:100,carrierHitAt:-Infinity,transferActive:false,carrierSearch:createCarrierSearch(),dataBeams:createDataBeams(random,world),mcpShield:createMcpShield(world),dataCollected:0,enemyTanks:yield* prepareGroundTanks(random,world,config),health:CLU_HEALTH.max,won:false,crushed:false,killedBy:null,cooldown:0,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,fireWasDown:false,recoil:0,shots:0,kills:0,projectiles:[],events:[],recognizers:createRecognizers(random,world),radio:[]};
+    barrelJam:null,nextWallRamAt:-Infinity,carrierHealth:100,carrierHitAt:-Infinity,transferActive:false,carrierSearch:createCarrierSearch(),dataBeams:createDataBeams(random,world),mcpShield:createMcpShield(world),ioTower:createIoTower(world),wreck:createWreck(world,seed),dataCollected:0,enemyTanks:yield* prepareGroundTanks(random,world,config),health:CLU_HEALTH.max,won:false,crushed:false,killedBy:null,cooldown:0,extraShots:CLU_WEAPON.maxExtraShots,shotRest:0,fireWasDown:false,recoil:0,shots:0,kills:0,projectiles:[],events:[],recognizers:createRecognizers(random,world),radio:[]};
   if(config.aiMode!=='classic'&&config.aiSmallEncounter){run.recognizers=run.recognizers.slice(0,2);run.enemyTanks=run.enemyTanks.filter(e=>e.role==='patrol'&&e.mazeId===0).slice(0,1);if(run.enemyTanks[0])Object.assign(run.enemyTanks[0],{id:100,index:0});}
   // Dead ends of the central labyrinth: dormant tanks and power-ups (dead-ends.js).
   const smallEncounter=config.aiMode!=='classic'&&config.aiSmallEncounter;
@@ -248,6 +250,8 @@ export function step(run,input,dt) {
   if(run.crushed){run.gunnerLeveling=false;run.gunnerYawMotion=0;run.gunnerPitchMotion=0;run.cruiseThrottle=false;input={};run.speed=0;run.steer=0;run.turretCentering=false;run.turboRemaining=0;}
   updateTeleporters(run);updateHearing(run);
   if(run.teleport){input={};run.speed=0;run.steer=0;run.cruiseThrottle=false;run.gunnerYawMotion=0;run.gunnerPitchMotion=0;run.turretCentering=false;run.turretLocked=false;}
+  const skipRising=wreckRising(run)&&!!(input.firePressed||input.takeCraft);
+  if(wreckRising(run)){input={};run.speed=0;run.steer=0;run.cruiseThrottle=false;}
   // Flying a stolen Recognizer (recognizer-pilot.js): the controls are its; the tank waits.
   if(run.pilot&&run.crushed)leaveRecognizer(run);
   // A sleeping tank: by touch from Clu's tank, with Enter from a Recognizer (tank-takeover.js).
@@ -338,9 +342,9 @@ export function step(run,input,dt) {
   }
   if(!holdLodgedTurret(run,input,dt))resolveTurretMotion(run,contactPoseBefore,dt);
   holdOnLift(run);
-  if(pilotInput)flyRecognizer(run,pilotInput,dt);else tryCapture(run);
+  if(wreckRising(run));else if(pilotInput)flyRecognizer(run,pilotInput,dt);else tryCapture(run);
   if(falling)advanceFall(run,dt);else startFall(run);
-  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateBitGuide(run,dt);updateTeleporters(run);updateHearing(run);
+  updateCarrierSearch(run,dt);updateRecognizers(run,dt);updateReinforcements(run,dt);updateGroundTanks(run,dt,moveTank,cannonPose);updateRecognizerCollisions(run,dt);updateRecognizerSwing(run.recognizers,dt);updateMcpShield(run,dt);updateIoTower(run);updateWreck(run,skipRising);updateWeapons(run,input,dt);collectData(run,dt);collectPowerUps(run);updateBitGuide(run,dt);updateTeleporters(run);updateHearing(run);
   if(run.crushed)run.health=0;
   else if(run.health>0&&run.health<maxHealth(run))run.health=Math.min(maxHealth(run),run.health+CLU_HEALTH.max*dt/CLU_HEALTH.rechargeSeconds);
 }

@@ -49,6 +49,9 @@ import { superTankIndices } from '../simulation/super-tank.js';
 import { BOSS_TANK } from '../game/boss-tank.js';
 import { Searchlights } from './searchlights.js';
 import { updateCarrier } from './carrier.js';
+import { Wreck } from './wreck.js';
+import { IoTower } from './io-tower.js';
+import { createCanyonMouth } from './canyon-mouth.js';
 import { SceneryClock } from './scenery-clock.js';
 import { applyCycleOpeningCarrier, CYCLE_OPENING } from './cycle-opening.js';
 import { Breakups } from './breakup.js';
@@ -220,6 +223,9 @@ export class View {
     // The MCP's tower in the big maze's courtyard; the game plays on without it if it fails to load.
     this.mcpTowers = await McpTowers.create(this.scene, map, { trace: tracesTower({ renderer: gpuName(this.renderer.getContext()), userAgent: navigator.userAgent, gentle: startGently() }) }).catch((error) => { console.error('MCP tower', error); return new McpTowers(); });
     this.canyonEscape = await CanyonEscape.create(this.scene, map).catch((error) => { console.error('Canyon escape', error); return new CanyonEscape(); });
+    this.wreck = await Wreck.create(this.scene, map).catch((error) => { console.error('Wrecked Recognizer', error); return new Wreck(); });
+    this.canyonMouth = createCanyonMouth(this.scene, map);
+    this.ioTower = await IoTower.create(this.scene, map, this.world.canyonEnclosure).catch((error) => { console.error('I/O tower', error); return new IoTower(); });
     this.highRoad = createHighRoad(this.scene, map);
     this.powerUps = new PowerUps(this.scene);
     // Without its models Bit is only heard.
@@ -288,8 +294,8 @@ export class View {
       : null;
     await yieldToBrowser();
     this.surfaceImpacts = new SurfaceImpacts(this.scene);
-    this.wallDamage=new MazeWallDamage(this.scene,this.world.slabs,this.world.seams);
-    this.breakups = new Breakups(this.scene, map, physics);
+    this.wallDamage=new MazeWallDamage(this.scene,this.world.slabs,this.world.seams);this.wallDamage.prepare();
+    this.breakups = new Breakups(this.scene, map, physics);this.breakups.sliced=true;
     this.connectMazeOcclusion();
     this.searchlights = new Searchlights(this.scene, this.recognizers.length, undefined, this.map);
     this.carrierLights = new Searchlights(
@@ -480,6 +486,8 @@ export class View {
     // Flying a stolen Recognizer (src/simulation/recognizer-pilot.js): the camera follows it.
     const pilot = run.pilot && !run.crushed ? run.recognizers.find((e) => e.id === run.pilot.id) : null;
     const pilotPose = pilot ? recognizerPose(pilot, previous.recognizers?.find((old) => old.id === pilot.id), alpha) : null;
+    // The wreck's own view (wreck.js) doesn't disturb the camera's.
+    if (this.wreckView) { this.camera.position.copy(this.wreckView.position); this.camera.quaternion.copy(this.wreckView.turn); this.camera.fov = this.wreckView.fov; this.camera.updateProjectionMatrix(); this.wreckView = null; }
     const cameraResult = this.cameraRig.update(run, previous, alpha, dt, mode, {
       x: pilotPose?.x ?? x,
       s: pilotPose?.s ?? s,
@@ -490,6 +498,10 @@ export class View {
       pilotHeight: pilotPose?.y ?? null,
       pilotSpeed: pilot?.pilotSpeed ?? 0,
     });
+    if (run.wreck && mode !== 'ready' && !vrMode.active && !this.cameraRig.freeCamera.active) {
+      const own = { position: this.camera.position.clone(), turn: this.camera.quaternion.clone(), fov: this.camera.fov };
+      if (this.wreck.view(run, this.camera, { position: own.position, look: this.cameraRig.look, pose: pilotPose, yaw: this.cameraRig.pilotYaw })) this.wreckView = own;
+    }
     // The MCP is beaten: its tower comes apart, seen from outside.
     if (mcpBeam(run)?.transferStartedAt != null) this.mcpTowers.prepareFall();
     const falling = mcpFell(run);
@@ -517,6 +529,8 @@ export class View {
       ]);
     this.updateFog(run,x,s,dt,mode,aerialMix,preview);
     if (cutaway) this.scene.fog.density *= .25;
+    this.ioTower.update(run);
+    this.wreck.update(run, this.camera, !preview && run.playerVehicle !== 'cycle', pilot?.own ? pilotPose : null);
     this.dataBeams.update(run, !preview && ['running', 'entering', 'paused'].includes(mode));
     this.mcpTowers.update(this.camera,true,run.mcpShield,run.time,mcpBeam(run));
     this.mcpTowers.fall(this.fallTime,this.cameraRig.reducedMotion);
@@ -645,7 +659,8 @@ export class View {
 
   /** Recognizers, enemy tanks and enemy shots. */
   updateEnemies(run,previous,alpha,preview,dt=0){
-    this.ensureRecognizers(run.recognizers.length);
+    // One more for the wreck's, before Clu gets there.
+    this.ensureRecognizers(run.recognizers.length + (run.wreck && run.wreck.craft == null ? 1 : 0));
     this.recognizers.forEach((c, i) => {
       if (!run.recognizers[i]) {
         c.root.visible = false;
@@ -669,7 +684,11 @@ export class View {
       );
       const boosting = e.piloted ? run.turboRemaining > 0 : e.turbo;
       craft.turboGlow = THREE.MathUtils.damp(craft.turboGlow ?? 0, boosting ? 1 : 0, 5, dt);
+      // A sleeping one's outline is dimmed, as the sleeping tanks' lights are; it brightens as it wakes.
+      craft.setPower(e.dormant ? DORMANT_LOOK.power : e.wokeAt != null ? Math.min(1, DORMANT_LOOK.power + (run.time - e.wokeAt) / DORMANT_LOOK.wakeSeconds) : 1);
       craft.setTurboGlow(craft.turboGlow);
+      // The wreck's is drawn by wreck.js; this one only stands for it in shadows and when it breaks up.
+      if (!!e.own !== !!craft.standIn) { craft.standIn = !!e.own; craft.root.traverse(o => { if (o.isMesh && o.name !== 'recognizer-ground-shadow') o.material.visible = !e.own; }); }
       craft.material.emissive.setRGB(e.hit * 0.65, e.hit * 0.16, e.hit * 0.08);
     });
     // Tanks are drawn by id: the super tank's model is always the last one.

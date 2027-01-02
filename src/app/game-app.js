@@ -4,6 +4,8 @@ import {updateCycleArenaPatrol} from '../simulation/arena-patrol.js';
 import { GamepadController } from './gamepad-controller.js';
 import { vrMode } from '../xr/vr-mode.js';
 import {loadExitRoute} from '../game/exit-route.js';
+import {STORY,passage} from '../game/story.js';
+import {createAlanMessage} from './alan-message.js';
 import {guardGameKey} from './game-keyboard.js';
 import {yieldStartup} from '../loading/yield-startup.js';
 import {markPlay} from '../analytics/mark-play.js';
@@ -31,6 +33,10 @@ import {MenuWarmup} from './menu-warmup.js';
 import {connectionFailure} from '../loading/retry-download.js';
 import {rememberLoadCrash,startGently,recentlyBlocked} from './graphics-crash.js';
 import {createMcpPanel} from '../ui/mcp-panel.js';
+import {CANYON_MOUTH,mouthOf,toCanyonGame} from '../levels/canyon-mouth.js';
+import {pilotedRecognizer} from '../simulation/recognizer-pilot.js';
+import {wayToCanyon} from '../simulation/wreck.js';
+import {CRUSH} from '../simulation/crush.js';
 import {createCanyonPanel} from '../ui/canyon-panel.js';
 import {createHomeTransition} from '../ui/home-transition.js';
 import {preloadBitResources} from './program-preload.js';
@@ -296,7 +302,7 @@ export async function createGameApp() {
     homeTransition.clear();selectGame(game);windowFocused=true;window.focus();
     await start(overlay);await homeTransition.finish();
   }});
-  const canyonPanel=createCanyonPanel({onClose:()=>{homeTransition.clear();$('start-recognizer').focus();}});
+  const canyonPanel=createCanyonPanel({onClose:()=>{homeTransition.clear();if(run.wreck?.reachedAt!=null)returnToProgramSelection();$('start-recognizer').focus();}});
   async function start(directOverlay=null) {
     if(homeTransition.active||mobileBlocked(selectedGame))return;
     if(mode==='ready'&&!endingStage&&selectedGame==='feedback'){feedback.send();return;}
@@ -407,6 +413,7 @@ export async function createGameApp() {
     await audioReady;
   }
   function pause() {
+    if (alanMessage.playing) return;
     if (mode === 'running' || mode === 'entering') {
       pausedFrom = mode;
       if(run.playerVehicle!=='cycle')stopTankTurbo(run);
@@ -1056,6 +1063,7 @@ export async function createGameApp() {
     return mode==='ready'&&endingStage==='credits';
   }
   function returnToProgramSelection(){
+    alanMessage.stop();
     multiplayer?.close();multiplayer=null;
     sound.reset();tribute.reset();victoryPrinter.reset();accessPrinter.reset();
     jev.resetScheduling();autoplay.reset();inputController.clear();releaseMouse();
@@ -1144,6 +1152,39 @@ export async function createGameApp() {
     for(const element of [copy,actions])element.animate([{ opacity: 0 }, { opacity: 1 }], {
       duration: view.cameraRig.reducedMotion ? 0 : 500,
     });
+  }
+  // Alan-1's message at the I/O tower (src/simulation/io-tower.js); the game waits meanwhile.
+  const alanMessage=createAlanMessage({muted:()=>sound.muted,picture:()=>!vrMode.active,ended:()=>{inputController.clear();loop.resetAccumulator();if(mode==='running')sound.resumeMusic();}});
+  function playAlanMessage(){
+    const maze=map.MAZE_INSTANCES.find(m=>m.ioTower);if(!maze||!run.wreck)return;
+    inputController.clear();sound.silence();alanMessage.start(map.toLocal(run.wreck,maze));
+  }
+  // A story game (src/game/story.js): at a stage's end, on to the next one.
+  let passageTime=0;
+  // The canyons' game is made ready behind this one as Clu comes near, and takes over where he is in it.
+  function warmCanyon(){
+    const way=mode==='running'&&run.wreck?.flownAt!=null&&!multiplayer&&!mobileBlocked('recognizer')?wayToCanyon(run):null;
+    if(way&&way.meters<CANYON_MOUTH.warmMeters)canyonPanel.prepare(CANYON_MOUTH.seed);
+    else if(mode==='ready'||run.crushed||way&&way.meters>CANYON_MOUTH.warmMeters*1.3)canyonPanel.forget();
+  }
+  function enterCanyon(){
+    const e=pilotedRecognizer(run);canyonPanel.prepare(CANYON_MOUTH.seed);if(!e||!canyonPanel.ready)return;
+    const state={...toCanyonGame(mouthOf(map),e,e.y-CRUSH.soleHeight),health:e.health/3,view:(view.cameraRig.pilotYaw??e.yaw)-mouthOf(map).angle,held:[...keys]};
+    sound.silence();inputController.clear();releaseMouse();
+    pause();$('paused').hidden=true;canyonPanel.arrive(state);   // last: it takes the keyboard
+  }
+  function updateStory(dt){
+    const next=!multiplayer&&!endingStage&&mode==='running'?passage(run,!!map.spec.story):null;
+    warmCanyon();
+    if(!next||mobileBlocked(STORY.games[next.to])){passageTime=0;return;}
+    if(next.to==='canyons'){enterCanyon();return;}
+    passageTime+=dt;
+    const fade=$('death-fade'),amount=Math.max(0,Math.min(1,1-(next.seconds-passageTime)/STORY.fadeSeconds));
+    fade.hidden=amount===0;fade.style.opacity=String(amount);sound.fadeMusic(amount);
+    if(passageTime<next.seconds)return;
+    passageTime=0;selectGame(STORY.games[next.to]);inputController.clear();releaseMouse();
+    // As after TRY AGAIN: the terminal, then the new game.
+    endingStage='passage';setMode('ready');sound.reset();fade.hidden=true;void start();
   }
   function detachedChoicesVisible(){return mode==='ready'&&endingStage==='detached';}
   function hideDetachedChoices(){document.body.classList.remove('clu-detached');$('detached-actions').hidden=true;}
@@ -1264,7 +1305,7 @@ export async function createGameApp() {
       loop.advance(
         dt,
         background,
-        () => !run.won && (view.cameraRig.cycleOpening===null||!sound.context||sound.cycleSamplesReady) && (mode === 'running' || mode === 'entering'),
+        () => !run.won && !alanMessage.playing && (view.cameraRig.cycleOpening===null||!sound.context||sound.cycleSamplesReady) && (mode === 'running' || mode === 'entering'),
         (fixedStep) => {
           let command = inputController.command(run, {
             mouseLook: view.cameraRig.mouseLook,
@@ -1288,6 +1329,7 @@ export async function createGameApp() {
               }
               else document.body.classList.remove('cycle-intro');
             }
+            if(event.type==='alanMessage')playAlanMessage();
             view.event(event);
             sound.effect(event.type, event);
           }
@@ -1295,15 +1337,17 @@ export async function createGameApp() {
         simulationStepSeconds(run),
       );
     }
+    if(run.ioTower&&mode==='running'&&run.playerVehicle!=='cycle')alanMessage.prepare();
+    alanMessage.update(dt,!vrMode.active&&(document.hidden||!windowFocused));
     playTracker.update({mode,game:selectedGame,run});
-    jev.update(run, !multiplayer && !run.arenaWaiting && !run.won && mode === 'running', autoplay);
+    jev.update(run, !multiplayer && !run.arenaWaiting && !run.won && !alanMessage.playing && mode === 'running', autoplay);
     if (!autoplay.enabled && !multiplayer && !vrMode.active && (document.hidden || !windowFocused)) pause();
-    if (view && mode !== 'error') {syncCycleSpectator();updateDeathTerminal(dt);}
+    if (view && mode !== 'error') {syncCycleSpectator();updateDeathTerminal(dt);updateStory(dt);}
     if (view && mode !== 'error') {
       view.cameraRig.freeCamera.update(dt, keys);
       // The terminal covers the scene: no drawing on ending screens, nor (low power) on the menu outside its transition.
       const sceneHidden=mode==='ready'&&(!!endingStage||lowPowerDevice()&&!homeTransition.active);
-      if ((vrMode.active || !document.hidden) && !sceneHidden) {
+      if ((vrMode.active || !document.hidden) && !sceneHidden && (!alanMessage.covers || vrMode.active)) {
         view.updateAntialiasing(dt,mode==='running'&&!background&&!document.hidden&&windowFocused&&view.cameraRig.opening===null&&view.cameraRig.cycleOpening===null&&!run.arenaWaiting);
         view.render(run, session.previous, mode === 'running'&&!multiplayer ? loop.alpha : 1, dt, mode);
         if((mode==='running'||mode==='entering'&&openingTransition)&&!run.arenaWaiting&&!document.body.classList.contains('cycle-loading'))homeTransition.sceneReady();
@@ -1312,7 +1356,7 @@ export async function createGameApp() {
       carrierDiagnostics?.sample();
       if(multiplayer)sound.cycleOpeningAudio?.updateMaterialization(run.cycleRace,mode==='running');
       else sound.cycleOpeningAudio?.update(sound.cycleOpeningSeconds,mode==='running');
-      sound.update(run, view.camera, mode === 'running'||mode==='entering'&&openingTransition);
+      sound.update(run, view.camera, mode === 'running'&&!alanMessage.playing||mode==='entering'&&openingTransition);
       touchControls?.update({
         visible:run.playerVehicle==='cycle'&&mode==='running'&&!homeTransition.active&&!run.arenaWaiting&&view.cameraRig.cycleOpening===null&&!exitConfirm.open&&!controlsHelpOpen,
         driving:run.cycleRace?.phase==='racing'&&!run.cycleSpectating&&!!run.cycleRace?.cycles[run.cycleRace.playerId]?.alive,
@@ -1426,6 +1470,10 @@ export async function createGameApp() {
         // Straight to the MCP's fall, as if Clu had just taken its data.
         // Not after start(): that waits for sound, which the browser may hold back until a click.
         selectGame('space');void start().catch(error=>{if(!disposed)fail(error.message);});void window.__tron.showMcpFall();
+      }else if(import.meta.env.DEV&&new URLSearchParams(location.search).get('edit')==='1'){
+        // Inside the editor (edit.html).
+        const {startEditMode}=await import('./edit-mode.js');
+        await startEditMode({getView:()=>view,getRun:()=>run,getMode:()=>mode,world:map,begin:()=>{selectGame('space');return start().catch(error=>{if(!disposed)fail(error.message);});},finishOpening,toggleFreeCamera:()=>{homeTransition.clear();toggleInspection();},sound,canvas:$('game')});
       }else if(testCycleStart&&run.cycleRace)void start().catch(error=>{if(!disposed)fail(error.message);});
     } catch (error) {
       console.error(error);
@@ -1466,6 +1514,7 @@ export async function createGameApp() {
     exitConfirm.dispose();
     bitTalk.dispose();clearTimeout(bitLineTimer);
     jev.dispose();
+    alanMessage.dispose();
     loop.dispose();
     touchControls?.dispose();
     tankTouchControls?.dispose();

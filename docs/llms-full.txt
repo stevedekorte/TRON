@@ -3901,6 +3901,14 @@ The longer fold would let a tank drive out from under the player's Recognizer. S
 
 Tests: `tests/unit/leg-fold.test.js`. `tests/browser/attack.mjs` times out waiting for an enemy's stomp, as it already did before this change.
 
+## Cloak, shadows, lift lines and stutter in a fight — January 1, 2027
+
+- [x] **A cloaked Clu is not seen at all**, by Recognizers, tanks or the carrier's searchlights. Before, they saw him within their near range, which for a Recognizer above the walls was 60 m and more; the searchlights ignored the cloak. He can still be heard, and one that saw him before he was cloaked still searches where that was.
+- [x] **A Recognizer's shadow no longer falls through a wall** onto the floor behind it: its shadow map on the floor was drawn without the walls' mask, an exception meant for the carrier. The mask also left out a tenth of the walls, at the maze's far ends; it now covers them all.
+- [x] **Lines through wall tops by the lifts**, from high above: the wall shadows' depth offset by slope is gone (`WALL_SHADOW_DEPTH`).
+- [x] **Stutter when many shots are fired**: only the wall faces that were hit are cut anew (`src/rendering/patched-geometry.js`), and a tank's shards are cut over several frames (`Breakups.work`).
+- [x] Alan's message says to fly over the walls and find the canyon to the west (39 s).
+
 
 ---
 
@@ -6323,7 +6331,7 @@ From the light cycle arena to the MCP in one game, changing vehicles along the w
 
 ## Status
 
-An idea to work towards, from the user (December 30, 2026). Nothing here is built or scheduled, and details are left open on purpose. The separate games stay as they are, open-ended, whatever becomes of this.
+An idea to work towards, from the user (December 30, 2026). A first link is being tried out (see below); the rest is not scheduled, and details are left open on purpose. The separate games stay as they are, open-ended, whatever becomes of this.
 
 ## The journey
 
@@ -6340,6 +6348,19 @@ An idea to work towards, from the user (December 30, 2026). Nothing here is buil
 
 Each ride is won from the enemy, and each opens a kind of country that the last one could not cross.
 
+## The menu chooses where it starts
+
+The user's idea (December 31, 2026): the program menu's entries are the journey's stages. Each starts the game at its stage, and it goes on from there: one who starts with the light cycles can play it all the way through.
+
+First version, local only, with `?story=1` in the address (`src/game/story.js`). Without it the games are as before.
+
+- [x] **Light cycles to the maze**: when the player's team wins a race, or when an escaped cycle reaches the maze.
+- [x] **The maze to the canyons**, at the user's wish flown without a cut (January 1, 2027): Clu drives up to the wrecked Recognizer, a round wall rises about it as about the pit in RECOGNIZER, and it comes together in there as in that game's opening. The wall sinks and he flies it out over the maze. The HUD says how far the canyon is and which way. It begins 330 m beyond the maze's western edge and is the first of RECOGNIZER's own canyons; 170 m in, that game, made ready behind this one, takes over at the same place, heading, speed and view (`src/simulation/wreck.js`, `src/rendering/wreck.js`, `src/levels/canyon-mouth.js`, `src/ui/canyon-panel.js`).
+- [ ] Something to gather before it can be brought back.
+- [ ] Capturing a tank, in place of the cut from cycle to tank.
+- [ ] The canyons' end, and everything after. Until then they go on for ever.
+- [ ] Shots and sight are not stopped by the rubble yet.
+
 ## Bit in the canyons
 
 - Bit appears now and then, flies ahead and leads the Recognizer the right way, most usefully where canyons part. It stays a while and leaves, as in Clu's game: a help, not a constant arrow.
@@ -6347,9 +6368,21 @@ Each ride is won from the enemy, and each opens a kind of country that the last 
 - For this the canyons need somewhere to go: see below.
 - This piece does not depend on the rest. It could come first, in RECOGNIZER as it is.
 
+## Alan-1's message
+
+The user's idea (December 31, 2026), not decided yet: Clu reaches the middle of the maze, an **I/O tower** stands there, and **Alan-1** sends him a message that shows how the MCP can be reached and disabled.
+
+- [x] **The message's pictures**, after the film's (1:07:48 to 1:08:05): the MCP in glowing blue lines spins out of the dark, the view closes in on the point under it where two cones meet, a disc turns flat and slips in there, the beam is gone and all tumbles away. `src/briefing/`, drawn live; local preview `mcp-briefing.html`. Measured from the film's frames; its cutaway to Tron is left out.
+- [x] **His voice**, at the user's wish (January 1, 2027): 39 seconds (`src/briefing/message.js`). Without captions, at the user's wish; `?captions=1` in the preview shows them. First he names the steps: the broken Recognizer in the maze, over the walls to the canyon in the west, along the beam to the MCP. Then the pictures: its shield stops everything, but there is a gap underneath that a disc fits. Made from the user's Alan reference with Runway, 20 credits; masters in `assets/source/audio/alan-briefing`. If the journey's steps change, only its first line has to be made again.
+- [x] **Pictures for the steps too**, at the user's wish (January 1, 2027): the I/O tower with the message coming down its beam; a dive over the game's own maze, a lit way from its middle to the wreck; the Recognizer coming together; a flight through one of RECOGNIZER's canyons; the solar sailer on its beam over the sea, between smooth rounded peaks where it goes by the camera and off towards craggy ones, after the film (1:11:38 to 1:11:42), and so to the MCP; both fly at their speeds in the game (`src/briefing/journey.js`, `journey-lines.js`). Clean outlines with their backs hidden; the lines in the MCP's color and thickness, both at the user's wish. `?plain=1` in the preview leaves them out.
+- [x] **In the game** (January 1, 2027, at the user's wish in every game of CLU, not only with `?story=1`): the I/O tower stands in the middle of the maze, 144 m tall, in the colors of the maze's walls and of their edges, with a faint glow, its beam plain red until Clu comes near, its beam going up over the walls; what is solid of it is its foot (`src/levels/io-tower.js`). Light comes down the beam until Clu is within 105 m; then the message plays and the game waits (`src/simulation/io-tower.js`, `src/app/alan-message.js`). Enter, Space, Escape, a click or a tap goes past it. In VR only the voice is heard so far.
+- [x] **The wrecked Recognizer lies elsewhere**, in one of the maze's six largest clearings, another from game to game (`WRECK_SITES` in `labyrinth-maze.js`). The message shows that game's own way to it. Bit leads to the tower first and then to the wreck. Finding the wreck without the message is allowed.
+- [x] The MCP's tower, shield, inside and explosion are kept as they are, at the user's wish: the MCP will stand in a different place, not chosen yet. Until then `?mcp=1` has it in the maze's middle as before, and CLU has no MCP to defeat: it ends at the wreck, which leads on to the canyons.
+- [ ] What stands at the canyons' end then, as the I/O tower was planned for there (below). It could be a second one, as the film has several beams, or only the sailer's dock.
+
 ## The wrecked Recognizer
 
-Agreed (December 30, 2026): it takes the MCP's place at the center of Clu's maze. In the film (0:52:30 to 0:55:30) Flynn finds one in ruins, among fallen blocks, and it comes together again round him.
+Agreed (December 30, 2026): it takes the MCP's place in Clu's maze; since January 1, 2027 not at its center, where the I/O tower stands, but in one of the large clearings (above). In the film (0:52:30 to 0:55:30) Flynn finds one in ruins, among fallen blocks, and it comes together again round him.
 
 - It lies in pieces. Something has to be gathered to bring it back: energy or missing parts, in different places each game.
 - The player leaves the tank and climbs in. RECOGNIZER's opening, where it assembles itself, plays with its music. It can also hide the change from one game's world to the other.
@@ -6508,7 +6541,6 @@ Each step is worth having without the next.
 - **One map or a few.** A continuous world, or short passages such as a tunnel or the sailer's beam that hide the change from one to the next.
 - **Losing.** Where one starts again after being destroyed: at the last vehicle captured, perhaps.
 - **How long it takes**, and whether progress is kept between visits.
-- **The choice to play a part by itself.** Suggested: yes, from the menu, as now.
 - **The word "sailer"** on screen: the film's spelling is Solar Sailer.
 
 

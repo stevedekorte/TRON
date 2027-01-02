@@ -1,3 +1,5 @@
+import {shaftFaces} from '../levels/high-road.js';
+import {canyonGround} from '../levels/canyon-mouth.js';
 import {shadeMazeEdges} from './maze-edge-shadows.js';
 import {applyWallSelfShade,patchWallSelfShadeShader} from './wall-self-shade.js';
 import {MAZE_SHADOW_STYLE} from './maze-shadow-style.js';
@@ -16,6 +18,21 @@ export const WALL_FACE_TONE=new THREE.Color(0x111423).toArray();
 export function distantFog(shader,falloff=200){
   shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>',THREE.ShaderChunk.fog_fragment.replace('fogDensity * fogDensity * vFogDepth * vFogDepth', 'fogDensity * fogDensity * readableDepth * readableDepth').replace('#ifdef FOG_EXP2', `#ifdef FOG_EXP2\n float readableDepth = vFogDepth <= 250. ? vFogDepth : 250. + ${falloff.toFixed(1)} * (1. - exp(-(vFogDepth - 250.) / ${falloff.toFixed(1)}));`));
 }
+export const WALL_ROOF_TONE=[.035,.075,.19];
+/** The walls' broad washes and their readable far silhouettes. `point`: a vertex's place in the world, in GLSL. */
+export function tintMazeWall(shader,canyonEnclosure,point='position'){
+  shader.uniforms.canyonEnclosure=canyonEnclosure;
+  shader.vertexShader='varying vec3 vSlab;\n'+shader.vertexShader;
+  shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSlab='+point+';');
+  shader.fragmentShader='varying vec3 vSlab; uniform float canyonEnclosure;\n'+shader.fragmentShader;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    // Continuous broad washes across joined cells, never a tile-by-tile tint.
+    float wash=.85+.15*sin(vSlab.x*.002-vSlab.z*.003);
+    diffuseColor.rgb*=wash;
+    // Lift far silhouettes gradually, without altering nearby surface colors.
+    float distantReadability=smoothstep(350.,1600.,distance(cameraPosition.xz,vSlab.xz));
+    diffuseColor.rgb+=vec3(.005,.012,.028)*distantReadability*(1.-canyonEnclosure);`);
+}
 export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   const {MAZE_INSTANCES,WALLS,WALL_HEIGHT,HALF,FLOOR_HALF,BASIS}=world;
   // A lift (high-road.js) covers the faces of the notch it stands in, but not when it is down.
@@ -27,7 +44,7 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
     if(w.hidden)continue;
     shadowId++;
     const h=WALL_HEIGHT;
-    const roof=[.035,.075,.19];
+    const roof=WALL_ROOF_TONE;
     for(const tri of w.triangles||THREE.ShapeUtils.triangulateShape(w.points.map(p=>new THREE.Vector2(p.x,p.s)),[]).map(t=>t.map(i=>({a:w.points[i]}))))for(const p of tri.map(e=>e.a)){positions.push(p.x,h,-p.s);colors.push(...roof);shadowIds.push(shadowId);}
     for(const edge of w.edges) {
       const {a,b,nx,ns}=edge;
@@ -74,8 +91,8 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
       const k=key(point),list=corners.get(k)||[];list.push({point,nx,ns,shadowId});corners.set(k,list);
     }
   }
-  const canyonFaces=faces.filter(face=>{const gap=wallFaceGap(face,MAZE_INSTANCES);return !exteriorWallFace(face,MAZE_INSTANCES,gap)&&gap>=MAZE_WALL_PATTERN.minimumDecoratedGapMeters;});
-  const reliefPatches=appendWallPattern({faces:canyonFaces,damageFaces,height:WALL_HEIGHT,quad,wallTone:WALL_FACE_TONE,roofTone:[.035,.075,.19]});
+  const inShaft=shaftFaces(world),canyonFaces=faces.filter(face=>{if(inShaft(face))return false;const gap=wallFaceGap(face,MAZE_INSTANCES);return !exteriorWallFace(face,MAZE_INSTANCES,gap)&&gap>=MAZE_WALL_PATTERN.minimumDecoratedGapMeters;});
+  const reliefPatches=appendWallPattern({faces:canyonFaces,damageFaces,height:WALL_HEIGHT,quad,wallTone:WALL_FACE_TONE,roofTone:WALL_ROOF_TONE});
 
   appendWallPatternEdges(damageFaces,line);
 
@@ -114,20 +131,11 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
   slabMaterial.onBeforeCompile=shader=>{
     patchWallSelfShadeShader(shader);
     distantFog(shader,120);
-    shader.uniforms.canyonEnclosure=canyonEnclosure;
-    shader.vertexShader='varying vec3 vSlab;\n'+shader.vertexShader;
-    shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvSlab=position;');
-    shader.fragmentShader='varying vec3 vSlab; uniform float canyonEnclosure;\n'+shader.fragmentShader;
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      // Continuous broad washes across joined cells, never a tile-by-tile tint.
-      float wash=.85+.15*sin(vSlab.x*.002-vSlab.z*.003);
-      diffuseColor.rgb*=wash;
-      // Lift far silhouettes gradually, without altering nearby surface colors.
-      float distantReadability=smoothstep(350.,1600.,distance(cameraPosition.xz,vSlab.xz));
-      diffuseColor.rgb+=vec3(.005,.012,.028)*distantReadability*(1.-canyonEnclosure);`);
+    tintMazeWall(shader,canyonEnclosure);
   };
   const slabs=new THREE.Mesh(geometry,slabMaterial);slabs.userData.damageFaces=damageFaces;slabs.userData.reliefPatches=reliefPatches;slabs.userData.shadowPositions=shadowPositions;slabs.userData.shadowIds=casterShadowIds;scene.add(slabs);
   const aerialView={value:0};
+  const ground=canyonGround(world),canyonFloor={value:ground?new THREE.Vector4(ground.x,-ground.s,ground.halfX,ground.halfS):new THREE.Vector4()};   // the canyon outside the maze has its own floor
   const arenaFootprint={value:new THREE.Vector3(arena?.position.x??0,arena?.position.z??0,arena?466:0)};
   // Optional extra rectangles (centre x/z, half extents) for development studies.
   const studyFootprint={value:[new THREE.Vector4(0,0,0,0),new THREE.Vector4(0,0,0,0)]};
@@ -139,9 +147,9 @@ export function createWorld(scene,world=DEFAULT_WORLD,arena=null) {
     distantFog(shader);
     shader.uniforms.aerialView=aerialView;
     {
-      shader.uniforms.arenaFootprint=arenaFootprint;shader.uniforms.studyFootprint=studyFootprint;shader.uniforms.canyonPit=canyonPit;
-      shader.fragmentShader='uniform vec3 arenaFootprint;\nuniform vec4 studyFootprint[2];\nuniform vec4 canyonPit;\n'+shader.fragmentShader;
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))||all(lessThan(abs(vGround.xz-studyFootprint[0].xy),studyFootprint[0].zw))||all(lessThan(abs(vGround.xz-studyFootprint[1].xy),studyFootprint[1].zw))||all(lessThan(abs(vGround.xz-canyonPit.xy),canyonPit.zw))) discard;');
+      shader.uniforms.arenaFootprint=arenaFootprint;shader.uniforms.studyFootprint=studyFootprint;shader.uniforms.canyonPit=canyonPit;shader.uniforms.canyonFloor=canyonFloor;
+      shader.fragmentShader='uniform vec3 arenaFootprint;\nuniform vec4 studyFootprint[2];\nuniform vec4 canyonPit;\nuniform vec4 canyonFloor;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n if(all(lessThan(abs(vGround.xz-canyonFloor.xy),canyonFloor.zw)))discard;\n if(all(lessThan(abs(vGround.xz-arenaFootprint.xy),vec2(arenaFootprint.z)))||all(lessThan(abs(vGround.xz-studyFootprint[0].xy),studyFootprint[0].zw))||all(lessThan(abs(vGround.xz-studyFootprint[1].xy),studyFootprint[1].zw))||all(lessThan(abs(vGround.xz-canyonPit.xy),canyonPit.zw))) discard;');
     }
     shader.uniforms.floorHighTint={value:new THREE.Color(0x233560)};
     shader.vertexShader='varying vec3 vGround;\n'+shader.vertexShader;

@@ -6,6 +6,7 @@ import {CARRIER,carrierFor} from '../game/carrier.js';
 export const DATA_BEAM={radius:7,ringRadius:8.5,ringPanels:16,ringPanelGap:.2,ringPanelOpacity:.16,ringEdgeOpacity:.55,ringEdgeWidth:.035,height:100000,wallClearance:20,stopSpeed:.3,buildSeconds:1.5/3,holdSeconds:11,retractSeconds:3.5/3,get transferSeconds(){return this.buildSeconds+this.holdSeconds+this.retractSeconds;},blastEnabled:false,blastSeconds:4,blastRadius:MAZE_LENGTH/2,carrierDamage:25};
 export function createDataBeams(random,world=DEFAULT_WORLD){
  const {MAZE_INSTANCES,MAZE_LENGTH,OPEN_CELLS,freePosition}=world;
+ if(MAZE_INSTANCES.some(m=>m.ioTower))return [];   // this maze ends at the wreck (wreck.js)
  const used=new Set();
  return MAZE_INSTANCES.map(m=>{
   const candidates=OPEN_CELLS.filter(p=>p.mazeId===m.id&&Math.hypot(p.x-m.x,p.s-m.s)<MAZE_LENGTH*.28&&freePosition(p.x,p.s,DATA_BEAM.wallClearance)&&!used.has(`${p.c},${p.r}`));

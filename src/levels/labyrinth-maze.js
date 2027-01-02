@@ -2,6 +2,7 @@ import {createOutlineMaze} from './outline-maze.js';
 import {cutNotches} from './high-road.js';
 import {POCKETS} from './pockets.js';
 import {SHAPES as TRACED,BLUEPRINT_SIZE,METERS_PER_PIXEL} from './labyrinth-outlines.js';
+import {towerWalls,beamPoint,MAZE_TOWER} from './io-tower.js';
 import {MCP_TOWER_COLLISION} from './mcp-tower-collision.js';
 import {MCP_TOWER_SCALE,MCP_PLINTH,plinthWalls,plinthHeight,plinthGroundHit,plinthNormal} from './mcp-plinth-ground.js';
 // The two closed rooms were traced a pixel askew: square, so that a lift fits a side of theirs (high-road.js).
@@ -30,10 +31,15 @@ const towerPixel=([x,z])=>[COURTYARD_PIXEL[0]+x/METERS_PER_PIXEL,COURTYARD_PIXEL
 const padOutline=({x,z,width,depth})=>[[x-width/2,z-depth/2],[x+width/2,z-depth/2],[x+width/2,z+depth/2],[x-width/2,z+depth/2]];
 const TOWER_FOOTPRINT=[...plinthWalls().map(({outline,height})=>({hidden:true,height,outline:outline.map(towerPixel)})),
  {hidden:true,height:SHUTTLE_PAD.height,outline:padOutline(SHUTTLE_PAD).map(towerPixel)}];
-const mazeOf=shapes=>createOutlineMaze({shapes:[...shapes,...TOWER_FOOTPRINT],size:BLUEPRINT_SIZE,metersPerPixel:METERS_PER_PIXEL,gridSize:144});
+// In Clu's game the film's I/O tower stands there instead, its beam's foot in the very middle; and a wrecked
+// Recognizer lies in one of the large clearings, another each game (src/simulation/wreck.js). Labyrinth's own m.
+export const IO_TOWER_OFFSET=beamPoint(0)[2]*MAZE_TOWER.meters;
+const IO_FOOTPRINT=towerWalls().map(({outline,height})=>({hidden:true,height,outline:outline.map(([x,z])=>towerPixel([x,z-IO_TOWER_OFFSET]))}));
+export const WRECK_SITES=Object.freeze([[-977,-109],[-642,566],[867,843],[901,-505],[816,97],[-1031,149]].map(([x,s])=>Object.freeze({x,s})));
+const mazeOf=(shapes,ioTower=false)=>createOutlineMaze({shapes:[...shapes,...ioTower?IO_FOOTPRINT:TOWER_FOOTPRINT],size:BLUEPRINT_SIZE,metersPerPixel:METERS_PER_PIXEL,gridSize:144});
 export const {WALL_HEIGHT,HALF,FLOOR_HALF,SIZE,CELL,BASIS,gridToWorld,worldToGrid,pixelToWorld,cellAt,cellCenter,WALLS,insideWall,nearbyWalls,wallAt,closestWallPoint,freePosition,GRID,solidCell,OPEN_CELLS,wallIntersection,lineOfSight}=mazeOf(SHAPES);
 /** This maze with pieces cut out of its walls (the lifts of high-road.js): what to use in place of the exports above. */
-export const withNotches=rects=>mazeOf(cutNotches(SHAPES,rects,({x,s})=>[BLUEPRINT_SIZE[0]/2+x/METERS_PER_PIXEL,BLUEPRINT_SIZE[1]/2-s/METERS_PER_PIXEL]));
+export const withNotches=(rects,ioTower=false)=>mazeOf(cutNotches(SHAPES,rects,({x,s})=>[BLUEPRINT_SIZE[0]/2+x/METERS_PER_PIXEL,BLUEPRINT_SIZE[1]/2-s/METERS_PER_PIXEL]),ioTower);
 
 export const COURTYARD_CENTER=pixelToWorld(COURTYARD_PIXEL);
 // Where CLU stops to transfer data: in the tower's beam, inside the chamber.

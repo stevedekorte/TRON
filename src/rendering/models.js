@@ -204,8 +204,10 @@ export function createRecognizer(template, {tintColor=RECOGNIZER_TINTS.black,eye
   setTintColor(tintColor);
   // Turbo: the outline burns brighter, 0 to 1.
   const trim=[...materials.values()].filter(m=>m.name!=='Base').map(m=>({m,base:m.emissiveIntensity}));
-  const setTurboGlow=glow=>{for(const {m,base} of trim)m.emissiveIntensity=base*(1+RECOGNIZER_TURBO_GLOW*glow);};
-  return {root,material,legs,pose,setTintColor,setTurboGlow,...eye};
+  // Its power, 0 to 1: less while it sleeps.
+  let power=1;const setPower=value=>{power=value;};
+  const setTurboGlow=glow=>{for(const {m,base} of trim)m.emissiveIntensity=base*power*(1+RECOGNIZER_TURBO_GLOW*glow);};
+  return {root,material,legs,pose,setTintColor,setTurboGlow,setPower,...eye};
 }
 
 // Release a completed sibling load if the other file fails.

@@ -24,6 +24,9 @@ export const MCP_SHIELD=Object.freeze({
  tileWidth:TILE_WIDTH,
  plateArc:2*Math.atan(TILE_WIDTH/2/TILE_RADIUS),   // each plate, 29.3°; the gaps are about 15 cm
  innerRadius:11,thickness:.6,bottom:2.1,top:7.1,
+ // A shell is no point: one passing this close above or below a plate hits it. The super tank's
+ // barrels are level at 1.95 m, just under the plates, and its shells all slipped through.
+ shellRadius:.4,
  plateHits:1,
  // Darts. The film's ring peaks near 12.6 rad/s and stops at about 50 rad/s².
  maxSpin:12.6,spinAcceleration:50,   // rad/s, rad/s²
@@ -108,12 +111,12 @@ export function shieldImpact(shield,a,b){
   const disc=B*B-4*A*(C0-radius*radius);if(disc<0)continue;
   for(const sign of [-1,1]){
    const t=(-B+sign*Math.sqrt(disc))/(2*A),y=a.y+dy*t;
-   if(t<0||t>1||y<S.bottom||y>S.top)continue;
+   if(t<0||t>1||y<S.bottom-S.shellRadius||y>S.top+S.shellRadius)continue;
    const index=plateAt(shield,Math.atan2(p.x+dx*t,p.z+dz*t));
    if(index>=0&&shield.plates[index].alive)consider(t,index);
   }
  }
- const inRing=(x,z,y)=>{const r=Math.hypot(x,z);return r>=S.innerRadius&&r<=S.innerRadius+S.thickness&&y>=S.bottom&&y<=S.top;};
+ const inRing=(x,z,y)=>{const r=Math.hypot(x,z);return r>=S.innerRadius&&r<=S.innerRadius+S.thickness&&y>=S.bottom-S.shellRadius&&y<=S.top+S.shellRadius;};
  if(inRing(q.x,q.z,b.y)){const index=plateAt(shield,Math.atan2(q.x,q.z));if(index>=0&&shield.plates[index].alive)consider(1,index);}
  return first;
 }

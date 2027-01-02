@@ -22,7 +22,7 @@ test('labyrinth placement remains reproducible after other seeds use the world',
 });
 
 test('every labyrinth spawn connects to the beam through independently recorded clear segments',()=>{
- const {world}=browserScenario({search:'?layoutSeed=1982',pathname:'/'});
+ const {world}=browserScenario({search:'?layoutSeed=1982&mcp=1',pathname:'/'});
  const edges=new Map(),intersection=world.wallIntersection;
  const key=p=>`${p.x.toFixed(6)},${p.s.toFixed(6)}`;
  world.wallIntersection=(a,b,...options)=>{

@@ -42,8 +42,9 @@ function knifeCut(surface,seeds,parts,cut){
   for(const [name,a] of attributes){const out=bucket.data[name],size=a.itemSize,array=a.array;for(let k=first*size,end=(first+3)*size;k<end;k++)out.push(array[k]);}
   bucket.count+=3;
  };
- for(const tri of surface.triangles){
-  const i=tri.i;
+ const triangles=surface.triangles,total=triangles?.length??position.count/3;
+ for(let t=0;t<total;t++){
+  const tri=triangles?.[t],i=tri?tri.i:t*3;
   if(!cut){copy(buckets[home(tri.center.x,tri.center.y,tri.center.z)],i);continue;}
   const h0=home(P[i*3],P[i*3+1],P[i*3+2]),h1=home(P[i*3+3],P[i*3+4],P[i*3+5]),h2=home(P[i*3+6],P[i*3+7],P[i*3+8]);
   // Cells are convex: a triangle whose corners share a cell lies wholly inside it.
@@ -118,17 +119,19 @@ const BREAKUP_SEAM_ANGLE_DEGREES=40;
 // Edges shared by two faces that meet at more than `angle` degrees. Unlike
 // EdgesGeometry, a shard's open (cut) boundary is left out.
 function hardEdges(geometry,angle){
- const p=geometry.attributes.position,key=i=>`${Math.round(p.getX(i)*1e3)},${Math.round(p.getY(i)*1e3)},${Math.round(p.getZ(i)*1e3)}`;
- const limit=Math.cos(THREE.MathUtils.degToRad(angle)),faces=new Map(),out=[];
- const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),normal=new THREE.Vector3();
- for(let i=0;i+2<p.count;i+=3){
-  a.fromBufferAttribute(p,i);b.fromBufferAttribute(p,i+1);c.fromBufferAttribute(p,i+2);
-  normal.subVectors(c,b).cross(a.clone().sub(b));if(normal.lengthSq()<1e-12)continue;normal.normalize();
-  const keys=[key(i),key(i+1),key(i+2)];
+ const p=geometry.attributes.position.array,count=p.length/9|0,limit=Math.cos(THREE.MathUtils.degToRad(angle));
+ // Places a millimetre apart or less are one: each has a number.
+ const places=new Map(),at=i=>{const k=((Math.round(p[i]*1e3)+65536)*131072+Math.round(p[i+1]*1e3)+65536)*131072+Math.round(p[i+2]*1e3)+65536;let n=places.get(k);if(n===undefined)places.set(k,n=places.size);return n;};
+ const faces=new Map(),normals=new Float32Array(count*3),corners=[0,0,0],out=[];
+ for(let t=0;t<count;t++){
+  const i=t*9,ax=p[i]-p[i+3],ay=p[i+1]-p[i+4],az=p[i+2]-p[i+5],cx=p[i+6]-p[i+3],cy=p[i+7]-p[i+4],cz=p[i+8]-p[i+5];
+  const x=cy*az-cz*ay,y=cz*ax-cx*az,z=cx*ay-cy*ax,l2=x*x+y*y+z*z;if(l2<1e-12)continue;
+  const l=Math.sqrt(l2),n=t*3;normals[n]=x/l;normals[n+1]=y/l;normals[n+2]=z/l;
+  for(let j=0;j<3;j++)corners[j]=at(i+j*3);
   for(let j=0;j<3;j++){
-   const k0=keys[j],k1=keys[(j+1)%3],edge=k0<k1?`${k0}|${k1}`:`${k1}|${k0}`,other=faces.get(edge);
-   if(!other){faces.set(edge,{normal:normal.clone(),i0:i+j,i1:i+(j+1)%3});continue;}
-   if(other.normal.dot(normal)<=limit)for(const v of [i+j,i+(j+1)%3])out.push(p.getX(v),p.getY(v),p.getZ(v));
+   const a=corners[j],b=corners[(j+1)%3],edge=a<b?a*1048576+b:b*1048576+a,other=faces.get(edge);
+   if(other===undefined){faces.set(edge,n);continue;}
+   if(normals[other]*normals[n]+normals[other+1]*normals[n+1]+normals[other+2]*normals[n+2]<=limit)for(const v of [i+j*3,i+(j+1)%3*3])out.push(p[v],p[v+1],p[v+2]);
    faces.delete(edge);
   }
  }
@@ -138,9 +141,22 @@ function hardEdges(geometry,angle){
 
 // Recognizers detach as intact blocks; tanks retain their fractured impact effect.
 // Preserve posed surfaces and trim, with fresh impulses for each explosion.
+const CUT_MILLISECONDS=6;   // a frame, while a tank is cut into its shards
 export class Breakups {
- constructor(scene,world=DEFAULT_WORLD,physics=null){const {nearbyWalls}=world;this.scene=scene;this.bursts=[];this.ownsPhysics=!physics;this.physics=physics||new DebrisPhysics(nearbyWalls);}
+ constructor(scene,world=DEFAULT_WORLD,physics=null){const {nearbyWalls}=world;this.scene=scene;this.bursts=[];this.jobs=[];this.ownsPhysics=!physics;this.physics=physics||new DebrisPhysics(nearbyWalls);}
+ /** `sliced`: a tank's cutting is spread over the next frames (update), with the tank as it was in its place till then. */
  spawn(craft,event){
+  const steps=this.cut(craft,event);let step=steps.next();
+  if(step.done)return;
+  if(this.sliced){this.jobs.push({steps,...step.value,age:0});return;}
+  while(!step.done)step=steps.next();
+ }
+ /** Goes on with the cutting for about `ms`; a job's first step gave the tank standing in. */
+ work(ms){
+  const end=performance.now()+ms;
+  while(this.jobs.length&&performance.now()<end){const [job]=this.jobs;if(!job.steps.next(job.age).done)continue;this.jobs.shift();}
+ }
+ *cut(craft,event){
   const motion=BREAKUP_MOTION[['tank','enemyTank'].includes(event.subject)?'tank':'recognizer'];
   const fracture=motion===BREAKUP_MOTION.tank;
   if(this.bursts.length>=5)this.remove(this.bursts[0]);
@@ -148,18 +164,27 @@ export class Breakups {
   const at=fracture?event:swungPosition({...event,roll:craft.root.rotation.z});
   craft.root.position.set(at.x,at.y,-at.s);craft.root.rotation.y=event.yaw;
   craft.pose?.(event.fold);craft.root.updateMatrixWorld(true);
-  const surfaces=[],centers=[];
   const impact=new THREE.Vector3(event.hit?.x??event.x,event.hit?.y??event.y,event.hit?.z??-event.s);
+  // The cutting works on a copy, as the craft itself may be elsewhere by the next frame.
+  let root=craft.root;
+  if(fracture){root=craft.root.clone(true);root.visible=true;root.userData.breakupStand=true;this.scene.add(root);root.updateMatrixWorld(true);}
+  const flash=new THREE.Mesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:new THREE.Color(5,4.4,1.7),transparent:true,depthWrite:false}));
+  flash.position.copy(impact);this.scene.add(flash);let age=0;
+  if(fracture)yield {stand:root,flash};
+  const surfaces=[],centers=[];
   let hitPart='body',nearestDistance=Infinity;
   const triangle=new THREE.Triangle(),closest=new THREE.Vector3();
-  craft.root.traverse(mesh=>{
-   if(!mesh.isMesh||mesh.userData.breakupExclude)return;
+  const meshes=[];root.traverse(mesh=>{if(mesh.isMesh)meshes.push(mesh);});
+  for(const mesh of meshes){
+   if(mesh.userData.breakupExclude||mesh.material.visible===false&&fracture)continue;
    let part=['tank','enemyTank'].includes(event.subject)?'tank':'body';
-   for(let parent=mesh.parent;parent&&parent!==craft.root;parent=parent.parent){
+   for(let parent=mesh.parent;parent&&parent!==root;parent=parent.parent){
     if(parent.name==='left-leg'||parent.name==='right-leg'){part=parent.name;break;}
    }
    const geometry=mesh.geometry.index?mesh.geometry.toNonIndexed():mesh.geometry.clone();
    geometry.applyMatrix4(mesh.matrixWorld);
+   // A tank is all one part: nothing to look for triangle by triangle.
+   if(fracture&&part==='tank'){surfaces.push({geometry,triangles:null,material:mesh.material,part});hitPart=part;yield;continue;}
    const position=geometry.attributes.position,sections=new Map();
    const local=mesh.geometry.attributes.position;
    for(let i=0;i<position.count;i+=3){
@@ -184,14 +209,22 @@ export class Breakups {
     if(distance<nearestDistance){nearestDistance=distance;hitPart=section;}
    }
    for(const [section,triangles] of sections)surfaces.push({geometry,triangles,material:mesh.material,part:section});
-  });
-  if(!centers.length)return;
-  const struck=centers.filter(c=>c.part===hitPart).map(c=>c.center);
-  const seeds=fracture?[struck[Math.floor(Math.random()*struck.length)].clone()]:[],count=fracture?8+Math.floor(Math.random()*6):0;
+  }
+  const total=surfaces.reduce((n,{geometry})=>n+geometry.attributes.position.count/3,0);
+  if(fracture?!total:!centers.length){if(fracture)this.scene.remove(root);this.scene.remove(flash);return;}
+  /** The middle of any one triangle of the tank. */
+  const anyCenter=()=>{
+   let t=Math.floor(Math.random()*total);
+   for(const {geometry:{attributes:{position:p}}} of surfaces){
+    if(t>=p.count/3){t-=p.count/3;continue;}
+    const a=p.array,i=t*9;return new THREE.Vector3((a[i]+a[i+3]+a[i+6])/3,(a[i+1]+a[i+4]+a[i+7])/3,(a[i+2]+a[i+5]+a[i+8])/3);
+   }
+  };
+  const seeds=fracture?[anyCenter()]:[],count=fracture?8+Math.floor(Math.random()*6):0;
   for(let n=1;n<count;n++){
    let best=null,score=-1;
    for(let j=0;j<80;j++){
-    const c=struck[Math.floor(Math.random()*struck.length)];
+    const c=anyCenter();
     const d=Math.min(...seeds.map(s=>s.distanceToSquared(c)))*(.6+Math.random()*.8);
     if(d>score){score=d;best=c;}
    }
@@ -204,16 +237,19 @@ export class Breakups {
    for(const point of points)center.add(point.center);
    seeds.push(center.divideScalar(points.length));parts.push(part);
   }
-  const groups=seeds.map(seed=>{const group=new THREE.Group();group.position.copy(seed);this.scene.add(group);return group;});
-  const materials=[];
+  const groups=seeds.map(seed=>{const group=new THREE.Group();group.position.copy(seed);return group;});
+  const materials=[],copies=new Map();
   const cellCuts=[];
   for(const surface of surfaces){
    const buckets=knifeCut(surface,seeds,parts,fracture&&surface.part===hitPart);
    buckets.forEach((bucket,i)=>{for(const [j,segments] of Object.entries(bucket.planeCuts))((cellCuts[i]??={})[j]??=[]).push(...segments);});
-   const material=surface.material.clone();material.transparent=true;material.side=THREE.DoubleSide;
-   // Do not bake the final damage flash into every falling fragment.
-   if(material.name==='Base')material.emissive.setHex(0x000000);
-   materials.push(material);
+   let material=copies.get(surface.material);
+   if(!material){
+    material=surface.material.clone();material.transparent=true;material.side=THREE.DoubleSide;material.visible=true;
+    // Do not bake the final damage flash into every falling fragment.
+    if(material.name==='Base')material.emissive.setHex(0x000000);
+    copies.set(surface.material,material);materials.push(material);
+   }
    buckets.forEach((bucket,index)=>{
     if(!bucket.count)return;
     const geometry=new THREE.BufferGeometry();
@@ -224,7 +260,7 @@ export class Breakups {
     if(bucket.cuts.length){const cuts=new THREE.BufferGeometry();cuts.setAttribute('position',new THREE.Float32BufferAttribute(bucket.cuts,3));cuts.translate(-seed.x,-seed.y,-seed.z);mesh.userData.knifeCuts=cuts;}
     groups[index].add(mesh);
    });
-
+   if(fracture)yield;
   }
   for(const geometry of new Set(surfaces.map(s=>s.geometry)))geometry.dispose();
   // Fill each knife cut so the shards read as solid: the cut faces in the hull's
@@ -261,6 +297,7 @@ export class Breakups {
     if(edges)mesh.add(new THREE.LineSegments(edges,seamMaterial(mesh.material)));
     // The knife's straight cuts through the paint.
     if(mesh.userData.knifeCuts)mesh.add(new THREE.LineSegments(mesh.userData.knifeCuts,seamMaterial(mesh.material)));
+    age=(yield)??age;
    }
   }
   const groundShadow=new THREE.ShaderMaterial({
@@ -295,15 +332,17 @@ export class Breakups {
    const lift=fracture?motion.lift+Math.random()*motion.liftVariation:0;
    return {group,part:parts[index],fragmented,harmless:!!motion.harmless,inheritedVelocity:inheritedVelocity.clone(),velocity:direction.multiplyScalar(impulse).add(inheritedVelocity).add(new THREE.Vector3(0,lift,0)),spin,delay};
   });
+  if(fracture)this.scene.remove(root);
+  for(const group of groups)this.scene.add(group);
   for(const piece of pieces)this.physics.add(piece);
   while(this.bursts.length&&this.bursts.reduce((n,b)=>n+b.pieces.length,0)+pieces.length>DEBRIS_PHYSICS.maxPieces)this.remove(this.bursts[0]);
-  const flash=new THREE.Mesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:new THREE.Color(5,4.4,1.7),transparent:true,depthWrite:false}));
-  flash.position.copy(impact);this.scene.add(flash);
   const optical=motion===BREAKUP_MOTION.recognizer?createBlast(impact):null;
   if(optical)this.scene.add(optical.mesh,optical.sparks);
-  this.bursts.push({pieces,materials,groundShadow,flash,optical,hitPart,motion,subject:event.subject||'recognizer',age:0,life:motion.life+Math.random()*motion.lifeVariation});
+  this.bursts.push({pieces,materials,groundShadow,flash,optical,hitPart,motion,subject:event.subject||'recognizer',age,life:motion.life+Math.random()*motion.lifeVariation});
  }
  update(dt){
+  for(const job of this.jobs){job.age+=dt;const gone=Math.min(1,job.age/BREAKUP_MOTION.tank.flash);job.flash.scale.setScalar(1+gone*5);job.flash.material.opacity=1-gone;}
+  this.work(CUT_MILLISECONDS);
   if(this.ownsPhysics)this.physics.update(dt);
   for(const burst of [...this.bursts]){
    burst.age+=dt;
@@ -323,6 +362,6 @@ export class Breakups {
   if(burst.optical){this.scene.remove(burst.optical.mesh,burst.optical.sparks);burst.optical.dispose();}
   this.bursts=this.bursts.filter(b=>b!==burst);
  }
- clear(){for(const burst of [...this.bursts])this.remove(burst);this.physics.clear();}
+ clear(){for(const {stand,flash} of this.jobs){this.scene.remove(stand,flash);flash.geometry.dispose();flash.material.dispose();}this.jobs=[];for(const burst of [...this.bursts])this.remove(burst);this.physics.clear();}
  dispose(){this.clear();if(this.ownsPhysics)this.physics.dispose();}
 }

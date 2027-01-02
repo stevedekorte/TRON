@@ -185,24 +185,28 @@ function canyonMesh(c){
  for(const b of c.solids){if(b.spur){spur(B,b);continue;}if(b.ledge)continue;const from=[B.positions.length,B.lines.length];B.block(b);if(b.bridge)B.slabs.set(b,{from,to:[B.positions.length,B.lines.length]});}
  return B.object();
 }
+/** The panels of a chamber's round wall along one arc of it. */
+function panels(B,c,arc,H,ends=true){
+ const n=arc.length-1;
+ for(let i=0;i<n;i++){
+  const p=arc[i],q=arc[i+1],inward={x:c.x-p.x,s:c.s-p.s},out=v=>({x:c.x+(v.x-c.x)*(1+BANK/c.radius),s:c.s+(v.s-c.s)*(1+BANK/c.radius)});
+  // Tall grooves between the panels, and a course of slots, as in the film's pit.
+  const groove=c.kind==='pit'||c.kind==='wreck'?.13:0,a=mix(p,q,groove),b=mix(p,q,1-groove);
+  B.round(a,b,0,H,c);
+  if(groove){
+   const deep=v=>({x:c.x+(v.x-c.x)*(1+1.6/c.radius),s:c.s+(v.s-c.s)*(1+1.6/c.radius)});
+   for(const [v,w] of [[p,a],[b,q]]){B.wall(deep(v),deep(w),0,H,inward);B.flat(v,w,deep(w),deep(v),H,B.tones[1]);}
+   B.wall(a,deep(a),0,H,{x:p.x-a.x,s:p.s-a.s});B.wall(b,deep(b),0,H,{x:q.x-b.x,s:q.s-b.s});B.edge(a,0,a,H);B.edge(b,0,b,H);
+   const y=i%2?16:19;B.edge(a,y,b,y);B.edge(a,y+1.6,b,y+1.6);
+  }
+  B.flat(p,q,out(q),out(p),H,B.tones[1]);B.wall(out(p),out(q),0,H,{x:-inward.x,s:-inward.s});B.edge(p,H,q,H);B.edge(p,0,q,0);
+  if(ends&&(i===0||i===n-1)){const v=i===0?p:q;B.edge(v,0,v,H);const w=out(v);B.wall(v,w,0,H,{x:-(v.s-c.s)*(i===0?1:-1),s:(v.x-c.x)*(i===0?1:-1)});}
+ }
+}
 function chamberMesh(c){
  const start=c.rubble>0,B=new Builder(c,c.tint,start?{...PIT,light:openingLight(-Math.atan2(c.gates[0].ux,c.gates[0].us))}:null),H=c.height+16,[floor,,,dark]=B.tones,arcs=chamberArcs(c),ring=(r,k,n)=>{const a=k*2*Math.PI/n;return {x:c.x+Math.cos(a)*r,s:c.s+Math.sin(a)*r};};
  for(const arc of arcs){
-  const n=arc.length-1;
-  for(let i=0;i<n;i++){
-   const p=arc[i],q=arc[i+1],inward={x:c.x-p.x,s:c.s-p.s},out=v=>({x:c.x+(v.x-c.x)*(1+BANK/c.radius),s:c.s+(v.s-c.s)*(1+BANK/c.radius)});
-   // Tall grooves between the panels, and a course of slots, as in the film's pit.
-   const groove=c.kind==='pit'||c.kind==='wreck'?.13:0,a=mix(p,q,groove),b=mix(p,q,1-groove);
-   B.round(a,b,0,H,c);
-   if(groove){
-    const deep=v=>({x:c.x+(v.x-c.x)*(1+1.6/c.radius),s:c.s+(v.s-c.s)*(1+1.6/c.radius)});
-    for(const [v,w] of [[p,a],[b,q]]){B.wall(deep(v),deep(w),0,H,inward);B.flat(v,w,deep(w),deep(v),H,B.tones[1]);}
-    B.wall(a,deep(a),0,H,{x:p.x-a.x,s:p.s-a.s});B.wall(b,deep(b),0,H,{x:q.x-b.x,s:q.s-b.s});B.edge(a,0,a,H);B.edge(b,0,b,H);
-    const y=i%2?16:19;B.edge(a,y,b,y);B.edge(a,y+1.6,b,y+1.6);
-   }
-   B.flat(p,q,out(q),out(p),H,B.tones[1]);B.wall(out(p),out(q),0,H,{x:-inward.x,s:-inward.s});B.edge(p,H,q,H);B.edge(p,0,q,0);
-   if(i===0||i===n-1){const v=i===0?p:q;B.edge(v,0,v,H);const w=out(v);B.wall(v,w,0,H,{x:-(v.s-c.s)*(i===0?1:-1),s:(v.x-c.x)*(i===0?1:-1)});}
-  }
+  panels(B,c,arc,H);
  }
  // The floor: from the well (or the middle) out to the wall and across the gates.
  const N=72,rim=arcs.flat(),well=c.well,centre=c.well?null:{x:c.x,s:c.s};
@@ -231,6 +235,21 @@ function heap(B,c){
   B.chunk({x:c.x+Math.cos(a)*d,s:c.s+Math.sin(a)*d},top-(i%3?0:1.5),[size*(.7+r()*.9),size*(.25+r()*.5),size*(.6+r()*.6)],turn,.45+.55*r());
  }
 }
+/** The first chamber's rubble as a mound on open ground, `height` m in the middle, about (0, 0): `yaw` as of the craft in it. */
+export function moundMesh(height,radius,yaw=0){const B=new Builder({x:0,s:0},0,{...PIT,light:openingLight(yaw)});heap(B,{x:0,s:0,well:{radius},rubble:height});return B.object();}
+/** The first chamber's round wall all the way round, and the low rim about its rubble, about (0, 0), standing on y = 0. */
+export function roundWallMesh(radius,height,rim,yaw=0){
+ const c={x:0,s:0,radius,kind:'pit'},B=new Builder(c,0,{...PIT,light:openingLight(yaw)}),N=Math.max(24,2*Math.round(radius*Math.PI/14)),ring=(r,n)=>Array.from({length:n+1},(_,k)=>{const a=k*2*Math.PI/n;return {x:Math.cos(a)*r,s:Math.sin(a)*r};});
+ panels(B,c,ring(radius,N),height,false);
+ const inner=ring(rim.radius,72),outer=ring(rim.radius+.75,72);
+ for(let k=0;k<72;k++){
+  const [p,q,P,Q]=[inner[k],inner[k+1],outer[k],outer[k+1]];
+  B.round(p,q,0,rim.height,c);B.round(P,Q,0,rim.height,c,false);B.flat(p,q,Q,P,rim.height,B.tones[1]);B.edge(p,rim.height,q,rim.height);B.edge(P,rim.height,Q,rim.height);
+ }
+ return B.object();
+}
+/** Upright blocks ({points, y0, y1}) about a place. */
+export function blocksMesh(blocks,origin,tint=0){const B=new Builder(origin,tint);for(const b of blocks)B.block(b);return B.object();}
 /** Takes a bridge, or what was left of one, out of a canyon's mesh. */
 export function hideSlab(root,b){
  const {slabs}=root.userData,at=slabs.get(b);if(!at)return;slabs.delete(b);

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Alan-1's message</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#film{position:fixed;inset:0;isolation:isolate}
+#caption,#play{position:fixed;left:8vw;right:8vw;text-align:center;color:#8fc4ff;text-shadow:0 0 12px #2a50ff;font:clamp(16px,1.9vw,30px)/1.4 ui-monospace,Menlo,monospace}
+#caption{bottom:7vh;min-height:2.8em}#play{top:50%;transform:translateY(-50%);background:none;border:0;cursor:pointer}</style></head>
+<body><div id="film"></div><div id="caption"></div><button id="play">PLAY MESSAGE FROM ALAN-1</button>
+<script type="module">
+// Local preview: a click or Space plays, pauses and starts over. ?t=3 holds one moment of it; ?plain=1: without the pictures before the MCP; ?captions=1: his words typed along; ?wreck=3: the Recognizer in another of its places, 0 to 5.
+import {Briefing} from '/src/briefing/player.js';
+import {WRECK_SITES} from '/src/levels/labyrinth-maze.js';
+import {captionAt} from '/src/briefing/message.js';
+import url from '/assets/runtime/audio/alan-briefing.mp3?url';
+const query=new URLSearchParams(location.search),host=document.getElementById('film'),film=query.get('plain')?new Briefing(host):await Briefing.create(host,{wreck:WRECK_SITES[query.get('wreck')??0]}),caption=document.getElementById('caption'),play=document.getElementById('play'),hold=query.get('t'),captions=query.get('captions');
+const voice=new Audio(url);voice.preload='auto';
+const show=s=>{film.show(s);if(captions)caption.textContent=captionAt(s);};
+window.__briefing=film;window.__show=show;window.__voice=voice;
+if(hold!==null){play.hidden=true;show(Number(hold));}
+else{
+ const toggle=()=>{voice.paused?voice.play():voice.pause();};
+ addEventListener('click',toggle);addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();toggle();}});
+ voice.onended=()=>{play.hidden=false;};
+ requestAnimationFrame(function frame(){if(!voice.paused){play.hidden=true;show(voice.currentTime);}requestAnimationFrame(frame);});
+}
+</script></body></html>

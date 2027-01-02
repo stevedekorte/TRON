@@ -33,6 +33,8 @@ import {stompRate} from './dead-ends.js';
 import {RecognizerFlight} from './recognizer-dynamics.js';
 import {hostileAct} from './disguise.js';
 import {towerOf,towerGap} from './tower-clearance.js';
+import {canyonCeiling} from './wreck.js';
+import {CANYON_MOUTH} from '../levels/canyon-mouth.js';
 
 const FLIGHT=new RecognizerFlight({turboSpeed:TURBO.speedMultiplier,turboAcceleration:TURBO.accelerationMultiplier});
 /** Hangs into its turns and with its thrust, as the canyons' does (recognizer-swing.js calls this). */
@@ -73,8 +75,8 @@ export function tryCapture(run){
  // Just left one beside the tank: don't step straight back in.
  const left=run.leftRecognizer!=null&&run.recognizers.find(e=>e.id===run.leftRecognizer);
  if(!left||Math.hypot(left.x-run.x,left.s-run.s)>PILOT.reboardMeters)run.leftRecognizer=null;
- if(!cloaked(run))return null;
- const e=groundedRecognizers(run).find(e=>e.id!==run.leftRecognizer&&Math.hypot(e.x-run.x,e.s-run.s)<=PILOT.touchMeters);
+ // His own, from the wreck, he gets back into as he is.
+ const e=groundedRecognizers(run).find(e=>(e.own||cloaked(run))&&e.id!==run.leftRecognizer&&Math.hypot(e.x-run.x,e.s-run.s)<=PILOT.touchMeters);
  if(!e)return null;
  run.pilot={id:e.id,since:run.time};
  Object.assign(e,{piloted:true,dormant:false,attack:null,memory:null,canSee:false,spotlight:null,goal:null,state:'piloted',
@@ -208,13 +210,14 @@ export function flyRecognizer(run,input,dt){
  e.vx=fx*e.pilotSpeed+fs*e.pilotSlide;e.vs=fs*e.pilotSpeed-fx*e.pilotSlide;
  if(e.stomp){stompOn(run,e,dt);return;}
  // Climb and descend.
- const floor=floorUnder(e),ceiling=world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls;
+ const floor=floorUnder(e),canyon=canyonCeiling(world,e),ceiling=Math.min(world.WALL_HEIGHT+CRUSH.soleHeight+PILOT.ceilingAboveWalls,canyon);
  e.vy=FLIGHT.climb(e.vy,input,dt,stompRate(e));
- const y=clamp(e.y+e.vy*dt,floor,ceiling);
+ // Into the canyon it is brought down, not dropped.
+ const y=clamp(e.y+e.vy*dt,floor,Math.max(ceiling,e.y-CANYON_MOUTH.ceiling.fall*dt));
  if(!tryMove(e,{y}))e.vy=0;
  if(e.y<=floor+1e-6&&e.vy<0)e.vy=0;
  // Legs folded below the wall tops (to fit the corridors), open above them.
- const low=e.y-CRUSH.soleHeight<world.WALL_HEIGHT+2;
+ const low=canyon===Infinity&&e.y-CRUSH.soleHeight<world.WALL_HEIGHT+2;
  e.fold=clamp(e.fold+(low?1:-1)*dt/PILOT.foldSeconds,0,1);
 }
 

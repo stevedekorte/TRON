@@ -1,0 +1,20 @@
+{
+ "script": "…and the MCP is finished. Good luck, Clu.",
+ "request": {
+  "model": "seed_audio",
+  "referenceAudios": [
+   "test-results/team-voices/alan-voice/alan-voice-reference.mp3"
+  ],
+  "promptText": "Generate only a single male voice speaking the following exact line: \"And the M.C.P. is finished. Good luck, Clue.\" Match the voice identity, timbre and accent of the man in @Audio1. Quiet conviction in the first sentence. A short pause. Then \"Good luck, Clue\" warm and sincere. Natural human speech, composed, sincere and intelligent; not theatrical, not shouting, no exaggerated bass. Take about three and a half seconds. Start speaking immediately and finish promptly. Voice only, dry recording, no music, background noises or extra words. Do not repeat the words from the reference recording.",
+  "speechRate": 0,
+  "outputFormat": "mp3"
+ },
+ "task": {
+  "id": "340e1e90-ee62-4aa3-9f39-05ab0e72c3e5",
+  "estimatedCost": {
+   "credits": 5
+  }
+ },
+ "source": "Runway seed_audio, voice reference: user-supplied TRON (1982) film dialogue (AlanVoice.wav)",
+ "useConstraints": "Generated using a TRON (1982) film voice reference; underlying rights remain with respective owners."
+}

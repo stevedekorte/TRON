@@ -56,7 +56,7 @@ export class FreeCamera {
     this.direction.y += axis('KeyE', 'KeyQ');
     if (this.direction.lengthSq() > 1) this.direction.normalize();
     const fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
-    const speed=(this.spectator?SPECTATOR_CAMERA.speedMetersPerSecond:FREE_CAMERA.speedMetersPerSecond)*(fast?FREE_CAMERA.fastMultiplier:1);
+    const speed=(this.spectator?SPECTATOR_CAMERA.speedMetersPerSecond:FREE_CAMERA.speedMetersPerSecond)*(fast?FREE_CAMERA.fastMultiplier:1)*(this.speedScale??1);
     if(this.spectator){
       this.direction.multiplyScalar(speed);
       this.velocity.lerp(this.direction,1-Math.exp(-SPECTATOR_CAMERA.moveResponsePerSecond*dt));

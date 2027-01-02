@@ -1,3 +1,4 @@
+import {WRECK} from './wreck.js';
 import {ConnectedRouteCache} from './connected-route-cache.js';
 import {BOSS_TANK,bossMuzzlePoses,inBossCourt,bossCourtSector} from '../game/boss-tank.js';
 import {inPatrolRegion} from '../levels/patrol-region.js';
@@ -86,7 +87,7 @@ export function* prepareGroundTanks(random,world,config){
   const sectorCount=m.patrols?.groundSpawnSectors??m.patrols?.groundCount??1;
   const candidates=patrolCells.filter(p=>p.mazeId===m.id&&(boss?
    inBossCourt(p,m)&&bossCourtSector(p,m)===sector-m.patrols.groundCount:
-   inPatrolRegion(p,m,m.patrols?sector%sectorCount:null,sectorCount))&&starts.every(q=>Math.hypot(p.x-q.x,p.s-q.s)>30));
+   inPatrolRegion(p,m,m.patrols?sector%sectorCount:null,sectorCount))&&starts.every(q=>Math.hypot(p.x-q.x,p.s-q.s)>30)&&!m.wreckSites?.some(q=>Math.hypot(p.x-q.x,p.s-q.s)<WRECK.keepOutMeters));
   // Blueprint outlines include enclosed pockets. Free floor alone does not
   // make a valid patrol spawn: the tank must be able to leave its corridor.
   let p;

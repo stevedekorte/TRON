@@ -9,6 +9,7 @@ import { tankOffer } from '../simulation/tank-takeover.js';
 import { config, CLU_HEALTH, CLU_WEAPON, TURBO, GUNNER } from '../game/config.js';
 import {POWER_UPS,effectActive,maxHealth,maxStoredShots,radarActive,stompRate} from '../simulation/dead-ends.js';
 import {pilotedRecognizer} from '../simulation/recognizer-pilot.js';
+import {wayToCanyon,wreckRising} from '../simulation/wreck.js';
 import {hunters} from '../simulation/disguise.js';
 import {alarmRaised,nearestCalledTank} from '../simulation/mcp-alarm.js';
 import {RECOGNIZER_HEALTH} from '../simulation/vehicle-damage.js';
@@ -306,7 +307,9 @@ export class HudPresenter {
     else if(offer)lines.push(['cloak',`SLEEPING ${offered} · ${run.pilot?'LAND BESIDE IT':'TOUCH IT TO TAKE IT'}`]);
     const hunting=flown&&!run.crushed?hunters(run).length:0;
     if(hunting)lines.push(['alarm',`DISGUISE BLOWN · ${hunting} AFTER YOU`]);
-    if(run.pilot&&!run.crushed)lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · SHIFT TURBO · E BACK TO TANK']);
+    const way=!run.crushed&&run.wreck?.flownAt!=null?wayToCanyon(run):null;
+    if(way)lines.push(['cloak',`CANYON · ${way.meters<1000?`${Math.round(way.meters/10)*10} M`:`${(way.meters/1000).toFixed(1)} KM`} · ${Math.abs(way.turn)<.35?'AHEAD':Math.abs(way.turn)>2.5?'BEHIND YOU':way.turn>0?'TO THE RIGHT':'TO THE LEFT'}`]);
+    if(run.pilot&&!run.crushed&&!wreckRising(run))lines.push(['cloak','RECOGNIZER · I/K CLIMB · SPACE STOMP · SHIFT TURBO · E BACK TO TANK']);
     else if(!offer&&effectActive(run,'cloakUntil'))lines.push(['cloak',run.boss?'TOUCH A GROUNDED RECOGNIZER TO TAKE IT':'TOUCH A SLEEPING TANK OR GROUNDED RECOGNIZER TO TAKE IT']);
     const html=lines.map(([kind,text])=>`<span class="${kind}">${text}</span>`).join('\n');
     const box=$('power-up-status');

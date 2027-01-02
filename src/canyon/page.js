@@ -24,6 +24,7 @@ import {controlsHelpText} from '../ui/controls-help.js';
 import {GlowOverlay} from '../rendering/glow-overlay.js';
 import {pieceMesh,disposePiece,CANYON_LOOK} from './mesh.js';
 
+const ARRIVAL_FRAMES=12;   // drawn ahead of an arrival from Clu's maze, to have everything ready
 const STEP=1/60,$=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true});renderer.outputColorSpace=T.SRGBColorSpace;
 // For the tanks, which are Clu's; the canyon's own colours are left as they are (toneMapped: false).
@@ -170,14 +171,23 @@ function hud(){
  g.fillStyle='#ff4a30';for(const t of force.tanks.values())if(!t.wreck)g.fillRect(X(t)-3,Y(t)-3,6,6);
  g.save();g.translate(w/2,w/2);g.rotate(-craft.yaw);g.fillStyle='#fff';g.beginPath();g.moveTo(0,-9);g.lineTo(6,6);g.lineTo(-6,6);g.fill();g.restore();
 }
-const wanted=new URLSearchParams(location.search).get('seed');
-start(wanted===null?randomSeed():Number(wanted));
+const query=new URLSearchParams(location.search),wanted=query.get('seed');
+// Out of Clu's maze (src/ui/canyon-panel.js): it waits, unseen, for the craft's place, and goes on from there.
+let arriving=embedded&&query.get('from')==='maze';
+start(wanted===null?randomSeed():Number(wanted),!arriving);
+if(arriving)addEventListener('message',event=>{
+ if(event.origin!==location.origin||event.source!==window.parent||event.data?.type!=='canyon-arrive'||!arriving)return;
+ arriving=false;const {held:keys=[],health=1,view,...state}=event.data.state;Object.assign(craft,state,{health});previous={...craft};origin={x:craft.x,s:craft.s};for(const m of meshes.values())place(m);
+ chase.reset(view??craft.yaw);load(Infinity);shadows.invalidate();for(const code of keys)if(KEYS[code])held.add(KEYS[code]);
+ playing=0;waiting=false;last=performance.now();carry=0;void sound.start();
+});
 // The opening is not begun in silence: opened by its own address, a browser holds all sound
 // back until a key or click, so the first frame stands until then. From the menu it plays at once.
-void sound.start();if(!sound.context)waiting=false;
+if(!arriving){void sound.start();if(!sound.context)waiting=false;}
 let last=performance.now(),carry=0;
 renderer.setAnimationLoop(now=>{
  const dt=Math.min(.1,(now-last)/1000);last=now;
+ if(arriving){if(frames>=ARRIVAL_FRAMES)return;if(frames===ARRIVAL_FRAMES-1)window.parent.postMessage({type:'canyon-ready'},location.origin);}
  if(waiting&&(!opening||sound.context?.state==='running'))go();
  if(waiting)waited+=dt;
  const still=paused||helpOpen||waiting||saving;

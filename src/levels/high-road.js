@@ -161,3 +161,12 @@ export function cutNotches(shapes,rects,toPoint){
   return next;
  },shapes);
 }
+/** Whether a wall's face {a, b}, in the world, is a side of a lift's shaft: no ornament there, it would reach into the lift. */
+export function shaftFaces(world){
+ const f=world.features?.find(f=>f.kind==='highRoad');if(!f)return ()=>false;
+ const c=Math.cos(f.angle),n=Math.sin(f.angle),on=.3;
+ return face=>{
+  const x=(face.a.x+face.b.x)/2-f.x,s=(face.a.s+face.b.s)/2-f.s,u=c*x+n*s,v=c*s-n*x;
+  return LIFTS.some(r=>u>r.x0-on&&u<r.x1+on&&v>r.s0-on&&v<r.s1+on);
+ };
+}

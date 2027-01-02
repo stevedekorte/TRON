@@ -23,6 +23,7 @@ const {MAZE_LENGTH}=DEFAULT_WORLD;
 import { config, RECOGNIZER_SCALE, angleDelta, clamp } from '../game/config.js';
 import {groundAt,groundUnder} from '../levels/ground.js';
 import {quarryOf,suspect} from './disguise.js';
+import {wreckRising} from './wreck.js';
 import {aroundTower,holdOutsideTower,towerOf} from './tower-clearance.js';
 
 // A tank that spots Clu without a fresh firsthand fix is surprised: its turret
@@ -64,7 +65,7 @@ export function wakeRecognizer(e,run){
 /** A parked (or abandoned) Recognizer: hold still, settle onto the ground below if there's room, wake when disturbed. */
 function idleParked(e,run,dt){
  if(e.leftBehind&&Math.hypot(run.x-e.x,run.s-e.s)>PARKED_RECOGNIZER.forgetMeters)e.leftBehind=false;
- if(e.memory||e.health<(e.restHealth??3)){wakeRecognizer(e,run);return false;}
+ if(!e.own&&(e.memory||e.health<(e.restHealth??3))){wakeRecognizer(e,run);return false;}
  e.vx=e.vs=0;e.attack=null;e.fold=Math.min(1,(e.fold||0)+dt/CRUSH.foldSeconds);
  const floor=CRUSH.soleHeight+groundAt(worldFor(e),e.x,e.s);
  if(e.y>floor+.01){const y=Math.max(floor,e.y-8*dt);if(aircraftSweepClear(e,{...e,y}))e.y=y;}
@@ -74,6 +75,8 @@ function idleParked(e,run,dt){
 export function canSeeClu(e,clu) {
  const {lineOfSight,MAZE_LENGTH}=worldFor(e);
   if(clu.crushed||clu.teleport)return false;
+  // Nobody sees a cloaked Clu, however near. (By distance, a Recognizer above the walls saw him from 60 m and more.)
+  if((clu.cloakUntil??0)>(clu.time??0))return false;
   // `clu` is his tank, on the ground, or the Recognizer he has stolen (disguise.js).
   const dx=clu.x-e.x,ds=clu.s-e.s,distance=Math.hypot(dx,ds),level=clu.craft!=null?clu.y:2.8+groundUnder(clu);
   if(Math.hypot(distance,e.y-level)>MAZE_LENGTH)return false;
@@ -84,11 +87,9 @@ export function canSeeClu(e,clu) {
   const hullError=Math.abs(angleDelta(e.yaw,bearing));
   const turretError=e.kind==='ground'?Math.abs(angleDelta(e.yaw+(e.turretYaw||0),bearing)):Infinity;
   if(distance>nearRange&&Math.min(hullError,turretError)>SENSORS.fov/2)return false;
-  // Powered-down dead-end tanks, and anyone looking at a cloaked Clu, see only the near range (dead-ends.js).
-  if(distance>nearRange&&(e.dormant||(clu.cloakUntil??0)>(clu.time??0)))return false;
+  // Powered-down dead-end tanks see only the near range (dead-ends.js).
+  if(distance>nearRange&&e.dormant)return false;
   if(e.dormant&&e.leftBehind)return false;
-  // Nothing asleep sees a cloaked Clu, even close by: he can touch it and take it (tank-takeover.js).
-  if(e.dormant&&(clu.cloakUntil??0)>(clu.time??0))return false;
   return lineOfSight({x:e.x,s:e.s,y:e.y-1},{x:clu.x,s:clu.s,y:level});
 }
 function remember(e,sighting,now) {
@@ -280,7 +281,9 @@ export function updateRecognizers(run,dt) {
     if(receiver){if(message.kind==='neutralized')retireTarget(receiver);else remember(receiver,radioSighting(receiver,message.sighting),now);}
   }
   run.radio=waiting;
-  for(const e of active){updateSpotlight(e,now,dt);perceive(e,quarryOf(run,e),now);}
+  // While the wreck comes together nobody finds Clu, and its round wall keeps them out (wreck.js).
+  const wall=wreckRising(run)?run.wreck:null;if(wall)for(const e of active){e.memory=null;e.canSee=false;}
+  for(const e of active){updateSpotlight(e,now,dt);if(!wall)perceive(e,quarryOf(run,e),now);}
   // Share confirmed destruction through the same delayed, range-limited radio.
   for(const e of active)if(e.targetGone&&!e.neutralizationSent){
     for(const other of active)if(other!==e&&!other.targetGone&&Math.hypot(other.x-e.x,other.s-e.s,other.y-e.y)<=radioRangeFor(e))
@@ -316,4 +319,5 @@ export function updateRecognizers(run,dt) {
   }
   // Not pushed into the tower by one another either.
   if(tower)for(const e of active)if(e.kind!=='ground'&&!e.dormant)holdOutsideTower(tower,e,dt);
+  if(wall)for(const e of active)if(e.kind!=='ground'&&!e.dormant)holdOutsideTower(wall,e,dt,wall.radius+14);
 }

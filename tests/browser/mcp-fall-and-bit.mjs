@@ -7,7 +7,7 @@ try{
  const page=await browser.newPage({viewport:{width:800,height:420}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error'&&/shader|WebGL|MCP|Bit/i.test(m.text()))errors.push(m.text());});
- await page.goto((process.env.TRON_URL||'http://127.0.0.1:5173/')+'?runSeed=1982');
+ await page.goto((process.env.TRON_URL||'http://127.0.0.1:5173/')+'?mcp=1&runSeed=1982');
  await page.waitForFunction(()=>window.__tron&&!document.querySelector('#start').disabled,null,{timeout:60000});
  await page.locator('#start').click();await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:60000});
  // Bit: greets by the tank, then leads.

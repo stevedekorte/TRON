@@ -199,7 +199,7 @@ test('home menu arena entry and restarts retain six bikes and intact walls',()=>
 });
 
 test('completing the central beam wins Clu without waiting for or entering the arena',()=>{
- const s=session();s.arenaReady=false;
+ const s=new GameSession({world:browserScenario({pathname:'/',search:'?layoutSeed=1982&mcp=1'}).world,seed:1982,settings:{cycleEndings:true}});s.arenaReady=false;
  s.run.dataBeams[0].collectedAt=0;
  const events=s.advance({},1/60);
  assert(s.run.won);assert.equal(s.run.speed,0);assert.notEqual(s.run.playerVehicle,'cycle');

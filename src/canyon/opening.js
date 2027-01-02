@@ -37,10 +37,10 @@ export function poseOpening({parts},t,seed){
 }
 /** How much of the opening's own light is on the craft: until the camera goes round. */
 export const openingLit=t=>1-smooth((t-OPENING.camera.swing[0])/(OPENING.camera.swing[1]-OPENING.camera.swing[0]));
-/** The camera: `at` the craft (scene coordinates), `yaw` its heading; `behind`: where the chase camera would be, and what it looks at. */
-export function openingView(t,at,yaw,behind,position,look){
+/** The camera: `at` the craft (scene coordinates), `yaw` its heading; `behind`: where the chase camera would be, and what it looks at; `near`: closer, as a part of its distance. */
+export function openingView(t,at,yaw,behind,position,look,near=1){
  const C=OPENING.camera,k=smooth((t-C.swing[0])/(C.swing[1]-C.swing[0])),a=C.side+(Math.PI-C.side)*k;
- const height=C.height-3*smooth(t/C.swing[0]),reach=C.distance-6*smooth(t/C.swing[0]);
+ const height=C.height-3*smooth(t/C.swing[0]),reach=(C.distance-6*smooth(t/C.swing[0]))*near;
  // Off the bow by `a`: forward is (-sin yaw, -cos yaw).
  position.set(at.x-Math.sin(yaw+a)*reach,height,at.z-Math.cos(yaw+a)*reach).lerp(behind.position,k**3);
  look.set(at.x,Math.max(3,at.y*.85),at.z).lerp(behind.look,k);

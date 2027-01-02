@@ -17,6 +17,8 @@ import {worldFor} from '../levels/scenario.js';
 import {groundAt} from '../levels/ground.js';
 import {configFor} from '../game/config.js';
 import {bitHint} from './bit-hints.js';
+import {WRECK,wreckReached} from './wreck.js';
+import {TOWER_MESSAGE,nextAim} from './io-tower.js';
 
 export const BIT=Object.freeze({
  firstSeconds:12,restSeconds:45,retrySeconds:15,   // before the first visit, between visits, after finding no way
@@ -47,9 +49,12 @@ function climbTo(run,p){
  const f=worldFor(run).features?.find(f=>f.kind==='highRoad');
  return f?f.source.SPOTS[p.spot].way.map(q=>worldFor(run).toWorld(q,f)):null;
 }
-/** Just inside the tower's gate, from the tower's +z. */
+/** What Clu is after: the MCP's tower, where it stands; or the I/O tower, then the wreck. */
+const centreOf=run=>run.mcpShield??(run.wreck?.flownAt!=null?null:nextAim(run));   // the canyon is reached only through the air
+/** Just inside the tower's gate, from the tower's +z; or before the I/O tower's open front; or beside the wreck. */
 function towerGate(shield){
- const c=Math.cos(shield.yaw),n=Math.sin(shield.yaw),out=48;
+ if(shield.yaw===undefined)return {x:shield.x,s:shield.s-WRECK.gateMeters};
+ const c=Math.cos(shield.yaw),n=Math.sin(shield.yaw),out=shield.kind==='ioTower'?TOWER_MESSAGE.gateMeters:48;
  return {x:shield.x+n*out,s:shield.s-c*out};
 }
 /** Where Bit should lead: to the untaken power-ups close by, nearest first; to the MCP's tower once all on the ground are taken. */
@@ -58,8 +63,9 @@ export function bitTargets(run,tried=[]){
  // On the ground, one on the walls is as near as its lift.
  const targets=left.filter(p=>!!p.y||!run.raised).map(p=>{const climb=climbTo(run,p),goal=climb&&!run.raised?climb[0]:p;return {kind:'powerUp',id:p.id,x:goal.x,s:goal.s,climb};})
   .filter(t=>!tried.includes(t.id)&&(run.raised||gap(t,run)<=BIT.powerUpRange)).sort((a,b)=>gap(a,run)-gap(b,run)).slice(0,run.raised?Infinity:2);
- const shield=run.mcpShield;
- if(!left.some(p=>!p.y)&&!run.raised&&shield&&gap(shield,run)>90)targets.push({kind:'tower',id:null,...towerGate(shield)});
+ const shield=centreOf(run);
+ // To the wreck also when no power-up is near: nothing of it is seen over the walls.
+ if((run.wreck||!left.some(p=>!p.y))&&!run.raised&&shield&&gap(shield,run)>90)targets.push({kind:'tower',id:null,...towerGate(shield)});
  return targets;
 }
 const lengthOf=way=>way.reduce((sum,p,i)=>i?sum+gap(p,way[i-1]):0,0);
@@ -117,8 +123,8 @@ function findWay(run,targets){
 }
 
 /** Whether Bit can visit: Clu alive in his own tank in his own game. */
-const welcome=run=>!!run.mcpShield&&run.playerVehicle!=='cycle'&&!run.crushed&&!run.won&&!run.teleport&&!run.pilot&&!run.transferActive&&!run.fall;
-const inChamber=run=>gap(run,run.mcpShield)<75;
+const welcome=run=>!!centreOf(run)&&!wreckReached(run)&&run.playerVehicle!=='cycle'&&!run.crushed&&!run.won&&!run.teleport&&!run.pilot&&!run.transferActive&&!run.fall;
+const inChamber=run=>gap(run,centreOf(run))<75;
 
 /** Whether Clu can ask Bit something now: also inside the MCP's tower, where it does not go by itself. */
 export const canAskBit=welcome;
@@ -138,7 +144,7 @@ function findQuestionRoute(run){
  const q=run.bitQuestion;if(q.way!==undefined)return;
  if(run.raised||inChamber(run)){run.bitQuestion={...q,way:null};return;}
  let search=questionRoutes.get(run);
- if(!search)questionRoutes.set(run,search=searchGroundRoute({x:run.x,s:run.s},towerGate(run.mcpShield),{...BIT.search,world:worldFor(run),vehicleConfig:configFor(run)}));
+ if(!search)questionRoutes.set(run,search=searchGroundRoute({x:run.x,s:run.s},towerGate(centreOf(run)),{...BIT.search,world:worldFor(run),vehicleConfig:configFor(run)}));
  for(let i=0;i<BIT.questionNodesPerStep;i++){
   const {done,value}=search.next();if(!done)continue;
   questionRoutes.delete(run);run.bitQuestion={...q,way:value.length?[{x:run.x,s:run.s},...value]:null};return;
@@ -177,7 +183,7 @@ function updateQuestion(run,bit,dt,answer,moveToTank){
 const emerge=(run,more)=>({since:run.time,x:run.x,s:run.s,y:groundAt(worldFor(run),run.x,run.s,run.groundY??null)+BIT.hatchHeight,speed:0,target:null,way:null,along:0,answer:null,answeredAt:-Infinity,lastNoAt:-Infinity,...more});
 
 export function updateBitGuide(run,dt){
- if(!run.mcpShield)return;
+ if(!centreOf(run))return;
  const now=run.time,world=worldFor(run);
  let bit=run.bit;
  // Up on the walls (or on the way there) the surface that counts is the top one.

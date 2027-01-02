@@ -14,7 +14,7 @@ try{
   const target=new T.WebGLRenderTarget(500,400,{stencilBuffer:true}),results=[];
   const pixels=scene=>{renderer.setRenderTarget(target);renderer.render(scene,camera);const p=new Uint8Array(500*400*4);renderer.readRenderTargetPixels(target,0,0,500,400,p);return p;};
   const camera=new T.PerspectiveCamera(65,500/400,.15,12000);
-  for(const offset of [0,4000,10000])for(const angle of [0,.31,Math.PI/4]){
+  for(const offset of [0,4000,6100,10000])for(const angle of [0,.31,Math.PI/4]){
    const transform=new T.Matrix4().makeRotationY(angle);transform.setPosition(offset,0,-offset);
    const wall=new T.PlaneGeometry(160,100).translate(0,50,0).applyMatrix4(transform);
    const caster=new T.BoxGeometry(70,50,5).rotateZ(.45).translate(-20,80,-20).applyMatrix4(transform);

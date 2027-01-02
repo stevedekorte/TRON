@@ -27,7 +27,7 @@ export class RecognizerShadows {
    const scene=new T.Scene(),pairs=[];
    const sources=craft.casters||[];if(!craft.casters)craft.root.traverse(o=>{if(o.isMesh&&o.material.name==='Base'&&!o.userData.breakupExclude)sources.push(o);});
    for(const source of sources){const mesh=new T.Mesh(source.geometry,source.userData.rezDepthMaterial||this.depth);mesh.matrixAutoUpdate=false;mesh.frustumCulled=false;scene.add(mesh);pairs.push({source,mesh});}
-   const radius=craft.radius||25;const camera=new T.OrthographicCamera(-radius,radius,radius,-radius,.1,craft.distance?craft.distance*2.5:900);
+   const radius=craft.radius||25,{left=-radius,right=radius,top=radius,bottom=-radius}=craft.bounds??{};const camera=new T.OrthographicCamera(left,right,top,bottom,.1,craft.distance?craft.distance*2.5:900);
    return {craft,scene,pairs,camera,matrix:new T.Matrix4()};
   });
   this.available=this.entries.map(e=>({...e}));this.entries=this.entries.slice(0,count);
@@ -76,7 +76,9 @@ export class RecognizerShadows {
     }
     const unionAttenuation=receiver.userData.shadowUnionAttenuation;
     const exactWall=prefix==='carrierShadow'&&receiver.userData.exactMazeWallShadow;
-    const occlusion=this.occlusion&&!receiver.userData.exactMazeFloorShadow&&!exactWall&&unionAttenuation===undefined?mazeLightVisibility(this.occlusion,prefix+'Maze',prefix+'World',wallReceiver?wallId:null,authoredNormal?surfaceNormal:null):null;
+    // Only the carrier's, composed with the walls' exact shadow on the floor, goes without the walls' mask there.
+    const exactFloor=prefix==='carrierShadow'&&receiver.userData.exactMazeFloorShadow;
+    const occlusion=this.occlusion&&!exactFloor&&!exactWall&&unionAttenuation===undefined?mazeLightVisibility(this.occlusion,prefix+'Maze',prefix+'World',wallReceiver?wallId:null,authoredNormal?surfaceNormal:null):null;
     if(occlusion){Object.assign(shader.uniforms,occlusion.uniforms);shader.fragmentShader=occlusion.declarations+'\n'+shader.fragmentShader;}
     const arenaOcclusion=receiver.userData.arenaShadowOcclusion?arenaLightVisibility(receiver.userData.arenaShadowOcclusion,prefix+'Arena','recShadowWorld'):null;
     if(arenaOcclusion){Object.assign(shader.uniforms,arenaOcclusion.uniforms);shader.fragmentShader=arenaOcclusion.declarations+'\n'+shader.fragmentShader;}

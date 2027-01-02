@@ -8,6 +8,7 @@
 import {worldFor} from '../levels/scenario.js';
 import {angleDelta} from '../game/config.js';
 import {effectActive,maxHealth,radarActive} from './dead-ends.js';
+import {nextAim} from './io-tower.js';
 
 export const BIT_FACTS=Object.freeze({
  meters:150,powerUpMeters:130,superTankMeters:150,   // how far it knows of enemies, power-ups and the super tank
@@ -115,6 +116,15 @@ export function bitFacts(run,{way}={}){
   say('Shields down',yesNo(!up));
   say('Clu can get into the MCP\'s beam now',open?'yes, there is a gap in the plates':'no, he must shoot out two plates side by side');
   say('MCP alarm raised',yesNo(shield.alarm));
+ }
+ // The I/O tower, then the broken Recognizer.
+ const aim=nextAim(run);
+ if(aim){
+  const name=aim.kind==='ioTower'?'the I/O tower':aim.kind==='canyon'?'the canyon':'the broken Recognizer',begins=wayBegins(run,way);
+  say('What Clu should do next',aim.kind==='ioTower'?'drive to the I/O tower in the middle of the maze, where a message from Alan-1 waits':aim.kind==='canyon'?'fly the Recognizer over the maze to its western edge, where a canyon begins, and go on along that':'find the broken Recognizer in the maze and drive up to it');
+  say(`Where ${name} is`,`${place(run,aim)} in a straight line`);
+  say(`Best way to ${name}`,begins?`${begins.side==='behind'?'turn around, back behind Clu':begins.side==='ahead'?'straight ahead':'go '+begins.side}${begins.turn?`, then ${begins.turn} after ${Math.round(begins.metres)} m`:''}`:'Bit does not know');
+  say('The MCP','not in this maze; Clu reaches it later');
  }
  // Clu.
  say('Clu\'s health',`${Math.max(0,Math.round(health*10)/10)} of ${most}, ${health<=most*.35?'low':health<most*.99?'damaged':'full'}`);

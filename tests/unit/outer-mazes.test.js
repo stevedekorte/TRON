@@ -6,7 +6,8 @@ import {createTeleportPads} from '../../src/levels/teleporters.js';
 import {createRun} from '../../src/simulation/run.js';
 import {arenaSite} from '../../shared/simulation/levels/arena.js';
 test('outer mazes are absent by default and can be restored without moving the labyrinth',()=>{
- const off=browserScenario({search:'?layoutSeed=1982',pathname:'/'}).world;
+ // With the MCP in the middle, as the outer mazes' labyrinth has it.
+ const off=browserScenario({search:'?layoutSeed=1982&mcp=1',pathname:'/'}).world;
  const on=browserScenario({search:'?layoutSeed=1982&outerMazes=1',pathname:'/'}).world;
  assert.equal(off.MAZE_INSTANCES.length,1);assert.equal(on.MAZE_INSTANCES.length,5);
  const center=off.MAZE_INSTANCES[0],old=on.MAZE_INSTANCES.find(m=>m.kind==='labyrinth');

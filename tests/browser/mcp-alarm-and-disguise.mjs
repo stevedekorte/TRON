@@ -10,7 +10,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&/THREE|WebGL|shader|Audio/i.test(m.text()))errors.push(m.text());});
  const simulate=async seconds=>{const t=await page.evaluate(()=>__tron.state.time);await page.waitForFunction(t=>__tron.state.time>=t,t+seconds,{timeout:60000});};
  const status=()=>page.locator('#power-up-status').innerText();
- await page.goto(`${process.env.TRON_URL||'http://127.0.0.1:5173'}/?runSeed=1982`);
+ await page.goto(`${process.env.TRON_URL||'http://127.0.0.1:5173'}/?mcp=1&runSeed=1982`);
  await page.waitForFunction(()=>window.__tron&&!document.querySelector('#start').disabled,null,{timeout:120000});
  await page.locator('#start').click();
  await page.waitForFunction(()=>__tron.state.mode==='running',null,{timeout:60000});

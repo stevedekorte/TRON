@@ -15,6 +15,9 @@ export function browserScenario(location, random = Math.random) {
     siteCount: reference ? 1 : 4,
     outerMazes: query.get('outerMazes') === '1',
     centralLabyrinth: !reference&&layout==='blueprint',
+    // The MCP is to stand elsewhere; until then ?mcp=1 (or ?ending=mcp…) has it in the maze's middle as before.
+    ioTower: !reference&&query.get('mcp')!=='1'&&!query.get('ending')?.startsWith('mcp'),
+    story: !reference&&query.get('story')==='1',
   });
 }
 

@@ -3,14 +3,15 @@
 //   Recognizers   clear of the tower itself and the beam above it; when Clu is inside they
 //                 wait in the air before the gate
 import {AIR_HULL} from './maneuver-geometry.js';
+import {WRECK} from './wreck.js';
 export const TOWER_CLEARANCE=Object.freeze({
  ringMeters:22,goalMeters:26,          // for tanks, from the axis; the ring's reach is about 15 m
  bodyMeters:80,                        // the tower's own radius at the heights Recognizers fly (its model, at the game's size)
  airMeters:94,airGoalMeters:128,       // for Recognizers, from the axis to their middle: half their width clear of the body
  gateSpread:.9,                        // rad to either side of the gate that they wait in
 });
-/** The circle tanks keep out of while any plate stands, or null. */
-export const ringKeepOut=run=>run.mcpShield?.plates.some(p=>p.alive)?{x:run.mcpShield.x,s:run.mcpShield.s,radius:TOWER_CLEARANCE.ringMeters}:null;
+/** The circle tanks keep out of: while any plate stands, or round the wreck; or null. */
+export const ringKeepOut=run=>run.wreck?{x:run.wreck.x,s:run.wreck.s,radius:WRECK.keepOutMeters}:run.mcpShield?.plates.some(p=>p.alive)?{x:run.mcpShield.x,s:run.mcpShield.s,radius:TOWER_CLEARANCE.ringMeters}:null;
 
 /** Does going from a to b enter the circle? Going outwards from inside it is allowed. */
 export function entersCircle(circle,a,b){
@@ -30,7 +31,7 @@ export function outsideCircle(circle,goal,from,radius=TOWER_CLEARANCE.goalMeters
 }
 
 /** The big maze's tower, {x, s, yaw}, or null. */
-export const towerOf=world=>{const m=world?.MAZE_INSTANCES?.find(m=>m.mcpTower&&m.courtCenter);return m?{x:m.courtCenter.x,s:m.courtCenter.s,yaw:m.mcpTower.yaw??0}:null;};
+export const towerOf=world=>{const m=world?.MAZE_INSTANCES?.find(m=>(m.mcpTower||m.ioTower)&&m.courtCenter);return m?{x:m.courtCenter.x,s:m.courtCenter.s,yaw:m.mcpTower?.yaw??m.angle??0}:null;};
 /** How far a Recognizer's hull is from the tower's body (negative: in it). Its craft never fly over it. */
 export function towerGap(tower,e){
  if(!tower)return Infinity;
@@ -55,9 +56,9 @@ export function aroundTower(tower,e,goal){
  return {x:tower.x+(ux*c-us*n)*out,s:tower.s+(ux*n+us*c)*out};
 }
 /** Holds a Recognizer outside the tower, sliding round it. */
-export function holdOutsideTower(tower,e,dt){
+export function holdOutsideTower(tower,e,dt,r=TOWER_CLEARANCE.airMeters){
  if(!tower)return;
- const dx=e.x-tower.x,ds=e.s-tower.s,d=Math.hypot(dx,ds),r=TOWER_CLEARANCE.airMeters;
+ const dx=e.x-tower.x,ds=e.s-tower.s,d=Math.hypot(dx,ds);
  if(d>=r||d<1e-6)return;
  // Solid from outside; one that starts well inside is eased out.
  const nx=dx/d,ns=ds/d,out=r-d<3?r-d:30*dt,inward=Math.min(0,(e.vx||0)*nx+(e.vs||0)*ns);

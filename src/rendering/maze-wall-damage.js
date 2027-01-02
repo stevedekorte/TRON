@@ -1,16 +1,18 @@
 import {subtractReliefCuts,clipReliefEdge} from './maze-wall-pattern.js';
 import {applyWallSelfShade} from './wall-self-shade.js';
 import * as T from 'three';
+import {PatchedGeometry} from './patched-geometry.js';
 import {contains,subtractAll,edgeCuts} from './wall-cut-polygons.js';
 import {seededRandom} from '../game/random.js';
-export const MAZE_WALL_DAMAGE=Object.freeze({radiusMeters:1.7,sizeScaleMin:1,sizeScaleMax:3,maxRadiusMeters:4.5,depthMeters:1.05,maxDepthMeters:1.8,growthMeters:.45,edgeMarginMeters:.12,maxCavities:96,fragmentsPerHit:7,maxFragments:84,fragmentSeconds:2.8,gravityMetersPerSecondSquared:9.81});
+export const MAZE_WALL_DAMAGE=Object.freeze({radiusMeters:1.7,sizeScaleMin:1,sizeScaleMax:3,maxRadiusMeters:4.5,depthMeters:1.05,maxDepthMeters:1.8,growthMeters:.45,edgeMarginMeters:.12,maxCavities:96,spareWallVertices:24576,spareLineVertices:8192,fragmentsPerHit:7,maxFragments:84,fragmentSeconds:2.8,gravityMetersPerSecondSquared:9.81});
 const local=(face,p)=>({x:(p.x-face.a.x)*face.ux+(p.z+face.a.s)*face.uz,y:p.y});
 const world=(face,x,y,depth=0)=>[face.a.x+face.ux*x-face.nx*depth,y,-face.a.s+face.uz*x+face.ns*depth];
 /** Shallow presentation-only cavities: the solid maze collision prisms stay intact. */
 export class MazeWallDamage{
  constructor(scene,slabs,seams){
   this.scene=scene;this.slabs=slabs;this.seams=seams;this.faces=slabs.userData.damageFaces;
-  this.original=slabs.geometry;this.originalIndex=Uint32Array.from({length:slabs.geometry.attributes.position.count},(_,i)=>i);this.originalSeams=seams.geometry;this.cavities=[];this.fragments=[];this.revision=0;this.dirty=false;
+  this.original=slabs.geometry;this.originalSeams=seams.geometry;this.cavities=[];this.fragments=[];this.revision=0;this.dirty=false;
+  this.changed=new Set();this.faceLines=new Map();this.lineFaces=new Map();this.cutLines=new Map();this.walls=this.lines=null;
   this.fragmentGeometry=new T.BoxGeometry(1.7,1.3,1.5);
   this.fragmentMaterial=new T.MeshStandardMaterial({color:0x172339,roughness:.85,flatShading:true});
  }
@@ -50,7 +52,7 @@ export class MazeWallDamage{
   const limit=Math.min(C.maxRadiusMeters*cavity.sizeScale,cavity.x-C.edgeMarginMeters,face.length-cavity.x-C.edgeMarginMeters,cavity.y-C.edgeMarginMeters,face.height-cavity.y-C.edgeMarginMeters,...same.filter(c=>c!==cavity).map(c=>Math.hypot(c.x-cavity.x,c.y-cavity.y)-c.radius-C.edgeMarginMeters));
   cavity.radius=Math.min(limit,cavity.hits?cavity.radius+C.growthMeters*cavity.sizeScale:C.radiusMeters*cavity.sizeScale);
   cavity.depth=Math.min(C.maxDepthMeters,cavity.hits?cavity.depth+.18:C.depthMeters,cavity.radius*.7);
-  cavity.hits++;this.dirty=true;this.spawnFragments(event,cavity.hits);return true;
+  cavity.hits++;this.dirty=true;this.changed.add(face);this.spawnFragments(event,cavity.hits);return true;
  }
  spawnFragments(event,hit){
   const C=MAZE_WALL_DAMAGE,random=seededRandom((Math.round(event.x*123)^Math.round(event.s*321)^hit)>>>0);
@@ -62,87 +64,99 @@ export class MazeWallDamage{
    this.scene.add(mesh);this.fragments.push({mesh,age:0,velocity:new T.Vector3(n.x*speed+(random()-.5)*3,2+random()*4,n.z*speed+(random()-.5)*3),spin:new T.Vector3(random()*4,random()*4,random()*4)});
   }
  }
- rebuild(){
-  const positions=[],colors=[],ids=[],selfNormals=[],localPositions=[],localIds=[],localSelfNormals=[],base=this.original.attributes;
-  const damaged=new Map(this.cavities.map(c=>[c.face.start,c.face]));
-  const patches=(this.slabs.userData.reliefPatches||[]).filter(p=>damaged.has(p.face.start));
-  const removed=[...damaged.keys(),...patches.map(p=>p.start)].sort((a,b)=>a-b);
+ /** What one damaged face looks like now, as a mesh of its own. */
+ cutFace(face){
+  const positions=[],colors=[],ids=[],selfNormals=[],patches=this.patchesOf(face);
   const emit=(points,tone,id,selfNormal=[0,0,0])=>{for(const p of points){positions.push(...p);colors.push(...tone);ids.push(id);selfNormals.push(...selfNormal);}};
-  for(const face of damaged.values()){
-   const localStart=positions.length;
-   const cavities=this.cavities.filter(c=>c.face===face),outer=[{x:0,y:0},{x:face.length,y:0},{x:face.length,y:face.height},{x:0,y:face.height}];
-   const cuts=cavities.flatMap(c=>c.cuts.map(cut=>({depth:c.depth*cut.depthScale,ring:cut.shape.map(([x,y])=>({x:c.x+x*c.radius,y:c.y+y*c.radius}))})));
-   const emitPolygon=(polygon,depth,tone)=>{
-    for(let j=1;j<polygon.length-1;j++)emit([polygon[0],polygon[j],polygon[j+1]].map(p=>world(face,p.x,p.y,depth)),tone,face.shadowId);
-   };
-   for(const polygon of subtractAll([outer],cuts.map(c=>c.ring)))emitPolygon(polygon,0,face.tone);
-   for(let i=0;i<cuts.length;i++){
-    const cut=cuts[i],others=cuts.filter((_,j)=>j!==i);
-    // Flat bottoms; deeper overlapping prisms remove the shallower floor.
-    const deeper=others.filter(c=>c.depth>cut.depth).map(c=>c.ring);
-    for(const polygon of subtractAll([cut.ring],deeper))emitPolygon(polygon,cut.depth,face.tone.map(v=>v*.13));
-    for(let j=0;j<cut.ring.length;j++){
-     const a=cut.ring[j],b=cut.ring[(j+1)%cut.ring.length],splits=edgeCuts(a,b,others.map(c=>c.ring));
-     const at=t=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
-     for(let k=1;k<splits.length;k++){
-      const mid=at((splits[k-1]+splits[k])/2);
-      const startDepth=Math.max(0,...others.filter(c=>contains(c.ring,mid)).map(c=>c.depth));
-      if(startDepth>=cut.depth-1e-8)continue;
-      const p=at(splits[k-1]),q=at(splits[k]),u=world(face,p.x,p.y,startDepth),v=world(face,q.x,q.y,startDepth),w=world(face,q.x,q.y,cut.depth),z=world(face,p.x,p.y,cut.depth);
-      const shelf=Math.abs(b.x-a.x)/Math.hypot(b.x-a.x,b.y-a.y);
-      emit([u,v,w,u,w,z],face.tone.map(v=>v*(.22+shelf)),face.shadowId);
-     }
+  const cavities=this.cavities.filter(c=>c.face===face),outer=[{x:0,y:0},{x:face.length,y:0},{x:face.length,y:face.height},{x:0,y:face.height}];
+  const cuts=cavities.flatMap(c=>c.cuts.map(cut=>({depth:c.depth*cut.depthScale,ring:cut.shape.map(([x,y])=>({x:c.x+x*c.radius,y:c.y+y*c.radius}))})));
+  const emitPolygon=(polygon,depth,tone)=>{
+   for(let j=1;j<polygon.length-1;j++)emit([polygon[0],polygon[j],polygon[j+1]].map(p=>world(face,p.x,p.y,depth)),tone,face.shadowId);
+  };
+  for(const polygon of subtractAll([outer],cuts.map(c=>c.ring)))emitPolygon(polygon,0,face.tone);
+  for(let i=0;i<cuts.length;i++){
+   const cut=cuts[i],others=cuts.filter((_,j)=>j!==i);
+   // Flat bottoms; deeper overlapping prisms remove the shallower floor.
+   const deeper=others.filter(c=>c.depth>cut.depth).map(c=>c.ring);
+   for(const polygon of subtractAll([cut.ring],deeper))emitPolygon(polygon,cut.depth,face.tone.map(v=>v*.13));
+   for(let j=0;j<cut.ring.length;j++){
+    const a=cut.ring[j],b=cut.ring[(j+1)%cut.ring.length],splits=edgeCuts(a,b,others.map(c=>c.ring));
+    const at=t=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+    for(let k=1;k<splits.length;k++){
+     const mid=at((splits[k-1]+splits[k])/2);
+     const startDepth=Math.max(0,...others.filter(c=>contains(c.ring,mid)).map(c=>c.depth));
+     if(startDepth>=cut.depth-1e-8)continue;
+     const p=at(splits[k-1]),q=at(splits[k]),u=world(face,p.x,p.y,startDepth),v=world(face,q.x,q.y,startDepth),w=world(face,q.x,q.y,cut.depth),z=world(face,p.x,p.y,cut.depth);
+     const shelf=Math.abs(b.x-a.x)/Math.hypot(b.x-a.x,b.y-a.y);
+     emit([u,v,w,u,w,z],face.tone.map(v=>v*(.22+shelf)),face.shadowId);
     }
    }
-   // Cut the same footprint through raised ribs/molding so relief cannot
-   // conceal the existing impact cavity. Keep the solid collision wall intact.
-   const emitRelief=(polygon,tone,kind)=>{for(let i=1;i<polygon.length-1;i++)emit([polygon[0],polygon[i],polygon[i+1]].map(p=>world(face,p.x,p.y,-p.out)),tone,face.shadowId,kind==='molding'?[face.nx,0,-face.ns]:[0,0,0]);};
-   for(const patch of patches.filter(p=>p.face===face))for(const polygon of subtractReliefCuts(patch.vertices,cuts.map(c=>c.ring)))emitRelief(polygon,patch.tone,patch.kind);
-   for(const box of face.reliefBoxes||[])for(let i=0;i<cuts.length;i++){
-    const cut=cuts[i];
-    for(let j=0;j<cut.ring.length;j++){
-     const edge=clipReliefEdge(cut.ring[j],cut.ring[(j+1)%cut.ring.length],box);if(!edge)continue;
-     const [a,b]=edge,side=[{...a,out:0},{...b,out:0},{...b,out:box.out},{...a,out:box.out}];
-     for(const polygon of subtractReliefCuts(side,cuts.filter((_,k)=>k!==i).map(c=>c.ring)))emitRelief(polygon,box.tone.map(v=>v*.35),box.kind);
-    }
+  }
+  // Cut the same footprint through raised ribs/molding so relief cannot
+  // conceal the existing impact cavity. Keep the solid collision wall intact.
+  const emitRelief=(polygon,tone,kind)=>{for(let i=1;i<polygon.length-1;i++)emit([polygon[0],polygon[i],polygon[i+1]].map(p=>world(face,p.x,p.y,-p.out)),tone,face.shadowId,kind==='molding'?[face.nx,0,-face.ns]:[0,0,0]);};
+  for(const patch of patches)for(const polygon of subtractReliefCuts(patch.vertices,cuts.map(c=>c.ring)))emitRelief(polygon,patch.tone,patch.kind);
+  for(const box of face.reliefBoxes||[])for(let i=0;i<cuts.length;i++){
+   const cut=cuts[i];
+   for(let j=0;j<cut.ring.length;j++){
+    const edge=clipReliefEdge(cut.ring[j],cut.ring[(j+1)%cut.ring.length],box);if(!edge)continue;
+    const [a,b]=edge,side=[{...a,out:0},{...b,out:0},{...b,out:box.out},{...a,out:box.out}];
+    for(const polygon of subtractReliefCuts(side,cuts.filter((_,k)=>k!==i).map(c=>c.ring)))emitRelief(polygon,box.tone.map(v=>v*.35),box.kind);
    }
-   localPositions.push(...positions.slice(localStart));localIds.push(...ids.slice(localStart/3));localSelfNormals.push(...selfNormals.slice(localStart));
-
   }
   const geometry=new T.BufferGeometry();
-  for(const [name,extra,size] of [['position',positions,3],['color',colors,3],['shadowWallId',ids,1]]){
-   const original=base[name].array,array=new Float32Array(original.length+extra.length);array.set(original);array.set(extra,original.length);geometry.setAttribute(name,new T.BufferAttribute(array,size));
+  for(const [name,values,size] of [['position',positions,3],['color',colors,3],['shadowWallId',ids,1],['shadowSelfShadeNormal',selfNormals,3]])geometry.setAttribute(name,new T.Float32BufferAttribute(values,size));
+  geometry.computeVertexNormals();geometry.setAttribute('shadowReceiverNormal',geometry.attributes.normal.clone());applyWallSelfShade(geometry);
+  const mesh=new T.Mesh(geometry);mesh.matrix.copy(this.slabs.matrix);mesh.matrixAutoUpdate=false;return mesh;
+ }
+ patchesOf(face){return (this.slabs.userData.reliefPatches||[]).filter(p=>p.face===face);}
+ /** Makes the copies that damage is drawn in, so that the first hit needn't. */
+ prepare(){
+  if(this.walls)return;
+  const source=this.original,all=new T.BufferGeometry();
+  for(const [name,attribute] of Object.entries(source.attributes))all.setAttribute(name,attribute);
+  all.boundingSphere=source.boundingSphere;
+  if(!all.attributes.normal)all.computeVertexNormals();
+  if(!all.attributes.shadowReceiverNormal)all.setAttribute('shadowReceiverNormal',all.attributes.normal);
+  if(!all.attributes.shadowSelfShadeNormal)all.setAttribute('shadowSelfShadeNormal',new T.BufferAttribute(new Float32Array(all.attributes.position.array.length),3));
+  if(!all.attributes.wallSelfShade)applyWallSelfShade(all);
+  this.walls=new PatchedGeometry(all,MAZE_WALL_DAMAGE.spareWallVertices);this.lines=new PatchedGeometry(this.originalSeams,MAZE_WALL_DAMAGE.spareLineVertices);
+ }
+ /** Only the faces hit since the last time are cut anew. */
+ rebuild(){
+  this.prepare();
+  const removed=this.slabs.userData.damagedSourceTriangles??=new Set(),receivers=this.slabs.userData.damageReceivers??=new Map();
+  for(const face of this.changed){
+   if(!receivers.has(face))for(const start of [face.start,...this.patchesOf(face).map(p=>p.start)]){this.walls.hide(start,6);removed.add(start/3);removed.add(start/3+1);}
+   receivers.get(face)?.geometry.dispose();receivers.set(face,this.cutFace(face));
   }
-  const selfShadeArray=new Float32Array(base.position.array.length+selfNormals.length);
-  if(base.shadowSelfShadeNormal)selfShadeArray.set(base.shadowSelfShadeNormal.array);
-  selfShadeArray.set(selfNormals,base.position.array.length);
-  geometry.setAttribute('shadowSelfShadeNormal',new T.BufferAttribute(selfShadeArray,3));
-  const indices=new Uint32Array(base.position.count-removed.length*6+positions.length/3);let from=0,offset=0;
-  for(const start of removed){indices.set(this.originalIndex.subarray(from,start),offset);offset+=start-from;from=start+6;}
-  indices.set(this.originalIndex.subarray(from),offset);offset+=base.position.count-from;
-  for(let i=0;i<positions.length/3;i++)indices[offset+i]=base.position.count+i;
-  geometry.setIndex(new T.BufferAttribute(indices,1));geometry.boundingSphere=this.original.boundingSphere?.clone()??null;
-  if(!geometry.boundingSphere)geometry.computeBoundingSphere();
-  geometry.computeVertexNormals();geometry.setAttribute('shadowReceiverNormal',geometry.attributes.normal.clone());
-  applyWallSelfShade(geometry);
-  if(this.slabs.geometry!==this.original)this.slabs.geometry.dispose();this.slabs.geometry=geometry;
-  this.slabs.userData.damageReceiver?.geometry.dispose();
-  const localGeometry=new T.BufferGeometry();localGeometry.setAttribute('position',new T.Float32BufferAttribute(localPositions,3));localGeometry.setAttribute('shadowWallId',new T.Float32BufferAttribute(localIds,1));
-  localGeometry.setAttribute('shadowSelfShadeNormal',new T.Float32BufferAttribute(localSelfNormals,3));
-  localGeometry.computeVertexNormals();applyWallSelfShade(localGeometry);
-  const receiver=new T.Mesh(localGeometry);receiver.matrix.copy(this.slabs.matrix);receiver.matrixAutoUpdate=false;
-  this.slabs.userData.damageReceiver=receiver;
-  this.slabs.userData.damagedSourceTriangles=new Set(removed.flatMap(start=>[start/3,start/3+1]));
-  this.rebuildSeams();this.revision++;this.dirty=false;
+  this.walls.replace([...receivers.values()].map(mesh=>mesh.geometry));this.slabs.geometry=this.walls.geometry;
+  this.rebuildSeams();this.changed.clear();this.revision++;this.dirty=false;
+ }
+ /** The lines along a face: near its plane, and beside it. */
+ linesOf(face){
+  const p=this.originalSeams.attributes.position.array,reach=Math.max(.4,...(face.reliefBoxes||[]).map(box=>box.out+.1)),found=[];
+  for(let i=0;i<p.length;i+=6){
+   let beside=0,near=true;
+   for(const k of [i,i+3]){
+    const x=p[k]-face.a.x,z=p[k+2]+face.a.s;if(Math.abs(x*face.nx-z*face.ns)>reach){near=false;break;}
+    const u=x*face.ux+z*face.uz;beside+=u<0?-1:u>face.length?1:0;
+   }
+   if(near&&Math.abs(beside)<2)found.push(i/3);
+  }
+  return found;
  }
  rebuildSeams(){
-  const source=this.originalSeams,attributes=Object.fromEntries(Object.keys(source.attributes).map(k=>[k,[]])),p=source.attributes.position;
-  for(let i=0;i<p.count;i+=2){
-   const a=new T.Vector3().fromBufferAttribute(p,i),b=new T.Vector3().fromBufferAttribute(p,i+1);let spans=[[0,1]];
-   for(const c of this.cavities)for(const cut of c.cuts){
-    const f=c.face,plane=q=>(q.x-f.a.x)*f.nx-(q.z+f.a.s)*f.ns;
-    const reach=Math.max(.4,...(f.reliefBoxes||[]).map(box=>box.out+.1));
-    if(Math.abs(plane(a))>reach||Math.abs(plane(b))>reach)continue;
+  const source=this.originalSeams,position=source.attributes.position,again=new Set();
+  for(const face of this.changed){
+   let lines=this.faceLines.get(face);
+   if(!lines){this.faceLines.set(face,lines=this.linesOf(face));for(const i of lines){if(!this.lineFaces.has(i))this.lineFaces.set(i,[]);this.lineFaces.get(i).push(face);}}
+   for(const i of lines)again.add(i);
+  }
+  for(const i of again){
+   const a=new T.Vector3().fromBufferAttribute(position,i),b=new T.Vector3().fromBufferAttribute(position,i+1);let spans=[[0,1]];
+   for(const c of this.cavities)if(this.lineFaces.get(i).includes(c.face))for(const cut of c.cuts){
+    const f=c.face;
     const u=local(f,a),v=local(f,b),ring=cut.shape.map(([x,y])=>({x:c.x+x*c.radius,y:c.y+y*c.radius}));
     // Split at every boundary crossing: stepped outlines are concave.
     const dx=v.x-u.x,dy=v.y-u.y,cuts=[0,1];
@@ -168,12 +182,12 @@ export class MazeWallDamage{
     }
 
    }
-   for(const span of spans)for(const t of span)for(const [name,values] of Object.entries(attributes)){
-    const attr=source.attributes[name];for(let k=0;k<attr.itemSize;k++)values.push(attr.array[i*attr.itemSize+k]*(1-t)+attr.array[(i+1)*attr.itemSize+k]*t);
-   }
+   if(spans.length===1&&spans[0][0]===0&&spans[0][1]===1)continue;
+   this.lines.hide(i,2);const part={attributes:{}};
+   for(const [name,{array,itemSize:n}] of Object.entries(source.attributes))part.attributes[name]={array:spans.flatMap(span=>span.flatMap(t=>Array.from({length:n},(_,k)=>array[i*n+k]*(1-t)+array[(i+1)*n+k]*t)))};
+   this.cutLines.set(i,part);
   }
-  const geometry=new T.BufferGeometry();for(const [name,values] of Object.entries(attributes))geometry.setAttribute(name,new T.Float32BufferAttribute(values,source.attributes[name].itemSize));geometry.computeBoundingSphere();
-  if(this.seams.geometry!==this.originalSeams)this.seams.geometry.dispose();this.seams.geometry=geometry;
+  this.lines.replace([...this.cutLines.values()]);this.seams.geometry=this.lines.geometry;
  }
  update(dt){
   if(this.dirty)this.rebuild();
@@ -185,10 +199,14 @@ export class MazeWallDamage{
   this.fragments=this.fragments.filter(f=>{if(f.age<C.fragmentSeconds)return true;f.mesh.removeFromParent();return false;});
  }
  clear(){
-  this.slabs.userData.damageReceiver?.geometry.dispose();this.slabs.userData.damageReceiver=null;
+  for(const mesh of this.slabs.userData.damageReceivers?.values()??[])mesh.geometry.dispose();
+  this.slabs.userData.damageReceivers=this.slabs.userData.damagedSourceTriangles=null;
   for(const f of this.fragments)f.mesh.removeFromParent();this.fragments=[];this.cavities=[];this.dirty=false;
-  if(this.slabs.geometry!==this.original){this.slabs.geometry.dispose();this.slabs.geometry=this.original;this.revision++;}
-  if(this.seams.geometry!==this.originalSeams){this.seams.geometry.dispose();this.seams.geometry=this.originalSeams;}
+  this.changed.clear();this.faceLines.clear();this.lineFaces.clear();this.cutLines.clear();
+  if(this.slabs.geometry!==this.original){
+   this.slabs.geometry=this.original;this.seams.geometry=this.originalSeams;this.revision++;
+   this.walls.dispose();this.lines.dispose();this.walls=this.lines=null;
+  }
  }
- dispose(){this.clear();this.fragmentGeometry.dispose();this.fragmentMaterial.dispose();}
+ dispose(){this.clear();this.walls?.dispose();this.lines?.dispose();this.fragmentGeometry.dispose();this.fragmentMaterial.dispose();}
 }

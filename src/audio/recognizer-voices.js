@@ -5,14 +5,16 @@ import { recognizerStarts } from '../game/recognizer-roster.js';
 // not heard beyond `gone`: its hum seemed to come from whatever stood near, such as a parked one.
 // Those that are after Clu are heard from afar, as a warning.
 export const HIDDEN_VOICE=Object.freeze({ gain: 0.4, full: 60, gone: 200 });   // m
+// In plain view such a wanderer is heard from farther off, but not across the whole maze.
+export const WANDERER_VOICE=Object.freeze({ full: 120, gone: 400 });   // m
 const AT_EASE = ['wander', 'escort'];
 /** How much of a Recognizer's engine is heard, 0 to 1. `clear`: nothing stands between. */
 export function engineHeard(e, distance, clear) {
   // Parked, legs folded on the ground: its engine is off.
   if (e.teleport || isParked(e) || e.state === 'destroyed' || e.state === 'materializing' || distance >= 900) return 0;
-  if (clear) return 1;
-  const { gain, full, gone } = HIDDEN_VOICE;
-  return gain * (AT_EASE.includes(e.state) && e.role !== 'arena-patrol' ? Math.max(0, Math.min(1, (gone - distance) / (gone - full))) : 1);
+  const { full, gone } = clear ? WANDERER_VOICE : HIDDEN_VOICE;
+  const near = AT_EASE.includes(e.state) && e.role !== 'arena-patrol' && !e.piloted ? Math.max(0, Math.min(1, (gone - distance) / (gone - full))) : 1;
+  return (clear ? 1 : HIDDEN_VOICE.gain) * near;
 }
 /** Spatial voices own their nodes; decoded samples and source tracking are borrowed. */
 export class RecognizerVoices {

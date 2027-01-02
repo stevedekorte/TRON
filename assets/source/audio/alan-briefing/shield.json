@@ -1,0 +1,20 @@
+{
+ "script": "This is what you're up against. Nothing gets through its shield. But look underneath.",
+ "request": {
+  "model": "seed_audio",
+  "referenceAudios": [
+   "test-results/team-voices/alan-voice/alan-voice-reference.mp3"
+  ],
+  "promptText": "Generate only a single male voice speaking the following exact line: \"This is what you're up against. Nothing gets through its shield. But look underneath.\" Match the voice identity, timbre and accent of the man in @Audio1. He is explaining a drawing to a friend. Grave at first; then \"But look underneath\" drops a little, as one who has found the way in. Natural human speech, composed, sincere and intelligent; not theatrical, not shouting, no exaggerated bass. Take about five seconds. Start speaking immediately and finish promptly. Voice only, dry recording, no music, background noises or extra words. Do not repeat the words from the reference recording.",
+  "speechRate": 0,
+  "outputFormat": "mp3"
+ },
+ "task": {
+  "id": "5fdb127a-801c-4a57-8598-7fa697090525",
+  "estimatedCost": {
+   "credits": 5
+  }
+ },
+ "source": "Runway seed_audio, voice reference: user-supplied TRON (1982) film dialogue (AlanVoice.wav)",
+ "useConstraints": "Generated using a TRON (1982) film voice reference; underlying rights remain with respective owners."
+}

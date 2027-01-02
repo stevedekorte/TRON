@@ -42,6 +42,10 @@ Each aircraft begins outside the maze and maintains its own observations. Radio 
 
 The maze is a reconstruction study based on the supplied frames, not an exact recovered film map. Models remain procedural; inspected internet replacements are documented but not yet acquired. Recognizer legs are approximately 9 m / 30 ft following the user's scale estimate.
 
+## Editor
+
+With `npm run dev` running, open <http://127.0.0.1:5173/edit.html>: fly about in the game (WASD, Q/E, drag to look, wheel for speed), click on something, press Enter and say what should be different. The local server (`server/edit-mode.js`) hands the request, the place and a picture to the Claude Code installed on this computer, under its own sign-in and usage. It edits the source files and can run unit tests; it may not commit, push, deploy or read `credentials/`. The new version loads in a second frame behind the first and takes its place once it runs, seen from the same spot; one that does not start is not shown. UNDO takes back the last request's edits, except in files changed again since. Development only: it is not in the build, and answers this computer alone.
+
 ## Local wall workshop
 
 Run `npm run workshop` and open <http://127.0.0.1:5190/wall-study.html> for a fixed workshop address. The page is also available at <http://127.0.0.1:5173/wall-study.html> with a current `npm run dev` server. Orbit the model, optionally select a part, type a correction and press Enter. Shift+Enter inserts a newline. Drop PNG/JPEG/WebP references into the page; checked references and a capture of the current view accompany the correction. Each submission starts a separate local `codex exec` request using your existing Codex sign-in and configured model, and consumes that account's normal usage. Run `codex login` if needed; no additional API key is required for a ChatGPT-authenticated CLI.

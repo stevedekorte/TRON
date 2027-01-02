@@ -29,6 +29,9 @@ export function closeRecognizer(run,wasClose){
  return run.recognizers.some(e=>!e.targetGone&&['pursue','fold','drop'].includes(e.state)&&Math.hypot(e.x-run.x,e.s-run.s,e.y-2.8)<distance);
 }
 
+// Beside a sleeping Recognizer (m) the maze's quiet music stops: it seemed to come from the sleeper.
+export const SLEEPER_HUSH_METERS=120;
+const nearSleeper=run=>run.recognizers.some(e=>e.dormant&&e.state!=='destroyed'&&Math.hypot(e.x-run.x,e.s-run.s)<SLEEPER_HUSH_METERS);
 export function quietMazeExploration(run,pursued=activelyPursued(run)){
  const {MAZE_INSTANCES,BASIS,FLOOR_HALF}=worldFor(run);
  if(run.crushed||pursued)return false;
@@ -52,5 +55,5 @@ export function beamBaseVisible(beam,camera,world=DEFAULT_WORLD){
 export function mazeMusicCue(run,visible,pursued=activelyPursued(run)){
  if(!quietMazeExploration(run,pursued))return null;
  const near=(run.dataBeams||[]).filter(b=>b.collectedAt===null&&Math.hypot(run.x-b.x,run.s-b.s)<=MAZE_MUSIC.nearDistance).sort((a,b)=>Math.hypot(run.x-a.x,run.s-a.s)-Math.hypot(run.x-b.x,run.s-b.s))[0];
- return near?{category:Math.hypot(run.x-near.x,run.s-near.s)<=DATA_BEAM.radius?'enter':visible(near)?'spotted':'approaching',beamId:near.id}:{category:'exploration',beamId:null};
+ return near?{category:Math.hypot(run.x-near.x,run.s-near.s)<=DATA_BEAM.radius?'enter':visible(near)?'spotted':'approaching',beamId:near.id}:nearSleeper(run)?null:{category:'exploration',beamId:null};
 }
